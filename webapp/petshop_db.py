@@ -32,7 +32,31 @@ CATEGORIAS = [
     ("materiais",        "Material de uso interno",  "bi-box-seam"),
     ("outros",           "Outros",                   "bi-three-dots"),
 ]
-CATEGORIA = {k: {"rotulo": r, "icone": i} for k, r, i in CATEGORIAS}
+# Estoque da clínica (veterinário): separado do pet shop pela coluna `setor`
+# e liberado para todos, sem upgrade.
+CATEGORIAS_CLINICA = [
+    ("vacinas",          "Vacinas",                          "bi-shield-plus"),
+    ("medicamentos",     "Medicamentos",                     "bi-capsule"),
+    ("controlados",      "Anestésicos e controlados",        "bi-exclamation-octagon"),
+    ("antiparasitarios", "Antipulgas e vermífugos",          "bi-bug"),
+    ("hospitalar",       "Material hospitalar",              "bi-bandaid"),
+    ("higiene",          "Higiene e dermatológicos",         "bi-droplet"),
+    ("racoes",           "Rações e petiscos",                "bi-basket"),
+    ("acessorios",       "Produtos para pets",               "bi-bag-heart"),
+    ("outros",           "Outros",                           "bi-three-dots"),
+]
+SETORES = {"petshop": CATEGORIAS, "clinica": CATEGORIAS_CLINICA}
+# Rótulos por setor; as chaves que só existem num setor também valem no outro.
+_CAT_SETOR = {s: {k: {"rotulo": r, "icone": i} for k, r, i in lista} for s, lista in SETORES.items()}
+CATEGORIA = {**_CAT_SETOR["clinica"], **_CAT_SETOR["petshop"]}
+
+
+def _cat(chave, setor="petshop"):
+    return _CAT_SETOR.get(setor, {}).get(chave) or CATEGORIA.get(chave) or CATEGORIA["outros"]
+
+
+def _setor(setor):
+    return setor if setor in SETORES else "petshop"
 UNIDADES = ["un", "frasco", "caixa", "cartela", "comprimido", "dose", "ampola",
             "ml", "L", "g", "kg", "pacote", "saco"]
 
@@ -168,6 +192,10 @@ def _init():
             # Dados de exemplo (para conhecer o módulo); some com "Apagar exemplos".
             cur.execute("alter table public.petshop_products add column if not exists is_sample boolean not null default false")
             cur.execute("alter table public.petshop_services add column if not exists is_sample boolean not null default false")
+            # Setor do produto: 'petshop' (Acesso Pet) ou 'clinica' (estoque do veterinário).
+            cur.execute("alter table public.petshop_products add column if not exists "
+                        "setor text not null default 'petshop'")
+            cur.execute("create index if not exists idx_petshop_products_setor on public.petshop_products (setor)")
             for t in ("petshop_products", "petshop_stock_moves", "petshop_services"):
                 cur.execute(f"alter table public.{t} enable row level security")
         conn.commit()
@@ -242,9 +270,11 @@ def _map_produto(r):
             validade = "vencido"
         elif venc <= hoje + timedelta(days=DIAS_VALIDADE_ALERTA):
             validade = "vencendo"
-    cat = CATEGORIA.get(r.get("category")) or CATEGORIA["outros"]
+    setor = r.get("setor") or "petshop"
+    cat = _cat(r.get("category"), setor)
     return {
         "id": str(r["id"]),
+        "setor": setor,
         "nome": r["name"],
         "categoria": r.get("category") or "outros",
         "categoria_rotulo": cat["rotulo"], "categoria_icone": cat["icone"],
@@ -268,9 +298,9 @@ def _map_produto(r):
     }
 
 
-def listar_produtos(q="", categoria="", filtro=""):
+def listar_produtos(q="", categoria="", filtro="", setor="petshop"):
     _init()
-    where, params = ["active"], []
+    where, params = ["active", "setor = %s"], [_setor(setor)]
     if q:
         where.append("(lower(name) like lower(%s) or lower(coalesce(brand, '')) like lower(%s) "
                      "or coalesce(barcode, '') = %s)")
@@ -296,26 +326,30 @@ def listar_produtos(q="", categoria="", filtro=""):
     return [_map_produto(r) for r in rows]
 
 
-def contagem_categorias():
+def contagem_categorias(setor="petshop"):
     _init()
     rows = db._pg_fetchall(
-        "select category, count(*) as n from public.petshop_products where active group by 1")
+        "select category, count(*) as n from public.petshop_products where active and setor = %s group by 1",
+        (_setor(setor),))
     return {r["category"]: r["n"] for r in rows}
 
 
-def get_produto(produto_id):
+def get_produto(produto_id, setor=None):
+    """Produto pelo id. Com `setor`, só devolve se for daquele estoque."""
     _init()
     if not db._uuid_or_none(produto_id):
         return None
     r = db._pg_fetchone("select * from public.petshop_products where id = %s::uuid", (produto_id,))
+    if r and setor and (r.get("setor") or "petshop") != setor:
+        return None
     return _map_produto(r) if r else None
 
 
-def _campos_produto(dados):
+def _campos_produto(dados, setor="petshop"):
     nome = _txt(dados, "nome", 160)
     if not nome:
         raise ValueError("Informe o nome do produto.")
-    categoria = dados.get("categoria") if dados.get("categoria") in CATEGORIA else "outros"
+    categoria = dados.get("categoria") if dados.get("categoria") in _CAT_SETOR[_setor(setor)] else "outros"
     unidade = _txt(dados, "unidade", 20) or "un"
     venc_txt = (dados.get("validade") or "").strip()
     venc = db._parse_date(venc_txt)
@@ -333,11 +367,13 @@ def _campos_produto(dados):
     }
 
 
-def criar_produto(dados, usuario="", exemplo=False):
+def criar_produto(dados, usuario="", exemplo=False, setor="petshop"):
     """Cria o produto; a quantidade inicial entra como movimentação 'Estoque inicial'."""
     _init()
-    campos = _campos_produto(dados)
+    setor = _setor(setor)
+    campos = _campos_produto(dados, setor)
     campos["is_sample"] = bool(exemplo)
+    campos["setor"] = setor
     inicial = _numero(dados.get("quantidade"), "a quantidade inicial") or Decimal(0)
     cols = list(campos)
     with db._pg_conn() as conn:
@@ -359,18 +395,19 @@ def criar_produto(dados, usuario="", exemplo=False):
     return str(novo_id)
 
 
-def atualizar_produto(produto_id, dados):
+def atualizar_produto(produto_id, dados, setor="petshop"):
     """Edita os dados do produto. A quantidade só muda por movimentação."""
     _init()
     if not db._uuid_or_none(produto_id):
         raise ValueError("Produto não encontrado.")
-    campos = _campos_produto(dados)
+    campos = _campos_produto(dados, setor)
     sets = ", ".join(f"{c} = %s" for c in campos)
     with db._pg_conn() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                f"update public.petshop_products set {sets}, updated_at = now() where id = %s::uuid",
-                tuple(campos.values()) + (produto_id,),
+                f"update public.petshop_products set {sets}, updated_at = now() "
+                f"where id = %s::uuid and setor = %s",
+                tuple(campos.values()) + (produto_id, _setor(setor)),
             )
         conn.commit()
 
@@ -470,13 +507,14 @@ def movimentos_produto(produto_id, limite=60):
     return [_map_mov(r) for r in rows]
 
 
-def movimentos_recentes(limite=12):
+def movimentos_recentes(limite=12, setor="petshop"):
     _init()
     rows = db._pg_fetchall(
         """select m.*, p.name as product_name, p.unit from public.petshop_stock_moves m
              join public.petshop_products p on p.id = m.product_id
+            where p.setor = %s
             order by m.created_at desc limit %s""",
-        (limite,),
+        (_setor(setor), limite),
     )
     return [_map_mov(r) for r in rows]
 
@@ -623,10 +661,8 @@ def apagar_servico(servico_id):
 
 # ─── Painel ──────────────────────────────────────────────────────────────────
 
-def painel():
+def resumo_estoque(setor="petshop"):
     _init()
-    hoje = date.today()
-    ini_mes = hoje.replace(day=1)
     est = db._pg_fetchone(
         f"""select count(*) as itens,
                    count(*) filter (where quantity <= 0) as zerados,
@@ -636,16 +672,30 @@ def painel():
                                      and quantity > 0) as vencendo,
                    coalesce(sum(quantity * coalesce(cost_price, 0)) filter (where quantity > 0), 0) as valor_custo,
                    coalesce(sum(quantity * coalesce(sale_price, 0)) filter (where quantity > 0), 0) as valor_venda
-              from public.petshop_products where active"""
+              from public.petshop_products where active and setor = %s""",
+        (_setor(setor),),
     )
-    # Vendas da loja + vendas rápidas feitas direto no estoque (sem venda da loja).
+    return {k: (float(v) if isinstance(v, Decimal) else v) for k, v in est.items()}
+
+
+def painel():
+    _init()
+    hoje = date.today()
+    ini_mes = hoje.replace(day=1)
+    est = resumo_estoque("petshop")
+    # Vendas da loja + vendas rápidas feitas direto no estoque do pet shop (sem venda da loja).
     vendas = db._pg_fetchone(
         """select (select count(*) from public.petshop_sales where status = 'paga' and sold_at >= %s)
-                + (select count(*) from public.petshop_stock_moves where kind = 'venda' and sale_id is null
-                    and created_at >= %s) as n,
+                + (select count(*) from public.petshop_stock_moves m
+                     join public.petshop_products p on p.id = m.product_id
+                    where m.kind = 'venda' and m.sale_id is null and p.setor = 'petshop'
+                      and m.created_at >= %s) as n,
                   (select coalesce(sum(total), 0) from public.petshop_sales where status = 'paga' and sold_at >= %s)
-                + (select coalesce(sum(-quantity * coalesce(unit_price, 0)), 0) from public.petshop_stock_moves
-                    where kind = 'venda' and sale_id is null and created_at >= %s) as total""",
+                + (select coalesce(sum(-m.quantity * coalesce(m.unit_price, 0)), 0)
+                     from public.petshop_stock_moves m
+                     join public.petshop_products p on p.id = m.product_id
+                    where m.kind = 'venda' and m.sale_id is null and p.setor = 'petshop'
+                      and m.created_at >= %s) as total""",
         (ini_mes.isoformat(),) * 4,
     )
     serv = db._pg_fetchone(
@@ -657,18 +707,19 @@ def painel():
     )
     repor = db._pg_fetchall(
         """select * from public.petshop_products
-            where active and (quantity <= 0 or (min_quantity > 0 and quantity <= min_quantity))
+            where active and setor = 'petshop' and (quantity <= 0 or (min_quantity > 0 and quantity <= min_quantity))
             order by (quantity <= 0) desc, quantity / nullif(min_quantity, 0) nulls first, lower(name) limit 12""")
     validade = db._pg_fetchall(
         f"""select * from public.petshop_products
-             where active and quantity > 0 and expiry_date <= current_date + {DIAS_VALIDADE_ALERTA}
+             where active and setor = 'petshop' and quantity > 0
+               and expiry_date <= current_date + {DIAS_VALIDADE_ALERTA}
              order by expiry_date limit 12""")
     por_cat = db._pg_fetchall(
         """select category, count(*) as n, coalesce(sum(quantity * coalesce(cost_price, 0))
                   filter (where quantity > 0), 0) as valor
-             from public.petshop_products where active group by 1 order by 2 desc""")
+             from public.petshop_products where active and setor = 'petshop' group by 1 order by 2 desc""")
     return {
-        "est": {k: (float(v) if isinstance(v, Decimal) else v) for k, v in est.items()},
+        "est": est,
         "vendas": {"n": vendas["n"], "total": float(vendas["total"])},
         "servicos": {"n": serv["n"], "total": float(serv["total"]), "recebido": float(serv["recebido"])},
         "repor": [_map_produto(r) for r in repor],
@@ -689,7 +740,8 @@ def produtos_para_venda():
     (material de uso interno fica de fora)."""
     _init()
     rows = db._pg_fetchall(
-        "select * from public.petshop_products where active and quantity > 0 and category <> 'materiais' "
+        "select * from public.petshop_products where active and setor = 'petshop' and quantity > 0 "
+        "and category <> 'materiais' "
         "order by lower(name)")
     return [{
         "id": p["id"], "nome": p["nome"], "marca": p["marca"], "codigo": p["codigo"],
@@ -727,7 +779,7 @@ def registrar_venda(itens, desconto="", forma="", cliente_nome="", cliente_fone=
             produtos = {}
             for pid in sorted(linhas):          # ordem fixa evita travas cruzadas
                 cur.execute("select id, name, unit, quantity from public.petshop_products "
-                            "where id = %s::uuid and active for update", (pid,))
+                            "where id = %s::uuid and active and setor = 'petshop' for update", (pid,))
                 row = cur.fetchone()
                 if not row:
                     raise ValueError("Um dos produtos não está mais no estoque.")

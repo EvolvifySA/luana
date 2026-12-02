@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Estoque · Acesso Pet{% endblock %}
-{% block topbar_title %}Estoque{% endblock %}
-{% block topbar_sub %}Medicamentos, vacinas, shampoos, rações e tudo o que o pet shop tem{% endblock %}
+{% block title %}Estoque · {{ S.modulo }}{% endblock %}
+{% block topbar_title %}{{ 'Estoque' if S.chave == 'petshop' else 'Estoque da clínica' }}{% endblock %}
+{% block topbar_sub %}{{ S.sub_lista }}{% endblock %}
 
 {% block head %}
 <style>
@@ -15,7 +15,29 @@
 {% endblock %}
 
 {% block content %}
-{% include "_petshop_abas.html" %}
+{% include S.abas %}
+
+{% if resumo %}
+<div class="row g-2 mb-3">
+  {% set cards = [
+    ('Itens cadastrados', resumo.itens, 'bi-box-seam', '', ''),
+    ('Para repor', resumo.zerados + resumo.baixos, 'bi-arrow-repeat', 'text-warning' if resumo.zerados + resumo.baixos else '', 'repor'),
+    ('Vencem em 30 dias', resumo.vencendo, 'bi-calendar-event', 'text-warning' if resumo.vencendo else '', 'vencendo'),
+    ('Vencidos', resumo.vencidos, 'bi-calendar-x', 'text-danger' if resumo.vencidos else '', 'vencido'),
+  ] %}
+  {% for rot, n, ic, cls, f in cards %}
+  <div class="col-6 col-lg-3">
+    <a class="card h-100 text-reset {{ 'border-primary' if filtro == f and f }}" href="{{ url_for(S.ep_lista, filtro=f or none) }}">
+      <div class="card-body py-2 px-3">
+        <div class="text-muted small fw-semibold"><i class="bi {{ ic }} me-1"></i>{{ rot }}</div>
+        <div class="{{ cls }}" style="font-family:Sora,Inter,sans-serif;font-size:1.5rem;font-weight:600">{{ n }}</div>
+      </div>
+    </a>
+  </div>
+  {% endfor %}
+</div>
+{% if resumo.valor_custo %}<div class="text-muted small mb-2" style="margin-top:-.4rem"><i class="bi bi-cash-stack me-1"></i>Valor parado em estoque (pelo custo): <strong>R$ {{ resumo.valor_custo|brl }}</strong></div>{% endif %}
+{% endif %}
 
 <form class="card mb-3" method="get">
   <div class="card-body d-flex flex-wrap gap-2 align-items-end">
@@ -31,13 +53,13 @@
     </select>
     {% if categoria %}<input type="hidden" name="categoria" value="{{ categoria }}">{% endif %}
     <button class="btn btn-primary"><i class="bi bi-search me-1"></i>Buscar</button>
-    {% if q or filtro or categoria %}<a class="btn btn-light-soft" href="{{ url_for('petshop_estoque') }}">Limpar</a>{% endif %}
+    {% if q or filtro or categoria %}<a class="btn btn-light-soft" href="{{ url_for(S.ep_lista) }}">Limpar</a>{% endif %}
   </div>
   <div class="card-body pt-0">
     <div class="cat-chips">
-      <a href="{{ url_for('petshop_estoque', q=q or none, filtro=filtro or none) }}" class="{{ 'on' if not categoria }}">Todas <span class="n">{{ contagem.values()|sum }}</span></a>
+      <a href="{{ url_for(S.ep_lista, q=q or none, filtro=filtro or none) }}" class="{{ 'on' if not categoria }}">Todas <span class="n">{{ contagem.values()|sum }}</span></a>
       {% for k, rot, ic in categorias %}
-      <a href="{{ url_for('petshop_estoque', categoria=k, q=q or none, filtro=filtro or none) }}" class="{{ 'on' if categoria == k }}">
+      <a href="{{ url_for(S.ep_lista, categoria=k, q=q or none, filtro=filtro or none) }}" class="{{ 'on' if categoria == k }}">
         <i class="bi {{ ic }}"></i>{{ rot }} <span class="n">{{ contagem.get(k, 0) }}</span>
       </a>
       {% endfor %}
@@ -58,7 +80,7 @@
         {% for p in produtos %}
         <tr>
           <td>
-            <a href="{{ url_for('petshop_produto', produto_id=p.id) }}" class="fw-semibold text-reset">{{ p.nome }}</a>
+            <a href="{{ url_for(S.ep_produto, produto_id=p.id) }}" class="fw-semibold text-reset">{{ p.nome }}</a>
             {% if p.exemplo %}<span class="pill pill-gray ms-1">exemplo</span>{% endif %}
             <div class="text-muted" style="font-size:.74rem">{{ p.marca }}{% if p.marca and p.lote %} · {% endif %}{% if p.lote %}lote {{ p.lote }}{% endif %}</div>
           </td>
@@ -89,7 +111,7 @@
     <div class="empty-state">
       <i class="bi bi-box-seam"></i>
       {% if q or filtro or categoria %}Nenhum produto encontrado com esses filtros.
-      {% else %}Seu estoque ainda está vazio.<div class="mt-3"><a href="{{ url_for('petshop_produto_novo') }}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Cadastrar produto</a></div>{% endif %}
+      {% else %}Seu estoque ainda está vazio.<div class="mt-3"><a href="{{ url_for(S.ep_novo) }}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Cadastrar produto</a></div>{% endif %}
     </div>
     {% endif %}
   </div>

@@ -1,0 +1,18 @@
+{# Abas do estoque da clínica. Uso: {% include "_clinica_abas.html" %} #}
+{% set ep = request.endpoint %}
+<style>
+  .ps-abas { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  .ps-abas a { display: inline-flex; align-items: center; gap: .4rem; padding: .5rem .9rem; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink); font-weight: 600; font-size: .84rem; }
+  .ps-abas a:hover { border-color: var(--muted); }
+  .ps-abas a.on { background: var(--acc); border-color: var(--acc); color: var(--acc-fg); }
+  .ps-abas .sp { flex: 1; }
+</style>
+<div class="ps-abas">
+  <a href="{{ url_for('estoque') }}" class="{{ 'on' if ep in ('estoque', 'estoque_item') and not request.args.get('filtro') }}"><i class="bi bi-box-seam"></i>Todo o estoque</a>
+  <a href="{{ url_for('estoque', filtro='repor') }}" class="{{ 'on' if ep == 'estoque' and request.args.get('filtro') == 'repor' }}"><i class="bi bi-arrow-repeat"></i>Para repor</a>
+  <a href="{{ url_for('estoque', filtro='vencendo') }}" class="{{ 'on' if ep == 'estoque' and request.args.get('filtro') == 'vencendo' }}"><i class="bi bi-calendar-event"></i>Vencendo</a>
+  <a href="{{ url_for('estoque', categoria='vacinas') }}" class="{{ 'on' if ep == 'estoque' and request.args.get('categoria') == 'vacinas' }}"><i class="bi bi-shield-plus"></i>Vacinas</a>
+  <span class="sp"></span>
+  <a href="{{ url_for('estoque_item_novo') }}" class="{{ 'on' if ep == 'estoque_item_novo' }}"><i class="bi bi-plus-lg"></i>Cadastrar item</a>
+</div>

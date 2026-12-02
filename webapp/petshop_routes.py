@@ -26,6 +26,27 @@ def _voltar(padrao):
     return redirect(destino if destino.startswith("/") and not destino.startswith("//") else padrao)
 
 
+# Os dois estoques usam as mesmas telas; muda o setor, os textos e as rotas.
+SETOR_PETSHOP = {
+    "chave": "petshop", "modulo": "Acesso Pet", "abas": "_petshop_abas.html",
+    "sub_lista": "Medicamentos, vacinas, shampoos, rações e tudo o que o pet shop tem",
+    "sub_novo": "Medicamento, vacina, shampoo, ração, acessório…",
+    "exemplo_nome": "ex.: Shampoo neutro 500ml, Vermífugo 10kg, Vacina V10…",
+    "ep_lista": "petshop_estoque", "ep_produto": "petshop_produto", "ep_novo": "petshop_produto_novo",
+    "ep_mov": "petshop_movimentar", "ep_arquivar": "petshop_arquivar",
+    "categorias": pdb.CATEGORIAS, "resumo": False,
+}
+SETOR_CLINICA = {
+    "chave": "clinica", "modulo": "Estoque da clínica", "abas": "_clinica_abas.html",
+    "sub_lista": "Vacinas, medicamentos, material hospitalar e produtos para pets, com validade e lote",
+    "sub_novo": "Vacina, medicamento, material hospitalar, produto para pet…",
+    "exemplo_nome": "ex.: Vacina V10, Seringa 3ml, Dipirona gotas, Coleira antipulgas…",
+    "ep_lista": "estoque", "ep_produto": "estoque_item", "ep_novo": "estoque_item_novo",
+    "ep_mov": "estoque_movimentar", "ep_arquivar": "estoque_arquivar",
+    "categorias": pdb.CATEGORIAS_CLINICA, "resumo": True,
+}
+
+
 def register_petshop_routes(app, periodo_vendas):
 
     app.jinja_env.filters["qtd"] = pdb.fmt_qtd
@@ -43,8 +64,113 @@ def register_petshop_routes(app, periodo_vendas):
         if not config.MODULO_PETSHOP:
             return redirect(url_for("petshop_upgrade"))
 
-    def _ctx():
-        return {"categorias": pdb.CATEGORIAS, "unidades": pdb.UNIDADES, "tipos_mov": pdb.TIPOS_MOV}
+    def _ctx(S=SETOR_PETSHOP):
+        return {"categorias": S["categorias"], "unidades": pdb.UNIDADES, "tipos_mov": pdb.TIPOS_MOV, "S": S}
+
+    # ─── Telas de estoque (as mesmas para pet shop e clínica) ─────────────────
+    def _tela_estoque(S):
+        q = (request.args.get("q") or "").strip()
+        categoria = request.args.get("categoria") or ""
+        filtro = request.args.get("filtro") or ""
+        try:
+            produtos = pdb.listar_produtos(q, categoria, filtro, setor=S["chave"])
+            contagem = pdb.contagem_categorias(S["chave"])
+            resumo = pdb.resumo_estoque(S["chave"]) if S["resumo"] else None
+        except Exception:
+            log.exception("estoque %s: falha ao listar", S["chave"])
+            flash("Não foi possível carregar o estoque.", "danger")
+            return redirect(url_for("dashboard"))
+        return render_template("petshop_estoque.html", produtos=produtos, contagem=contagem, resumo=resumo,
+                               q=q, categoria=categoria, filtro=filtro, **_ctx(S))
+
+    def _tela_novo(S):
+        padrao = S["categorias"][0][0]
+        form = {"categoria": request.args.get("categoria") or padrao, "unidade": "un"}
+        if request.method == "POST":
+            form = request.form.to_dict()
+            try:
+                novo = pdb.criar_produto(request.form, _usuario(), setor=S["chave"])
+                flash(f"“{form.get('nome', '').strip()}” cadastrado.", "success")
+                if request.form.get("outro") == "1":
+                    return redirect(url_for(S["ep_novo"], categoria=form.get("categoria")))
+                return redirect(url_for(S["ep_produto"], produto_id=novo))
+            except ValueError as e:
+                flash(str(e), "warning")
+            except Exception:
+                log.exception("estoque %s: falha ao criar produto", S["chave"])
+                flash("Não foi possível salvar o produto.", "danger")
+        return render_template("petshop_produto.html", produto=None, form=form, movimentos=[], **_ctx(S))
+
+    def _tela_produto(S, produto_id):
+        produto = pdb.get_produto(produto_id, S["chave"])
+        if not produto:
+            flash("Produto não encontrado.", "warning")
+            return redirect(url_for(S["ep_lista"]))
+        form = {"nome": produto["nome"], "categoria": produto["categoria"], "marca": produto["marca"],
+                "unidade": produto["unidade"], "minimo": produto["minimo_txt"],
+                "custo": produto["custo_txt"], "preco": produto["preco_txt"],
+                "validade": produto["validade_iso"], "lote": produto["lote"],
+                "fornecedor": produto["fornecedor"], "codigo": produto["codigo"], "obs": produto["obs"]}
+        if request.method == "POST":
+            form = request.form.to_dict()
+            try:
+                pdb.atualizar_produto(produto_id, request.form, S["chave"])
+                flash("Produto atualizado.", "success")
+                return redirect(url_for(S["ep_produto"], produto_id=produto_id))
+            except ValueError as e:
+                flash(str(e), "warning")
+            except Exception:
+                log.exception("estoque %s: falha ao atualizar produto", S["chave"])
+                flash("Não foi possível salvar o produto.", "danger")
+        return render_template("petshop_produto.html", produto=produto, form=form,
+                               movimentos=pdb.movimentos_produto(produto_id), **_ctx(S))
+
+    def _acao_movimentar(S, produto_id):
+        try:
+            if not pdb.get_produto(produto_id, S["chave"]):
+                raise ValueError("Produto não encontrado.")
+            tipo = request.form.get("tipo")
+            novo = pdb.movimentar(produto_id, tipo, request.form.get("quantidade"),
+                                  request.form.get("preco"), request.form.get("obs"), _usuario())
+            flash(f"Movimentação registrada ({pdb.TIPOS_MOV[tipo][0].lower()}). "
+                  f"Saldo agora: {pdb.fmt_qtd(novo)}.", "success")
+        except ValueError as e:
+            flash(str(e), "warning")
+        except Exception:
+            log.exception("estoque %s: falha ao movimentar", S["chave"])
+            flash("Não foi possível registrar a movimentação.", "danger")
+        return _voltar(url_for(S["ep_produto"], produto_id=produto_id))
+
+    def _acao_arquivar(S, produto_id):
+        try:
+            if pdb.get_produto(produto_id, S["chave"]):
+                pdb.arquivar_produto(produto_id)
+                flash("Produto removido do estoque. O histórico foi mantido.", "success")
+        except Exception:
+            log.exception("estoque %s: falha ao arquivar", S["chave"])
+            flash("Não foi possível remover o produto.", "danger")
+        return redirect(url_for(S["ep_lista"]))
+
+    # ─── Estoque da clínica (liberado para todos, sem upgrade) ────────────────
+    @app.route("/estoque")
+    def estoque():
+        return _tela_estoque(SETOR_CLINICA)
+
+    @app.route("/estoque/novo", methods=["GET", "POST"])
+    def estoque_item_novo():
+        return _tela_novo(SETOR_CLINICA)
+
+    @app.route("/estoque/<produto_id>", methods=["GET", "POST"])
+    def estoque_item(produto_id):
+        return _tela_produto(SETOR_CLINICA, produto_id)
+
+    @app.route("/estoque/<produto_id>/movimentar", methods=["POST"])
+    def estoque_movimentar(produto_id):
+        return _acao_movimentar(SETOR_CLINICA, produto_id)
+
+    @app.route("/estoque/<produto_id>/arquivar", methods=["POST"])
+    def estoque_arquivar(produto_id):
+        return _acao_arquivar(SETOR_CLINICA, produto_id)
 
     # ─── Upgrade (tela que aparece sem o módulo) ──────────────────────────────
     @app.route("/acesso-pet/upgrade")
@@ -67,86 +193,23 @@ def register_petshop_routes(app, periodo_vendas):
     # ─── Estoque ──────────────────────────────────────────────────────────────
     @app.route("/acesso-pet/estoque")
     def petshop_estoque():
-        q = (request.args.get("q") or "").strip()
-        categoria = request.args.get("categoria") or ""
-        filtro = request.args.get("filtro") or ""
-        try:
-            produtos = pdb.listar_produtos(q, categoria, filtro)
-            contagem = pdb.contagem_categorias()
-        except Exception:
-            log.exception("petshop: falha ao listar estoque")
-            flash("Não foi possível carregar o estoque.", "danger")
-            return redirect(url_for("petshop_painel"))
-        return render_template("petshop_estoque.html", produtos=produtos, contagem=contagem,
-                               q=q, categoria=categoria, filtro=filtro, **_ctx())
+        return _tela_estoque(SETOR_PETSHOP)
 
     @app.route("/acesso-pet/produtos/novo", methods=["GET", "POST"])
     def petshop_produto_novo():
-        form = {"categoria": request.args.get("categoria") or "medicamentos", "unidade": "un"}
-        if request.method == "POST":
-            form = request.form.to_dict()
-            try:
-                novo = pdb.criar_produto(request.form, _usuario())
-                flash(f"Produto “{form.get('nome', '').strip()}” cadastrado.", "success")
-                if request.form.get("outro") == "1":
-                    return redirect(url_for("petshop_produto_novo", categoria=form.get("categoria")))
-                return redirect(url_for("petshop_produto", produto_id=novo))
-            except ValueError as e:
-                flash(str(e), "warning")
-            except Exception:
-                log.exception("petshop: falha ao criar produto")
-                flash("Não foi possível salvar o produto.", "danger")
-        return render_template("petshop_produto.html", produto=None, form=form, movimentos=[], **_ctx())
+        return _tela_novo(SETOR_PETSHOP)
 
     @app.route("/acesso-pet/produtos/<produto_id>", methods=["GET", "POST"])
     def petshop_produto(produto_id):
-        produto = pdb.get_produto(produto_id)
-        if not produto:
-            flash("Produto não encontrado.", "warning")
-            return redirect(url_for("petshop_estoque"))
-        form = {"nome": produto["nome"], "categoria": produto["categoria"], "marca": produto["marca"],
-                "unidade": produto["unidade"], "minimo": produto["minimo_txt"],
-                "custo": produto["custo_txt"], "preco": produto["preco_txt"],
-                "validade": produto["validade_iso"], "lote": produto["lote"],
-                "fornecedor": produto["fornecedor"], "codigo": produto["codigo"], "obs": produto["obs"]}
-        if request.method == "POST":
-            form = request.form.to_dict()
-            try:
-                pdb.atualizar_produto(produto_id, request.form)
-                flash("Produto atualizado.", "success")
-                return redirect(url_for("petshop_produto", produto_id=produto_id))
-            except ValueError as e:
-                flash(str(e), "warning")
-            except Exception:
-                log.exception("petshop: falha ao atualizar produto")
-                flash("Não foi possível salvar o produto.", "danger")
-        return render_template("petshop_produto.html", produto=produto, form=form,
-                               movimentos=pdb.movimentos_produto(produto_id), **_ctx())
+        return _tela_produto(SETOR_PETSHOP, produto_id)
 
     @app.route("/acesso-pet/produtos/<produto_id>/movimentar", methods=["POST"])
     def petshop_movimentar(produto_id):
-        try:
-            tipo = request.form.get("tipo")
-            novo = pdb.movimentar(produto_id, tipo, request.form.get("quantidade"),
-                                  request.form.get("preco"), request.form.get("obs"), _usuario())
-            flash(f"Movimentação registrada ({pdb.TIPOS_MOV[tipo][0].lower()}). "
-                  f"Saldo agora: {pdb.fmt_qtd(novo)}.", "success")
-        except ValueError as e:
-            flash(str(e), "warning")
-        except Exception:
-            log.exception("petshop: falha ao movimentar estoque")
-            flash("Não foi possível registrar a movimentação.", "danger")
-        return _voltar(url_for("petshop_produto", produto_id=produto_id))
+        return _acao_movimentar(SETOR_PETSHOP, produto_id)
 
     @app.route("/acesso-pet/produtos/<produto_id>/arquivar", methods=["POST"])
     def petshop_arquivar(produto_id):
-        try:
-            pdb.arquivar_produto(produto_id)
-            flash("Produto removido do estoque. O histórico de vendas foi mantido.", "success")
-        except Exception:
-            log.exception("petshop: falha ao arquivar produto")
-            flash("Não foi possível remover o produto.", "danger")
-        return redirect(url_for("petshop_estoque"))
+        return _acao_arquivar(SETOR_PETSHOP, produto_id)
 
     # ─── Loja (caixa e vendas) ────────────────────────────────────────────────
     @app.route("/acesso-pet/loja", methods=["GET", "POST"])

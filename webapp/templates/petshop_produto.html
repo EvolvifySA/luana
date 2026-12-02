@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}{{ produto.nome if produto else 'Novo produto' }} · Acesso Pet{% endblock %}
-{% block topbar_title %}{{ produto.nome if produto else 'Cadastrar produto' }}{% endblock %}
-{% block topbar_sub %}{% if produto %}{{ produto.categoria_rotulo }}{% if produto.marca %} · {{ produto.marca }}{% endif %}{% else %}Medicamento, vacina, shampoo, ração, acessório…{% endif %}{% endblock %}
+{% block title %}{{ produto.nome if produto else 'Novo produto' }} · {{ S.modulo }}{% endblock %}
+{% block topbar_title %}{{ produto.nome if produto else ('Cadastrar produto' if S.chave == 'petshop' else 'Cadastrar item no estoque') }}{% endblock %}
+{% block topbar_sub %}{% if produto %}{{ produto.categoria_rotulo }}{% if produto.marca %} · {{ produto.marca }}{% endif %}{% else %}{{ S.sub_novo }}{% endif %}{% endblock %}
 
 {% block content %}
-{% include "_petshop_abas.html" %}
+{% include S.abas %}
 
 <div class="row g-3">
   {% if produto %}
@@ -69,7 +69,7 @@
           <div class="col-md-8">
             <label class="form-label">Nome *</label>
             <input name="nome" class="form-control" required maxlength="160" value="{{ form.nome or '' }}"
-                   placeholder="ex.: Shampoo neutro 500ml, Vermífugo 10kg, Vacina V10…" {{ 'autofocus' if not produto }}>
+                   placeholder="{{ S.exemplo_nome }}" {{ 'autofocus' if not produto }}>
           </div>
           <div class="col-md-4">
             <label class="form-label">Categoria</label>
@@ -142,11 +142,11 @@
         {% if not produto %}
         <button class="btn btn-light-soft" name="outro" value="1"><i class="bi bi-plus-lg me-1"></i>Cadastrar e adicionar outro</button>
         {% endif %}
-        <a href="{{ url_for('petshop_estoque') }}" class="btn btn-light-soft">Voltar ao estoque</a>
+        <a href="{{ url_for(S.ep_lista) }}" class="btn btn-light-soft">Voltar ao estoque</a>
       </div>
     </form>
     {% if produto %}
-    <form method="post" action="{{ url_for('petshop_arquivar', produto_id=produto.id) }}" class="mt-2 text-end"
+    <form method="post" action="{{ url_for(S.ep_arquivar, produto_id=produto.id) }}" class="mt-2 text-end"
           onsubmit='return confirm({{ ("Remover “" ~ produto.nome ~ "” do estoque? O histórico de vendas continua guardado.")|tojson }})'>
       <button class="btn btn-sm btn-link text-danger"><i class="bi bi-trash me-1"></i>Remover produto do estoque</button>
     </form>
