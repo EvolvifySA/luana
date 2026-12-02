@@ -65,13 +65,18 @@
       display: flex; align-items: center; justify-content: center; flex: none; }
     .topnav .brand .logo-box img { width: 90%; height: 90%; object-fit: contain; }
     .topnav .brand .ponto { width: 10px; height: 10px; border-radius: 50%; background: var(--acc); display: inline-block; margin-left: 2px; }
-    .brand-nome { font-weight: 600; font-size: 1.02rem; line-height: 1.1; color: var(--nav-fg); max-width: 220px;
+    .brand-nome { font-weight: 600; font-size: .92rem; line-height: 1.1; color: color-mix(in srgb, var(--nav-fg) 82%, transparent); max-width: 200px;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .topnav .plat-ico { width: 32px; height: 32px; border-radius: 9px; flex: none; display: flex; align-items: center; justify-content: center;
+      background: var(--acc); color: var(--acc-fg); font-family: Sora, Inter, sans-serif; font-weight: 700; font-size: 1.05rem; }
+    .topnav .plat-nome { font-family: Sora, Inter, sans-serif; font-weight: 700; font-size: 1.05rem; color: var(--nav-fg); letter-spacing: -.01em; white-space: nowrap; }
+    .topnav .brand-sep { width: 1px; height: 22px; background: color-mix(in srgb, var(--nav-fg) 22%, transparent); margin: 0 .15rem; flex: none; }
+    .topnav .brand .logo-box { width: 30px; height: 30px; border-radius: 8px; }
     .topnav .nav-link { color: color-mix(in srgb, var(--nav-fg) 72%, transparent); font-weight: 500; font-size: .86rem;
       padding: .5rem .75rem !important; border-radius: 9px; display: flex; align-items: center; gap: .4rem; }
     .topnav .nav-link:hover, .topnav .nav-link:focus { color: var(--nav-fg); background: color-mix(in srgb, var(--nav-fg) 8%, transparent); }
     .topnav .nav-link.active { color: var(--acc); }
-    .topnav .nav-link.active::after { content: none; }
+    .topnav .nav-link.active:not(.dropdown-toggle)::after { content: none; }
     .topnav .dropdown-menu { border-radius: 12px; border: 1px solid var(--line); box-shadow: 0 12px 30px rgba(0,0,0,.18);
       padding: .4rem; background: var(--card); min-width: 230px; }
     .topnav .dropdown-item { border-radius: 8px; padding: .5rem .7rem; font-size: .86rem; display: flex; gap: .55rem; align-items: center; color: var(--ink); }
@@ -86,6 +91,16 @@
     .topnav .search { position: relative; }
     .topnav .search input { background: color-mix(in srgb, var(--nav-fg) 9%, transparent); border: 1px solid transparent; color: var(--nav-fg);
       border-radius: 10px; padding: .45rem .8rem .45rem 2.1rem; width: 220px; font-size: .84rem; }
+    @media (min-width: 1200px) and (max-width: 1535px) {
+      .topnav .search input { width: 150px; }
+      .topnav .search input:focus { width: 220px; }
+      .topnav .nav-link { padding: .5rem .6rem !important; }
+    }
+    @media (min-width: 1200px) and (max-width: 1365px) {
+      .topnav .navbar-nav > .nav-item > .nav-link > i { display: none; }
+      .topnav .brand { margin-right: .4rem; }
+    }
+    .topnav .search input { transition: width .2s; }
     .topnav .search input::placeholder { color: color-mix(in srgb, var(--nav-fg) 55%, transparent); }
     .topnav .search input:focus { outline: none; border-color: var(--acc); }
     .topnav .search i { position: absolute; left: .7rem; top: 50%; transform: translateY(-50%); color: color-mix(in srgb, var(--nav-fg) 60%, transparent); }
@@ -239,7 +254,8 @@
       .table { font-size: .8rem; }
       .table th, .table td { padding: .55rem .6rem; }
       .stat .num { font-size: 1.55rem; }
-      .brand-nome { max-width: 150px; }
+      .brand-nome { max-width: 130px; }
+      .topnav .plat-nome { display: none; }
     }
   </style>
   {% block head %}{% endblock %}
@@ -249,10 +265,18 @@
 {% set ep = request.endpoint %}
 {% set acao = request.args.get('acao') %}
 <nav class="topnav navbar navbar-expand-xl" data-bs-theme="dark">
-  <a class="brand" href="{{ url_for('dashboard') }}">
-    {% set logo_sis = url_marca('logo_sistema') if url_marca is defined else none %}
+  {# Marca da plataforma: fixa, a clínica não muda. Ao lado, o nome/logo que a clínica escolhe em Aparência. #}
+  {% set logo_sis = url_marca('logo_sistema') if url_marca is defined else none %}
+  {% set plataforma = PLATAFORMA or 'AtraVet' %}
+  {% set personalizado = logo_sis or (APP_MARCA and APP_MARCA != plataforma) %}
+  <a class="brand" href="{{ url_for('dashboard') }}" title="{{ plataforma }}{% if personalizado %} · {{ APP_MARCA }}{% endif %}">
+    <span class="plat-ico" aria-hidden="true">{{ plataforma[:1] }}</span>
+    <span class="plat-nome">{{ plataforma }}</span>
+    {% if personalizado %}
+    <span class="brand-sep"></span>
     {% if logo_sis %}<span class="logo-box"><img src="{{ logo_sis }}" alt=""></span>{% endif %}
-    <span class="brand-nome">{{ APP_MARCA }}{% if not logo_sis %}<span class="ponto"></span>{% endif %}</span>
+    <span class="brand-nome">{{ APP_MARCA }}</span>
+    {% endif %}
   </a>
   <button class="navbar-toggler ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#menuTopo" aria-label="Menu">
     <i class="bi bi-list"></i>
@@ -260,10 +284,19 @@
   <div class="collapse navbar-collapse" id="menuTopo">
     <ul class="navbar-nav me-auto">
       <li class="nav-item"><a class="nav-link {% if ep=='dashboard' %}active{% endif %}" href="{{ url_for('dashboard') }}"><i class="bi bi-grid-1x2"></i>Início</a></li>
-      <li class="nav-item"><a class="nav-link {% if ep in ('agendamentos','novo_agendamento') or acao=='agendamento' %}active{% endif %}" href="{{ url_for('agendamentos') }}"><i class="bi bi-calendar-week"></i>Agenda</a></li>
-      <li class="nav-item"><a class="nav-link {% if ep in ('clientes','cliente','novo_cliente','editar_cliente') %}active{% endif %}" href="{{ url_for('clientes') }}"><i class="bi bi-people"></i>Clientes</a></li>
       <li class="nav-item dropdown">
-        <a class="nav-link dropdown-toggle {% if (ep=='atendimento' and acao not in ('agendamento','banho')) or ep in ('receitas_personalizadas','pre_cadastros') or (ep or '').startswith('internamento') %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-clipboard2-pulse"></i>Atendimento</a>
+        <a class="nav-link dropdown-toggle {% if ep in ('agendamentos','novo_agendamento','clientes','cliente','novo_cliente','editar_cliente','pre_cadastros') or acao=='agendamento' %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-calendar-week"></i>Recepção</a>
+        <ul class="dropdown-menu">
+          <li><a class="dropdown-item {% if ep in ('agendamentos','novo_agendamento') or acao=='agendamento' %}active{% endif %}" href="{{ url_for('agendamentos') }}"><i class="bi bi-calendar-week"></i>Agenda</a></li>
+          <li><a class="dropdown-item {% if ep in ('clientes','cliente','novo_cliente','editar_cliente') %}active{% endif %}" href="{{ url_for('clientes') }}"><i class="bi bi-people"></i>Clientes</a></li>
+          <li><a class="dropdown-item {% if ep=='pre_cadastros' %}active{% endif %}" href="{{ url_for('pre_cadastros') }}"><i class="bi bi-link-45deg"></i>Pré-cadastro por link</a></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item" href="{{ url_for('atendimento', acao='agendamento') }}"><i class="bi bi-calendar-plus"></i>Novo agendamento</a></li>
+          <li><a class="dropdown-item" href="{{ url_for('novo_cliente') }}"><i class="bi bi-person-plus"></i>Cadastrar cliente</a></li>
+        </ul>
+      </li>
+      <li class="nav-item dropdown">
+        <a class="nav-link dropdown-toggle {% if (ep=='atendimento' and acao not in ('agendamento','banho')) or ep=='receitas_personalizadas' or (ep or '').startswith('internamento') %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-clipboard2-pulse"></i>Atendimento</a>
         <ul class="dropdown-menu">
           <li><a class="dropdown-item {% if (ep or '').startswith('internamento') or (ep=='atendimento' and acao=='internamento') %}active{% endif %}" href="{{ url_for('internamento') }}"><i class="bi bi-hospital"></i>Internamento</a></li>
           <li><hr class="dropdown-divider"></li>
@@ -273,11 +306,17 @@
           <li><a class="dropdown-item {% if ep=='atendimento' and acao=='orcamento' %}active{% endif %}" href="{{ url_for('atendimento', acao='orcamento') }}"><i class="bi bi-file-earmark-text"></i>Registrar orçamento</a></li>
           <li><hr class="dropdown-divider"></li>
           <li><a class="dropdown-item {% if ep=='receitas_personalizadas' %}active{% endif %}" href="{{ url_for('receitas_personalizadas') }}"><i class="bi bi-star"></i>Receitas personalizadas</a></li>
-          <li><a class="dropdown-item {% if ep=='pre_cadastros' %}active{% endif %}" href="{{ url_for('pre_cadastros') }}"><i class="bi bi-link-45deg"></i>Pré-cadastro</a></li>
         </ul>
       </li>
-      <li class="nav-item"><a class="nav-link {% if ep=='financeiro' %}active{% endif %}" href="{{ url_for('financeiro') }}"><i class="bi bi-wallet2"></i>Financeiro</a></li>
-      <li class="nav-item"><a class="nav-link {% if ep in ('estoque','estoque_item','estoque_item_novo') %}active{% endif %}" href="{{ url_for('estoque') }}"><i class="bi bi-box-seam"></i>Estoque</a></li>
+      <li class="nav-item dropdown">
+        <a class="nav-link dropdown-toggle {% if ep in ('financeiro','estoque','estoque_item','estoque_item_novo') %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-briefcase"></i>Administração</a>
+        <ul class="dropdown-menu">
+          <li><a class="dropdown-item {% if ep=='financeiro' %}active{% endif %}" href="{{ url_for('financeiro') }}"><i class="bi bi-wallet2"></i>Financeiro</a></li>
+          <li><a class="dropdown-item {% if ep in ('estoque','estoque_item','estoque_item_novo') %}active{% endif %}" href="{{ url_for('estoque') }}"><i class="bi bi-box-seam"></i>Estoque da clínica</a></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item" href="{{ url_for('estoque_item_novo') }}"><i class="bi bi-plus-lg"></i>Cadastrar item no estoque</a></li>
+        </ul>
+      </li>
       {% if petshop_liberado %}
       <li class="nav-item dropdown">
         <a class="nav-link dropdown-toggle {% if (ep or '').startswith('petshop_') or acao=='banho' %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-shop"></i>Acesso Pet</a>

@@ -123,7 +123,9 @@
           <div class="col-12"><label class="form-label" id="descLbl">Observação</label>
             <textarea name="descricao" class="form-control" rows="2" maxlength="2000" id="desc"></textarea></div>
           <div class="col-md-6"><label class="form-label">Horário</label><input type="datetime-local" name="quando" class="form-control" value="{{ agora }}"></div>
-          <div class="col-md-6"><label class="form-label">Veterinário(a)</label><input name="vet" class="form-control" maxlength="120" list="vets" value="{{ usuario }}"></div>
+          <div class="col-md-6"><label class="form-label">Veterinário(a)</label>
+            <div class="form-control d-flex align-items-center gap-2" style="background:var(--soft);cursor:not-allowed" title="Sempre quem está logado">
+              <i class="bi bi-lock-fill text-muted" style="font-size:.75rem"></i>{{ usuario }}</div></div>
           <div class="col-12"><label class="form-label"><i class="bi bi-paperclip me-1"></i>Anexar <span class="text-muted fw-normal">(receita, exame, foto — PDF ou imagem, até 10 MB; opcional)</span></label>
             <input type="file" name="anexos" class="form-control" multiple accept="application/pdf,image/jpeg,image/png,image/webp"></div>
         </div>
@@ -277,7 +279,9 @@
         <label class="form-label">Observação</label>
         <textarea name="obs" class="form-control" rows="3" maxlength="1000" placeholder="ex.: alta com receita, retorno em 7 dias"></textarea>
         <label class="form-label mt-2">Veterinário(a)</label>
-        <input name="vet" class="form-control" list="vets" value="{{ usuario }}">
+        <div class="form-control d-flex align-items-center gap-2" style="background:var(--soft);cursor:not-allowed" title="Sempre quem está logado">
+          <i class="bi bi-lock-fill text-muted" style="font-size:.75rem"></i>{{ usuario }}</div>
+        <div class="text-muted mt-1" style="font-size:.72rem">Fica registrado no nome de quem está logado.</div>
         {% if i.soros|selectattr('status', 'ne', 'finalizado')|list %}<div class="text-muted small mt-2"><i class="bi bi-info-circle me-1"></i>O soro que ainda está correndo será finalizado.</div>{% endif %}
       </div>
       <div class="modal-footer">

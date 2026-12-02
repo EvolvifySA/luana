@@ -257,7 +257,7 @@ def internar(dados, id_cliente="", id_animal="", usuario=""):
         if ja:
             raise ValueError(f"{pet.title()} já está internado(a).")
     entrada = _quando(dados.get("entrada"))
-    vet = _txt(dados, "vet", 120) or usuario or None
+    vet = _txt(dados, "vet", 120) or usuario or None      # responsável (pode ser outro vet)
     motivo = _txt(dados, "motivo", 1000)
     with db._pg_conn() as conn:
         with conn.cursor() as cur:
@@ -278,7 +278,7 @@ def internar(dados, id_cliente="", id_animal="", usuario=""):
                 """insert into public.hospitalization_events
                      (hospitalization_id, kind, happened_at, veterinarian, description, created_by)
                    values (%s, 'admissao', %s, %s, %s, %s)""",
-                (novo, entrada, vet, "Animal internado" + (f" no box {_txt(dados, 'box', 40)}" if _txt(dados, 'box', 40) else "")
+                (novo, entrada, usuario or vet, "Animal internado" + (f" no box {_txt(dados, 'box', 40)}" if _txt(dados, 'box', 40) else "")
                  + (f". Motivo: {motivo}" if motivo else "."), usuario or None),
             )
         conn.commit()
@@ -385,7 +385,7 @@ def dar_saida(internacao_id, tipo, obs="", vet="", usuario=""):
                 """insert into public.hospitalization_events
                      (hospitalization_id, kind, veterinarian, description, created_by)
                    values (%s::uuid, 'alta', %s, %s, %s)""",
-                (internacao_id, vet or usuario or None,
+                (internacao_id, usuario or vet or None,
                  SAIDAS[tipo][0] + f" após {i['tempo']} de internação" + (f". {obs}" if obs else "."), usuario or None))
         conn.commit()
 
@@ -525,7 +525,7 @@ def anexar(internacao_id, arquivos, legenda="", vet="", usuario=""):
                 """insert into public.hospitalization_events
                      (hospitalization_id, kind, veterinarian, description, created_by)
                    values (%s::uuid, 'anexo', %s, %s, %s) returning id""",
-                (internacao_id, vet or usuario or None, legenda or None, usuario or None))
+                (internacao_id, usuario or vet or None, legenda or None, usuario or None))
             evento_id = cur.fetchone()[0]
             _gravar_anexos(cur, internacao_id, evento_id, lidos, usuario)
         conn.commit()
@@ -545,7 +545,7 @@ def registrar_evento(internacao_id, dados, usuario="", arquivos=None):
         raise ValueError("Escolha o tipo da ocorrência.")
     lidos = _ler_arquivos(arquivos)
     quando = _quando(dados.get("quando"))
-    vet = _txt(dados, "vet", 120) or usuario or None
+    vet = usuario or _txt(dados, "vet", 120) or None
     med, dose, via = _txt(dados, "medicamento", 160), _txt(dados, "dose", 80), _txt(dados, "via", 60)
     temp = _num(dados.get("temperatura"), "Temperatura")
     fc = _num(dados.get("fc"), "Frequência cardíaca", int)
@@ -648,7 +648,7 @@ def iniciar_soro(internacao_id, dados, usuario=""):
     if not fluido:
         raise ValueError("Informe o tipo de soro.")
     taxa = _num(dados.get("taxa"), "Taxa (ml/h)")
-    vet = _txt(dados, "vet", 120) or usuario or None
+    vet = usuario or _txt(dados, "vet", 120) or None
     obs = _txt(dados, "obs", 300)
     with db._pg_conn() as conn:
         with conn.cursor() as cur:
@@ -704,6 +704,6 @@ def soro_acao(soro_id, acao, vet="", usuario=""):
                 """insert into public.hospitalization_events
                      (hospitalization_id, kind, veterinarian, description, created_by)
                    values (%s, 'soro', %s, %s, %s)""",
-                (r["hospitalization_id"], vet or usuario or None, texto + ".", usuario or None))
+                (r["hospitalization_id"], usuario or vet or None, texto + ".", usuario or None))
         conn.commit()
     return str(r["hospitalization_id"])

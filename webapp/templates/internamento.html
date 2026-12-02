@@ -96,10 +96,10 @@
   <div class="card-body p-0">
     <div class="table-responsive">
       <table class="table mb-0">
-        <thead><tr><th>Animal</th><th>Box</th><th>Entrada</th><th>Saída</th><th>Tempo</th><th></th></tr></thead>
+        <thead><tr><th>Animal</th><th>Box</th><th>Entrada</th><th>Saída</th><th>Tempo</th><th></th><th></th></tr></thead>
         <tbody>
         {% for i in saidas %}
-        <tr>
+        <tr class="linha-link" onclick="location.href='{{ url_for('internamento_ver', internacao_id=i.id) }}'" style="cursor:pointer" title="Ver o histórico completo">
           <td><a class="fw-semibold text-reset text-capitalize" href="{{ url_for('internamento_ver', internacao_id=i.id) }}">{{ i.pet|lower }}</a>
             <div class="text-muted" style="font-size:.74rem">{{ i.tutor }}</div></td>
           <td class="small">{{ i.box or '—' }}</td>
@@ -107,6 +107,7 @@
           <td class="small">{{ i.saida }}</td>
           <td class="small">{{ i.tempo }}</td>
           <td><span class="pill {{ i.saida_classe }}">{{ i.saida_rotulo }}</span></td>
+          <td class="text-end"><a href="{{ url_for('internamento_ver', internacao_id=i.id) }}" class="btn btn-xs btn-light-soft text-nowrap"><i class="bi bi-clock-history me-1"></i>Ver histórico</a></td>
         </tr>
         {% endfor %}
         </tbody>
