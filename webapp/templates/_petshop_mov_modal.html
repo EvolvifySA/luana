@@ -1,0 +1,87 @@
+{# Janela de movimentação de estoque. Abre por qualquer botão com data-mov="tipo" data-id data-nome data-un data-saldo data-preco. #}
+<div class="modal fade" id="movModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" method="post" id="movForm" style="background:var(--card);border-radius:16px">
+      <input type="hidden" name="voltar" value="{{ request.full_path }}">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title mb-0" id="movTitulo">Movimentar estoque</h5>
+          <div class="text-muted small">Saldo atual: <strong id="movSaldo"></strong></div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label">O que aconteceu?</label>
+        <div class="d-flex flex-wrap gap-2 mb-3" id="movTipos">
+          {% for k, t in tipos_mov.items() %}
+          <input type="radio" class="btn-check" name="tipo" id="mt_{{ k }}" value="{{ k }}" {{ 'checked' if loop.first }}>
+          <label class="btn btn-sm btn-light-soft" for="mt_{{ k }}"><i class="bi {{ t[3] }} me-1"></i>{{ t[0] }}</label>
+          {% endfor %}
+        </div>
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label" id="movQtdLbl">Quantidade</label>
+            <div class="input-group">
+              <input name="quantidade" class="form-control" inputmode="decimal" required placeholder="ex.: 2">
+              <span class="input-group-text" id="movUn">un</span>
+            </div>
+          </div>
+          <div class="col-6" id="movPrecoBox">
+            <label class="form-label" id="movPrecoLbl">Valor unitário (R$)</label>
+            <input name="preco" class="form-control" inputmode="decimal" placeholder="opcional">
+          </div>
+          <div class="col-12">
+            <label class="form-label">Observação</label>
+            <input name="obs" class="form-control" maxlength="300" placeholder="ex.: nota fiscal 123, banho do Thor, frasco quebrou…">
+          </div>
+        </div>
+        <div class="text-muted small mt-2" id="movDica"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light-soft" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-primary"><i class="bi bi-check2 me-1"></i>Registrar</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+(function () {
+  var modalEl = document.getElementById('movModal');
+  if (!modalEl) return;
+  var form = document.getElementById('movForm');
+  var base = {{ url_for('petshop_movimentar', produto_id='__ID__')|tojson }};
+  var dicas = {
+    entrada: ['Quantidade que chegou', 'Custo unitário (R$)', 'Compra ou reposição. Se informar o custo, ele passa a ser o custo do produto.'],
+    venda:   ['Quantidade vendida', 'Preço unitário (R$)', 'Sem preço, usa o preço de venda cadastrado.'],
+    uso:     ['Quantidade usada', '', 'Uso em atendimento, banho, aplicação… Não entra como venda.'],
+    perda:   ['Quantidade perdida', '', 'Produto vencido, quebrado ou descartado.'],
+    ajuste:  ['Quantidade contada', '', 'Informe quanto tem de fato na prateleira; o sistema corrige o saldo.']
+  };
+  var precos = {};
+  function atualizar() {
+    var tipo = (form.querySelector('input[name=tipo]:checked') || {}).value || 'entrada';
+    var d = dicas[tipo];
+    document.getElementById('movQtdLbl').textContent = d[0];
+    document.getElementById('movPrecoBox').style.display = d[1] ? '' : 'none';
+    document.getElementById('movPrecoLbl').textContent = d[1];
+    document.getElementById('movDica').textContent = d[2];
+    form.preco.value = tipo === 'entrada' ? (precos.custo || '') : tipo === 'venda' ? (precos.venda || '') : '';
+  }
+  form.querySelectorAll('input[name=tipo]').forEach(function (r) { r.addEventListener('change', atualizar); });
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-mov]');
+    if (!b) return;
+    form.action = base.replace('__ID__', b.dataset.id);
+    document.getElementById('movTitulo').textContent = b.dataset.nome;
+    document.getElementById('movSaldo').textContent = b.dataset.saldo + ' ' + b.dataset.un;
+    document.getElementById('movUn').textContent = b.dataset.un;
+    precos = { custo: b.dataset.custo || '', venda: b.dataset.venda || '' };
+    var r = document.getElementById('mt_' + b.dataset.mov);
+    if (r) r.checked = true;
+    form.quantidade.value = ''; form.obs.value = '';
+    atualizar();
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    setTimeout(function () { form.quantidade.focus(); }, 350);
+  });
+})();
+</script>

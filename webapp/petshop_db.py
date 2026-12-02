@@ -1,0 +1,997 @@
+"""
+webapp/petshop_db.py — Acesso Pet (módulo do upgrade).
+
+  * Estoque: produtos de todo tipo (medicamentos, vacinas, antipulgas,
+    shampoos, rações, acessórios, material de uso interno), com estoque
+    mínimo, validade, lote, custo e preço de venda.
+  * Movimentações: entrada, venda, uso interno, perda e ajuste de contagem.
+    O saldo do produto só muda por aqui, e cada mudança fica no histórico.
+  * Banho e tosa: serviços do pet shop por dia, ligados (ou não) a um pet
+    já cadastrado, com status até a entrega e pagamento.
+
+As tabelas são criadas na primeira vez que o módulo é usado, como nas outras
+partes do sistema (create table if not exists).
+"""
+
+import re
+from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
+
+from . import db
+
+# ─── Catálogos ───────────────────────────────────────────────────────────────
+
+CATEGORIAS = [
+    # chave, rótulo, ícone
+    ("medicamentos",     "Medicamentos",             "bi-capsule"),
+    ("vacinas",          "Vacinas",                  "bi-shield-plus"),
+    ("antiparasitarios", "Antipulgas e vermífugos",  "bi-bug"),
+    ("higiene",          "Shampoos e higiene",       "bi-droplet"),
+    ("racoes",           "Rações e petiscos",        "bi-basket"),
+    ("acessorios",       "Acessórios e brinquedos",  "bi-bag-heart"),
+    ("materiais",        "Material de uso interno",  "bi-box-seam"),
+    ("outros",           "Outros",                   "bi-three-dots"),
+]
+CATEGORIA = {k: {"rotulo": r, "icone": i} for k, r, i in CATEGORIAS}
+UNIDADES = ["un", "frasco", "caixa", "cartela", "comprimido", "dose", "ampola",
+            "ml", "L", "g", "kg", "pacote", "saco"]
+
+# tipo: (rótulo, sinal, classe da pílula, ícone). Ajuste grava o saldo contado.
+TIPOS_MOV = {
+    "entrada": ("Entrada",            +1, "pill-green", "bi-box-arrow-in-down"),
+    "venda":   ("Venda",              -1, "pill-blue",  "bi-cart-check"),
+    "uso":     ("Uso interno",        -1, "pill-soft",  "bi-droplet-half"),
+    "perda":   ("Perda / vencido",    -1, "pill-red",   "bi-trash3"),
+    "ajuste":  ("Ajuste de contagem",  0, "pill-gray",  "bi-sliders"),
+}
+
+SERVICOS = ["Banho", "Tosa higiênica", "Tosa completa", "Hidratação",
+            "Corte de unhas", "Limpeza de ouvidos", "Escovação de dentes"]
+STATUS_SERVICO = {
+    "agendado":  ("Agendado",         "pill-blue"),
+    "andamento": ("Em andamento",     "pill-amber"),
+    "pronto":    ("Pronto p/ buscar", "pill-soft"),
+    "entregue":  ("Entregue",         "pill-green"),
+    "cancelado": ("Cancelado",        "pill-gray"),
+}
+FORMAS_PAGAMENTO = ["Pix", "Dinheiro", "Cartão de débito", "Cartão de crédito", "Transferência"]
+
+DIAS_VALIDADE_ALERTA = 30
+
+_PRONTO = False
+
+
+def _init():
+    global _PRONTO
+    if _PRONTO:
+        return
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                create table if not exists public.petshop_products (
+                    id uuid primary key default gen_random_uuid(),
+                    name text not null,
+                    category text not null default 'outros',
+                    brand text,
+                    unit text not null default 'un',
+                    quantity numeric(12,3) not null default 0,
+                    min_quantity numeric(12,3) not null default 0,
+                    cost_price numeric(12,2),
+                    sale_price numeric(12,2),
+                    expiry_date date,
+                    batch text,
+                    supplier text,
+                    barcode text,
+                    notes text,
+                    active boolean not null default true,
+                    created_at timestamptz not null default now(),
+                    updated_at timestamptz not null default now()
+                )
+            """)
+            cur.execute("""
+                create table if not exists public.petshop_stock_moves (
+                    id uuid primary key default gen_random_uuid(),
+                    product_id uuid not null references public.petshop_products(id) on delete cascade,
+                    kind text not null check (kind in ('entrada', 'venda', 'uso', 'perda', 'ajuste')),
+                    quantity numeric(12,3) not null,
+                    balance numeric(12,3) not null,
+                    unit_price numeric(12,2),
+                    notes text,
+                    created_by text,
+                    created_at timestamptz not null default now()
+                )
+            """)
+            cur.execute("""
+                create table if not exists public.petshop_services (
+                    id uuid primary key default gen_random_uuid(),
+                    service_date date not null,
+                    start_time time,
+                    client_id uuid references public.clients(id) on delete set null,
+                    animal_id uuid references public.animals(id) on delete set null,
+                    pet_name text not null,
+                    tutor_name text,
+                    phone text,
+                    services text[] not null default '{}',
+                    price numeric(12,2),
+                    status text not null default 'agendado'
+                        check (status in ('agendado', 'andamento', 'pronto', 'entregue', 'cancelado')),
+                    paid_at date,
+                    payment_method text,
+                    notes text,
+                    created_by text,
+                    created_at timestamptz not null default now(),
+                    updated_at timestamptz not null default now()
+                )
+            """)
+            cur.execute("create index if not exists idx_petshop_products_name on public.petshop_products (lower(name))")
+            cur.execute("create index if not exists idx_petshop_moves_product on public.petshop_stock_moves (product_id, created_at desc)")
+            cur.execute("create index if not exists idx_petshop_moves_created on public.petshop_stock_moves (created_at)")
+            cur.execute("create index if not exists idx_petshop_services_date on public.petshop_services (service_date)")
+            # Loja: cada venda (vários itens) baixa o estoque com movimentações 'venda'.
+            cur.execute("""
+                create table if not exists public.petshop_sales (
+                    id uuid primary key default gen_random_uuid(),
+                    number bigserial,
+                    sold_at timestamptz not null default now(),
+                    client_id uuid references public.clients(id) on delete set null,
+                    customer_name text,
+                    customer_phone text,
+                    subtotal numeric(12,2) not null,
+                    discount numeric(12,2) not null default 0,
+                    total numeric(12,2) not null,
+                    payment_method text,
+                    status text not null default 'paga' check (status in ('paga', 'cancelada')),
+                    notes text,
+                    created_by text,
+                    cancelled_at timestamptz,
+                    is_sample boolean not null default false
+                )
+            """)
+            cur.execute("""
+                create table if not exists public.petshop_sale_items (
+                    id uuid primary key default gen_random_uuid(),
+                    sale_id uuid not null references public.petshop_sales(id) on delete cascade,
+                    product_id uuid references public.petshop_products(id) on delete set null,
+                    product_name text not null,
+                    unit text,
+                    quantity numeric(12,3) not null,
+                    unit_price numeric(12,2) not null,
+                    total numeric(12,2) not null
+                )
+            """)
+            cur.execute("alter table public.petshop_stock_moves add column if not exists "
+                        "sale_id uuid references public.petshop_sales(id) on delete set null")
+            cur.execute("create index if not exists idx_petshop_sales_sold_at on public.petshop_sales (sold_at)")
+            cur.execute("create index if not exists idx_petshop_sale_items_sale on public.petshop_sale_items (sale_id)")
+            cur.execute("alter table public.petshop_sales enable row level security")
+            cur.execute("alter table public.petshop_sale_items enable row level security")
+            # Dados de exemplo (para conhecer o módulo); some com "Apagar exemplos".
+            cur.execute("alter table public.petshop_products add column if not exists is_sample boolean not null default false")
+            cur.execute("alter table public.petshop_services add column if not exists is_sample boolean not null default false")
+            for t in ("petshop_products", "petshop_stock_moves", "petshop_services"):
+                cur.execute(f"alter table public.{t} enable row level security")
+        conn.commit()
+    _PRONTO = True
+
+
+# ─── Conversões ──────────────────────────────────────────────────────────────
+
+def _numero(texto, campo, obrigatorio=False, positivo=False):
+    """'1.234,5' / '1234.5' / '2' -> Decimal. Vazio -> None (ou erro se obrigatório)."""
+    t = (texto or "").strip().replace("R$", "").replace(" ", "")
+    if not t:
+        if obrigatorio:
+            raise ValueError(f"Informe {campo}.")
+        return None
+    if "," in t:
+        t = t.replace(".", "").replace(",", ".")
+    try:
+        v = Decimal(t)
+    except InvalidOperation:
+        raise ValueError(f"{campo[0].upper() + campo[1:]} inválido(a). Ex.: 12,50")
+    if v < 0 or (positivo and v == 0):
+        raise ValueError(f"{campo[0].upper() + campo[1:]} precisa ser maior que zero.")
+    return v
+
+
+def _hora(texto):
+    texto = (texto or "").strip()
+    if not texto:
+        return None
+    m = re.fullmatch(r"([01]?\d|2[0-3]):?([0-5]\d)", texto)
+    if not m:
+        raise ValueError("Horário inválido. Use o formato 24h, ex.: 14:30.")
+    return f"{int(m.group(1)):02d}:{m.group(2)}"
+
+
+def fmt_qtd(v):
+    """3.000 -> '3'; 2.500 -> '2,5'."""
+    if v is None:
+        return ""
+    d = Decimal(v).normalize()
+    txt = f"{d:f}"
+    if "." in txt:
+        txt = txt.rstrip("0").rstrip(".")
+    return txt.replace(".", ",")
+
+
+def fmt_brl(v):
+    if v is None:
+        return ""
+    return f"{float(v):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _txt(dados, chave, limite=200):
+    return (dados.get(chave) or "").strip()[:limite] or None
+
+
+# ─── Produtos ────────────────────────────────────────────────────────────────
+
+def _map_produto(r):
+    hoje = date.today()
+    venc = r.get("expiry_date")
+    qtd, minimo = r["quantity"], r["min_quantity"]
+    situacao = "ok"
+    if qtd <= 0:
+        situacao = "zerado"
+    elif minimo and qtd <= minimo:
+        situacao = "baixo"
+    validade = ""
+    if venc:
+        if venc < hoje:
+            validade = "vencido"
+        elif venc <= hoje + timedelta(days=DIAS_VALIDADE_ALERTA):
+            validade = "vencendo"
+    cat = CATEGORIA.get(r.get("category")) or CATEGORIA["outros"]
+    return {
+        "id": str(r["id"]),
+        "nome": r["name"],
+        "categoria": r.get("category") or "outros",
+        "categoria_rotulo": cat["rotulo"], "categoria_icone": cat["icone"],
+        "marca": r.get("brand") or "",
+        "unidade": r.get("unit") or "un",
+        "qtd": qtd, "qtd_txt": fmt_qtd(qtd),
+        "minimo": minimo, "minimo_txt": fmt_qtd(minimo) if minimo else "",
+        "custo": r.get("cost_price"), "custo_txt": fmt_brl(r.get("cost_price")),
+        "preco": r.get("sale_price"), "preco_txt": fmt_brl(r.get("sale_price")),
+        "validade_iso": venc.isoformat() if venc else "",
+        "validade_txt": venc.strftime("%d/%m/%Y") if venc else "",
+        "dias_validade": (venc - hoje).days if venc else None,
+        "lote": r.get("batch") or "",
+        "fornecedor": r.get("supplier") or "",
+        "codigo": r.get("barcode") or "",
+        "obs": r.get("notes") or "",
+        "ativo": r.get("active", True),
+        "situacao": situacao,     # ok | baixo | zerado
+        "validade": validade,     # '' | vencendo | vencido
+        "exemplo": bool(r.get("is_sample")),
+    }
+
+
+def listar_produtos(q="", categoria="", filtro=""):
+    _init()
+    where, params = ["active"], []
+    if q:
+        where.append("(lower(name) like lower(%s) or lower(coalesce(brand, '')) like lower(%s) "
+                     "or coalesce(barcode, '') = %s)")
+        params += [f"%{q}%", f"%{q}%", q]
+    if categoria in CATEGORIA:
+        where.append("category = %s")
+        params.append(categoria)
+    if filtro == "baixo":
+        where.append("quantity > 0 and min_quantity > 0 and quantity <= min_quantity")
+    elif filtro == "zerado":
+        where.append("quantity <= 0")
+    elif filtro == "repor":
+        where.append("(quantity <= 0 or (min_quantity > 0 and quantity <= min_quantity))")
+    elif filtro == "vencendo":
+        where.append("expiry_date between current_date and current_date + %s")
+        params.append(DIAS_VALIDADE_ALERTA)
+    elif filtro == "vencido":
+        where.append("expiry_date < current_date")
+    rows = db._pg_fetchall(
+        f"select * from public.petshop_products where {' and '.join(where)} order by lower(name)",
+        tuple(params),
+    )
+    return [_map_produto(r) for r in rows]
+
+
+def contagem_categorias():
+    _init()
+    rows = db._pg_fetchall(
+        "select category, count(*) as n from public.petshop_products where active group by 1")
+    return {r["category"]: r["n"] for r in rows}
+
+
+def get_produto(produto_id):
+    _init()
+    if not db._uuid_or_none(produto_id):
+        return None
+    r = db._pg_fetchone("select * from public.petshop_products where id = %s::uuid", (produto_id,))
+    return _map_produto(r) if r else None
+
+
+def _campos_produto(dados):
+    nome = _txt(dados, "nome", 160)
+    if not nome:
+        raise ValueError("Informe o nome do produto.")
+    categoria = dados.get("categoria") if dados.get("categoria") in CATEGORIA else "outros"
+    unidade = _txt(dados, "unidade", 20) or "un"
+    venc_txt = (dados.get("validade") or "").strip()
+    venc = db._parse_date(venc_txt)
+    if venc_txt and not venc:
+        raise ValueError("Validade inválida. Use dd/mm/aaaa.")
+    return {
+        "name": nome, "category": categoria, "brand": _txt(dados, "marca", 120),
+        "unit": unidade,
+        "min_quantity": _numero(dados.get("minimo"), "o estoque mínimo") or Decimal(0),
+        "cost_price": _numero(dados.get("custo"), "o custo"),
+        "sale_price": _numero(dados.get("preco"), "o preço de venda"),
+        "expiry_date": venc.isoformat() if venc else None,
+        "batch": _txt(dados, "lote", 60), "supplier": _txt(dados, "fornecedor", 120),
+        "barcode": _txt(dados, "codigo", 60), "notes": _txt(dados, "obs", 1000),
+    }
+
+
+def criar_produto(dados, usuario="", exemplo=False):
+    """Cria o produto; a quantidade inicial entra como movimentação 'Estoque inicial'."""
+    _init()
+    campos = _campos_produto(dados)
+    campos["is_sample"] = bool(exemplo)
+    inicial = _numero(dados.get("quantidade"), "a quantidade inicial") or Decimal(0)
+    cols = list(campos)
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"insert into public.petshop_products ({', '.join(cols)}, quantity) "
+                f"values ({', '.join(['%s'] * len(cols))}, %s) returning id",
+                tuple(campos[c] for c in cols) + (inicial,),
+            )
+            novo_id = cur.fetchone()[0]
+            if inicial > 0:
+                cur.execute(
+                    """insert into public.petshop_stock_moves
+                         (product_id, kind, quantity, balance, unit_price, notes, created_by)
+                       values (%s, 'entrada', %s, %s, %s, 'Estoque inicial', %s)""",
+                    (novo_id, inicial, inicial, campos["cost_price"], usuario or None),
+                )
+        conn.commit()
+    return str(novo_id)
+
+
+def atualizar_produto(produto_id, dados):
+    """Edita os dados do produto. A quantidade só muda por movimentação."""
+    _init()
+    if not db._uuid_or_none(produto_id):
+        raise ValueError("Produto não encontrado.")
+    campos = _campos_produto(dados)
+    sets = ", ".join(f"{c} = %s" for c in campos)
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"update public.petshop_products set {sets}, updated_at = now() where id = %s::uuid",
+                tuple(campos.values()) + (produto_id,),
+            )
+        conn.commit()
+
+
+def arquivar_produto(produto_id):
+    """Some das listas mas mantém o histórico (vendas antigas continuam contando)."""
+    _init()
+    if not db._uuid_or_none(produto_id):
+        return
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("update public.petshop_products set active = false, updated_at = now() "
+                        "where id = %s::uuid", (produto_id,))
+        conn.commit()
+
+
+def movimentar(produto_id, tipo, quantidade, preco=None, obs="", usuario=""):
+    """Registra a movimentação e atualiza o saldo na mesma transação.
+
+    entrada/venda/uso/perda: `quantidade` é quanto entra ou sai.
+    ajuste: `quantidade` é o saldo contado na prateleira.
+    """
+    _init()
+    if tipo not in TIPOS_MOV:
+        raise ValueError("Tipo de movimentação inválido.")
+    if not db._uuid_or_none(produto_id):
+        raise ValueError("Produto não encontrado.")
+    ajuste = tipo == "ajuste"
+    qtd = _numero(quantidade, "a quantidade", obrigatorio=True, positivo=not ajuste)
+    valor = _numero(preco, "o valor unitário")
+    preco_informado = valor is not None
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("select quantity, unit, sale_price, cost_price from public.petshop_products "
+                        "where id = %s::uuid for update", (produto_id,))
+            row = cur.fetchone()
+            if not row:
+                raise ValueError("Produto não encontrado.")
+            saldo, unidade, preco_venda, custo = row
+            if ajuste:
+                delta = qtd - saldo
+                if delta == 0:
+                    raise ValueError("A contagem é igual ao saldo atual; nada a ajustar.")
+            else:
+                delta = qtd * TIPOS_MOV[tipo][1]
+                if saldo + delta < 0:
+                    raise ValueError(f"Só há {fmt_qtd(saldo)} {unidade} em estoque.")
+            if valor is None:
+                valor = preco_venda if tipo == "venda" else custo if tipo == "entrada" else None
+            novo = saldo + delta
+            cur.execute(
+                """insert into public.petshop_stock_moves
+                     (product_id, kind, quantity, balance, unit_price, notes, created_by)
+                   values (%s::uuid, %s, %s, %s, %s, %s, %s)""",
+                (produto_id, tipo, delta, novo, valor, (obs or "").strip()[:300] or None, usuario or None),
+            )
+            # Na entrada com custo informado, o custo do produto passa a ser o da última compra.
+            if tipo == "entrada" and preco_informado:
+                cur.execute("update public.petshop_products set quantity = %s, cost_price = %s, "
+                            "updated_at = now() where id = %s::uuid", (novo, valor, produto_id))
+            else:
+                cur.execute("update public.petshop_products set quantity = %s, updated_at = now() "
+                            "where id = %s::uuid", (novo, produto_id))
+        conn.commit()
+    return novo
+
+
+def _map_mov(r):
+    rotulo, _, classe, icone = TIPOS_MOV.get(r["kind"], ("?", 0, "pill-gray", "bi-dot"))
+    qtd = r["quantity"]
+    total = abs(qtd) * r["unit_price"] if r.get("unit_price") is not None else None
+    return {
+        "id": str(r["id"]),
+        "tipo": r["kind"], "tipo_rotulo": rotulo, "classe": classe, "icone": icone,
+        "qtd": qtd, "qtd_txt": ("+" if qtd > 0 else "−") + fmt_qtd(abs(qtd)),
+        "saldo_txt": fmt_qtd(r["balance"]),
+        "preco_txt": fmt_brl(r.get("unit_price")),
+        "total_txt": fmt_brl(total) if total is not None else "",
+        "obs": r.get("notes") or "",
+        "por": r.get("created_by") or "",
+        "quando": r["created_at"].strftime("%d/%m/%Y %H:%M"),
+        "produto": r.get("product_name") or "", "id_produto": str(r["product_id"]),
+        "unidade": r.get("unit") or "",
+    }
+
+
+def movimentos_produto(produto_id, limite=60):
+    _init()
+    if not db._uuid_or_none(produto_id):
+        return []
+    rows = db._pg_fetchall(
+        """select m.*, p.unit from public.petshop_stock_moves m
+             join public.petshop_products p on p.id = m.product_id
+            where m.product_id = %s::uuid order by m.created_at desc limit %s""",
+        (produto_id, limite),
+    )
+    return [_map_mov(r) for r in rows]
+
+
+def movimentos_recentes(limite=12):
+    _init()
+    rows = db._pg_fetchall(
+        """select m.*, p.name as product_name, p.unit from public.petshop_stock_moves m
+             join public.petshop_products p on p.id = m.product_id
+            order by m.created_at desc limit %s""",
+        (limite,),
+    )
+    return [_map_mov(r) for r in rows]
+
+
+# ─── Banho e tosa ────────────────────────────────────────────────────────────
+
+def _contato(r):
+    """Telefone do tutor + link de WhatsApp com aviso de 'pronto para buscar'."""
+    from urllib.parse import quote
+    from .aparencia import nome_clinica
+    fone = (r.get("phone") or "").strip()
+    d = re.sub(r"\D", "", fone)
+    if len(d) in (10, 11):
+        d = "55" + d
+    if len(d) < 12:
+        return {"fone": fone, "zap": ""}
+    primeiro = (r.get("tutor_name") or "").split(" ")[0].title()
+    msg = (f"Olá{', ' + primeiro if primeiro else ''}! Aqui é da {nome_clinica()}. "
+           f"O(a) {(r.get('pet_name') or 'seu pet').title()} já está prontinho(a) para buscar. 🐾")
+    return {"fone": fone, "zap": f"https://wa.me/{d}?text={quote(msg)}"}
+
+
+def _map_servico(r):
+    rotulo, classe = STATUS_SERVICO.get(r["status"], ("?", "pill-gray"))
+    return {
+        **_contato(r),
+        "id": str(r["id"]),
+        "data": r["service_date"].strftime("%d/%m/%Y"),
+        "data_iso": r["service_date"].isoformat(),
+        "dia_semana": ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"][r["service_date"].weekday()],
+        "hora": r["start_time"].strftime("%H:%M") if r.get("start_time") else "",
+        "pet": r["pet_name"], "tutor": r.get("tutor_name") or "",
+        "id_cliente": str(r["client_id"]) if r.get("client_id") else "",
+        "servicos": list(r.get("services") or []),
+        "preco": r.get("price"), "preco_txt": fmt_brl(r.get("price")),
+        "status": r["status"], "status_rotulo": rotulo, "status_classe": classe,
+        "pago": r.get("paid_at") is not None,
+        "forma": r.get("payment_method") or "",
+        "obs": r.get("notes") or "",
+        "exemplo": bool(r.get("is_sample")),
+    }
+
+
+def servicos_do_dia(dia):
+    _init()
+    rows = db._pg_fetchall(
+        """select * from public.petshop_services where service_date = %s
+            order by (status = 'cancelado'), start_time nulls last, created_at""",
+        (dia,),
+    )
+    return [_map_servico(r) for r in rows]
+
+
+def servicos_proximos(dias=7):
+    _init()
+    rows = db._pg_fetchall(
+        """select * from public.petshop_services
+            where service_date > current_date and service_date <= current_date + %s
+              and status <> 'cancelado'
+            order by service_date, start_time nulls last""",
+        (dias,),
+    )
+    return [_map_servico(r) for r in rows]
+
+
+def criar_servico(dados, id_cliente="", id_animal="", usuario="", exemplo=False):
+    _init()
+    client = db._resolve_client_pg(id_cliente) if id_cliente else None
+    animal = db._resolve_animal_pg(id_animal) if id_animal else None
+    pet = (animal or {}).get("name") or _txt(dados, "pet", 120)
+    if not pet:
+        raise ValueError("Informe o nome do pet.")
+    tutor = (client or {}).get("name") or _txt(dados, "tutor", 160)
+    fone = ((client or {}).get("mobile") or (client or {}).get("phone") or _txt(dados, "telefone", 30))
+    dia = db._parse_date(dados.get("data"))
+    if not dia:
+        raise ValueError("Informe o dia do serviço.")
+    servicos = [s for s in (dados.getlist("servicos") if hasattr(dados, "getlist") else dados.get("servicos") or [])
+                if s in SERVICOS]
+    extra = _txt(dados, "servico_extra", 80)
+    if extra:
+        servicos.append(extra)
+    if not servicos:
+        raise ValueError("Marque pelo menos um serviço.")
+    preco = _numero(dados.get("preco"), "o valor")
+    ja_pago = dados.get("ja_pago") == "1"
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """insert into public.petshop_services
+                     (service_date, start_time, client_id, animal_id, pet_name, tutor_name, phone,
+                      services, price, paid_at, payment_method, notes, created_by, is_sample)
+                   values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id""",
+                (dia.isoformat(), _hora(dados.get("hora")),
+                 client["id"] if client else None, animal["id"] if animal else None,
+                 pet, tutor, fone, servicos, preco,
+                 date.today().isoformat() if ja_pago else None,
+                 _txt(dados, "forma", 40) if ja_pago else None,
+                 _txt(dados, "obs", 1000), usuario or None, bool(exemplo)),
+            )
+            novo_id = str(cur.fetchone()[0])
+        conn.commit()
+    if exemplo:
+        return novo_id
+    return dia
+
+
+def mudar_status_servico(servico_id, status):
+    _init()
+    if status not in STATUS_SERVICO or not db._uuid_or_none(servico_id):
+        raise ValueError("Status inválido.")
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("update public.petshop_services set status = %s, updated_at = now() "
+                        "where id = %s::uuid", (status, servico_id))
+        conn.commit()
+
+
+def pagar_servico(servico_id, forma, desfazer=False):
+    _init()
+    if not db._uuid_or_none(servico_id):
+        raise ValueError("Serviço não encontrado.")
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            if desfazer:
+                cur.execute("update public.petshop_services set paid_at = null, payment_method = null, "
+                            "updated_at = now() where id = %s::uuid", (servico_id,))
+            else:
+                cur.execute("update public.petshop_services set paid_at = current_date, payment_method = %s, "
+                            "updated_at = now() where id = %s::uuid",
+                            ((forma or "").strip()[:40] or None, servico_id))
+        conn.commit()
+
+
+def apagar_servico(servico_id):
+    _init()
+    if not db._uuid_or_none(servico_id):
+        return
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("delete from public.petshop_services where id = %s::uuid", (servico_id,))
+        conn.commit()
+
+
+# ─── Painel ──────────────────────────────────────────────────────────────────
+
+def painel():
+    _init()
+    hoje = date.today()
+    ini_mes = hoje.replace(day=1)
+    est = db._pg_fetchone(
+        f"""select count(*) as itens,
+                   count(*) filter (where quantity <= 0) as zerados,
+                   count(*) filter (where quantity > 0 and min_quantity > 0 and quantity <= min_quantity) as baixos,
+                   count(*) filter (where expiry_date < current_date and quantity > 0) as vencidos,
+                   count(*) filter (where expiry_date between current_date and current_date + {DIAS_VALIDADE_ALERTA}
+                                     and quantity > 0) as vencendo,
+                   coalesce(sum(quantity * coalesce(cost_price, 0)) filter (where quantity > 0), 0) as valor_custo,
+                   coalesce(sum(quantity * coalesce(sale_price, 0)) filter (where quantity > 0), 0) as valor_venda
+              from public.petshop_products where active"""
+    )
+    # Vendas da loja + vendas rápidas feitas direto no estoque (sem venda da loja).
+    vendas = db._pg_fetchone(
+        """select (select count(*) from public.petshop_sales where status = 'paga' and sold_at >= %s)
+                + (select count(*) from public.petshop_stock_moves where kind = 'venda' and sale_id is null
+                    and created_at >= %s) as n,
+                  (select coalesce(sum(total), 0) from public.petshop_sales where status = 'paga' and sold_at >= %s)
+                + (select coalesce(sum(-quantity * coalesce(unit_price, 0)), 0) from public.petshop_stock_moves
+                    where kind = 'venda' and sale_id is null and created_at >= %s) as total""",
+        (ini_mes.isoformat(),) * 4,
+    )
+    serv = db._pg_fetchone(
+        """select count(*) filter (where status <> 'cancelado') as n,
+                  coalesce(sum(price) filter (where status <> 'cancelado'), 0) as total,
+                  coalesce(sum(price) filter (where paid_at is not null), 0) as recebido
+             from public.petshop_services where service_date >= %s and service_date <= %s""",
+        (ini_mes.isoformat(), hoje.isoformat()),
+    )
+    repor = db._pg_fetchall(
+        """select * from public.petshop_products
+            where active and (quantity <= 0 or (min_quantity > 0 and quantity <= min_quantity))
+            order by (quantity <= 0) desc, quantity / nullif(min_quantity, 0) nulls first, lower(name) limit 12""")
+    validade = db._pg_fetchall(
+        f"""select * from public.petshop_products
+             where active and quantity > 0 and expiry_date <= current_date + {DIAS_VALIDADE_ALERTA}
+             order by expiry_date limit 12""")
+    por_cat = db._pg_fetchall(
+        """select category, count(*) as n, coalesce(sum(quantity * coalesce(cost_price, 0))
+                  filter (where quantity > 0), 0) as valor
+             from public.petshop_products where active group by 1 order by 2 desc""")
+    return {
+        "est": {k: (float(v) if isinstance(v, Decimal) else v) for k, v in est.items()},
+        "vendas": {"n": vendas["n"], "total": float(vendas["total"])},
+        "servicos": {"n": serv["n"], "total": float(serv["total"]), "recebido": float(serv["recebido"])},
+        "repor": [_map_produto(r) for r in repor],
+        "validade": [_map_produto(r) for r in validade],
+        "por_categoria": [{"chave": r["category"], **(CATEGORIA.get(r["category"]) or CATEGORIA["outros"]),
+                           "n": r["n"], "valor": float(r["valor"])} for r in por_cat],
+        "hoje": servicos_do_dia(hoje.isoformat()),
+        "movimentos": movimentos_recentes(8),
+        "vendas_recentes": listar_vendas_recentes(6),
+        "tem_exemplos": tem_exemplos(),
+    }
+
+
+# ─── Loja (vendas com vários itens) ──────────────────────────────────────────
+
+def produtos_para_venda():
+    """Catálogo da loja: produtos ativos com saldo, para a tela de caixa
+    (material de uso interno fica de fora)."""
+    _init()
+    rows = db._pg_fetchall(
+        "select * from public.petshop_products where active and quantity > 0 and category <> 'materiais' "
+        "order by lower(name)")
+    return [{
+        "id": p["id"], "nome": p["nome"], "marca": p["marca"], "codigo": p["codigo"],
+        "categoria": p["categoria"], "categoria_rotulo": p["categoria_rotulo"], "icone": p["categoria_icone"],
+        "unidade": p["unidade"], "saldo": float(p["qtd"]),
+        "preco": float(p["preco"]) if p["preco"] is not None else None,
+        "validade": p["validade"], "exemplo": p["exemplo"],
+    } for p in (_map_produto(r) for r in rows)]
+
+
+def registrar_venda(itens, desconto="", forma="", cliente_nome="", cliente_fone="", id_cliente="",
+                    obs="", usuario="", exemplo=False, quando=None):
+    """Grava a venda, os itens e baixa o estoque, tudo na mesma transação.
+
+    `itens`: lista de (produto_id, quantidade, preco_unitario) como vieram do formulário.
+    """
+    _init()
+    linhas = {}
+    for pid, qtd, preco in itens:
+        if not db._uuid_or_none(pid):
+            continue
+        q = _numero(str(qtd), "a quantidade", obrigatorio=True, positivo=True)
+        p = _numero(str(preco), "o preço", obrigatorio=True)
+        if pid in linhas:                       # mesmo produto duas vezes: soma
+            linhas[pid] = (linhas[pid][0] + q, p)
+        else:
+            linhas[pid] = (q, p)
+    if not linhas:
+        raise ValueError("Adicione pelo menos um produto à venda.")
+    desc = _numero(desconto, "o desconto") or Decimal(0)
+    client = db._resolve_client_pg(id_cliente) if id_cliente else None
+
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            produtos = {}
+            for pid in sorted(linhas):          # ordem fixa evita travas cruzadas
+                cur.execute("select id, name, unit, quantity from public.petshop_products "
+                            "where id = %s::uuid and active for update", (pid,))
+                row = cur.fetchone()
+                if not row:
+                    raise ValueError("Um dos produtos não está mais no estoque.")
+                produtos[pid] = row
+            subtotal = Decimal(0)
+            for pid, (q, p) in linhas.items():
+                _, nome, unidade, saldo = produtos[pid]
+                if q > saldo:
+                    raise ValueError(f"{nome}: só há {fmt_qtd(saldo)} {unidade} em estoque.")
+                subtotal += (q * p).quantize(Decimal("0.01"))
+            if desc > subtotal:
+                raise ValueError("O desconto é maior que o valor da venda.")
+            total = subtotal - desc
+            cur.execute(
+                """insert into public.petshop_sales
+                     (sold_at, client_id, customer_name, customer_phone, subtotal, discount, total,
+                      payment_method, notes, created_by, is_sample)
+                   values (coalesce(%s, now()), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id, number""",
+                (quando, client["id"] if client else None,
+                 (client or {}).get("name") or (cliente_nome or "").strip()[:160] or None,
+                 (cliente_fone or "").strip()[:30] or None,
+                 subtotal, desc, total, (forma or "").strip()[:40] or None,
+                 (obs or "").strip()[:500] or None, usuario or None, bool(exemplo)),
+            )
+            venda_id, numero = cur.fetchone()
+            for pid, (q, p) in linhas.items():
+                _, nome, unidade, saldo = produtos[pid]
+                novo = saldo - q
+                cur.execute(
+                    """insert into public.petshop_sale_items
+                         (sale_id, product_id, product_name, unit, quantity, unit_price, total)
+                       values (%s, %s::uuid, %s, %s, %s, %s, %s)""",
+                    (venda_id, pid, nome, unidade, q, p, (q * p).quantize(Decimal("0.01"))),
+                )
+                cur.execute(
+                    """insert into public.petshop_stock_moves
+                         (product_id, kind, quantity, balance, unit_price, notes, created_by, sale_id, created_at)
+                       values (%s::uuid, 'venda', %s, %s, %s, %s, %s, %s, coalesce(%s, now()))""",
+                    (pid, -q, novo, p, f"Loja · venda nº {numero}", usuario or None, venda_id, quando),
+                )
+                cur.execute("update public.petshop_products set quantity = %s, updated_at = now() "
+                            "where id = %s::uuid", (novo, pid))
+        conn.commit()
+    return str(venda_id)
+
+
+def cancelar_venda(venda_id, usuario=""):
+    """Cancela a venda e devolve os itens ao estoque (fica no histórico como entrada)."""
+    _init()
+    if not db._uuid_or_none(venda_id):
+        raise ValueError("Venda não encontrada.")
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("select number, status from public.petshop_sales where id = %s::uuid for update", (venda_id,))
+            row = cur.fetchone()
+            if not row:
+                raise ValueError("Venda não encontrada.")
+            numero, status = row
+            if status == "cancelada":
+                raise ValueError("Esta venda já foi cancelada.")
+            cur.execute("select product_id, quantity, unit_price from public.petshop_sale_items "
+                        "where sale_id = %s::uuid and product_id is not null order by product_id", (venda_id,))
+            for pid, q, p in cur.fetchall():
+                cur.execute("update public.petshop_products set quantity = quantity + %s, updated_at = now() "
+                            "where id = %s returning quantity", (q, pid))
+                novo = cur.fetchone()[0]
+                cur.execute(
+                    """insert into public.petshop_stock_moves
+                         (product_id, kind, quantity, balance, unit_price, notes, created_by, sale_id)
+                       values (%s, 'entrada', %s, %s, %s, %s, %s, %s::uuid)""",
+                    (pid, q, novo, p, f"Devolução · venda nº {numero} cancelada", usuario or None, venda_id),
+                )
+            cur.execute("update public.petshop_sales set status = 'cancelada', cancelled_at = now() "
+                        "where id = %s::uuid", (venda_id,))
+        conn.commit()
+
+
+def _map_venda(r):
+    quando = r["sold_at"]
+    return {
+        "id": str(r["id"]), "numero": r["number"],
+        "data": quando.strftime("%d/%m/%Y"), "hora": quando.strftime("%H:%M"),
+        "cliente": r.get("customer_name") or "", "fone": r.get("customer_phone") or "",
+        "id_cliente": str(r["client_id"]) if r.get("client_id") else "",
+        "subtotal_txt": fmt_brl(r["subtotal"]), "desconto": float(r["discount"] or 0),
+        "desconto_txt": fmt_brl(r["discount"]), "total": float(r["total"]), "total_txt": fmt_brl(r["total"]),
+        "forma": r.get("payment_method") or "", "status": r["status"],
+        "cancelada": r["status"] == "cancelada", "obs": r.get("notes") or "",
+        "por": r.get("created_by") or "", "exemplo": bool(r.get("is_sample")),
+        "itens_txt": r.get("itens_txt") or "", "n_itens": r.get("n_itens") or 0,
+    }
+
+
+_SQL_VENDAS = """
+    select s.*, i.itens_txt, i.n_itens
+      from public.petshop_sales s
+ left join lateral (
+        select string_agg(product_name || case when quantity <> 1 then ' ×' || trim(trailing '.' from
+                          trim(trailing '0' from quantity::text)) else '' end, ', ' order by product_name) as itens_txt,
+               count(*) as n_itens
+          from public.petshop_sale_items where sale_id = s.id
+      ) i on true
+"""
+
+
+def listar_vendas_recentes(limite=6):
+    _init()
+    return [_map_venda(r) for r in db._pg_fetchall(_SQL_VENDAS + " order by s.sold_at desc limit %s", (limite,))]
+
+
+def vendas_periodo(inicio, fim):
+    """Vendas da loja no período + resumo (total, ticket médio, formas, mais vendidos, por dia)."""
+    _init()
+    vendas = [_map_venda(r) for r in db._pg_fetchall(
+        _SQL_VENDAS + " where s.sold_at::date between %s and %s order by s.sold_at desc", (inicio, fim))]
+    pagas = [v for v in vendas if not v["cancelada"]]
+    total = sum(v["total"] for v in pagas)
+    formas = {}
+    for v in pagas:
+        formas[v["forma"] or "Não informado"] = formas.get(v["forma"] or "Não informado", 0) + v["total"]
+    mais = db._pg_fetchall(
+        """select i.product_name as nome, i.unit as unidade, sum(i.quantity) as qtd, sum(i.total) as total
+             from public.petshop_sale_items i join public.petshop_sales s on s.id = i.sale_id
+            where s.status = 'paga' and s.sold_at::date between %s and %s
+            group by 1, 2 order by 4 desc limit 8""",
+        (inicio, fim),
+    )
+    ini, fi = date.fromisoformat(inicio), date.fromisoformat(fim)
+    por_dia = {}
+    for v in pagas:
+        por_dia[v["data"]] = por_dia.get(v["data"], 0) + v["total"]
+    dias = [ini + timedelta(days=i) for i in range((fi - ini).days + 1)]
+    grafico = [{"label": d.strftime("%d"), "titulo": d.strftime("%d/%m"),
+                "valor": por_dia.get(d.strftime("%d/%m/%Y"), 0), "hoje": d == date.today()} for d in dias]
+    return {
+        "vendas": vendas,
+        "resumo": {"n": len(pagas), "total": total, "ticket": total / len(pagas) if pagas else 0,
+                   "canceladas": len(vendas) - len(pagas),
+                   "descontos": sum(v["desconto"] for v in pagas)},
+        "formas": sorted(({"forma": k, "total": t, "pct": round(t / total * 100) if total else 0}
+                          for k, t in formas.items()), key=lambda x: -x["total"]),
+        "mais_vendidos": [{"nome": r["nome"], "unidade": r["unidade"] or "", "qtd_txt": fmt_qtd(r["qtd"]),
+                           "total": float(r["total"])} for r in mais],
+        "grafico": grafico, "grafico_max": max([g["valor"] for g in grafico] + [1]),
+    }
+
+
+def get_venda(venda_id):
+    _init()
+    if not db._uuid_or_none(venda_id):
+        return None
+    r = db._pg_fetchone(_SQL_VENDAS + " where s.id = %s::uuid", (venda_id,))
+    if not r:
+        return None
+    venda = _map_venda(r)
+    venda["itens"] = [{
+        "nome": i["product_name"], "unidade": i.get("unit") or "", "qtd_txt": fmt_qtd(i["quantity"]),
+        "preco_txt": fmt_brl(i["unit_price"]), "total_txt": fmt_brl(i["total"]),
+        "id_produto": str(i["product_id"]) if i.get("product_id") else "",
+    } for i in db._pg_fetchall(
+        "select * from public.petshop_sale_items where sale_id = %s::uuid order by product_name", (venda_id,))]
+    return venda
+
+
+# ─── Dados de exemplo ────────────────────────────────────────────────────────
+
+def tem_exemplos():
+    _init()
+    r = db._pg_fetchone(
+        """select exists(select 1 from public.petshop_products where is_sample)
+               or exists(select 1 from public.petshop_services where is_sample)
+               or exists(select 1 from public.petshop_sales where is_sample) as tem""")
+    return bool(r and r["tem"])
+
+
+_EXEMPLO_PRODUTOS = [
+    # nome, categoria, marca, unidade, qtd, mínimo, custo, venda, validade (dias a partir de hoje), lote
+    ("Dipirona gotas 20ml", "medicamentos", "Genérico", "frasco", "6", "3", "6,00", "15,00", 210, "DP2291"),
+    ("Meloxicam 2mg", "medicamentos", "Ourofino", "comprimido", "40", "20", "0,80", "2,50", 300, "MX0412"),
+    ("Amoxicilina + clavulanato 250mg", "medicamentos", "Agener", "comprimido", "8", "14", "2,10", "5,00", 160, "AC7781"),
+    ("Prednisolona 20mg", "medicamentos", "Genérico", "comprimido", "30", "10", "0,60", "1,80", 12, "PR5510"),
+    ("Pomada otológica", "medicamentos", "Ourofino", "un", "2", "1", "19,00", "42,00", -5, "OT1180"),
+    ("Vacina V10", "vacinas", "Zoetis", "dose", "12", "5", "38,00", "90,00", 45, "V10-889"),
+    ("Vacina antirrábica", "vacinas", "Boehringer", "dose", "3", "5", "15,00", "60,00", 20, "AR-302"),
+    ("Vacina V4 felina", "vacinas", "Zoetis", "dose", "6", "2", "45,00", "110,00", 120, "V4F-117"),
+    ("Antipulgas 10-25kg (comprimido)", "antiparasitarios", "Boehringer", "comprimido", "0", "4", "55,00", "95,00", 400, ""),
+    ("Vermífugo 10kg", "antiparasitarios", "Bayer", "comprimido", "10", "4", "9,00", "22,00", 500, "VM9921"),
+    ("Coleira antipulgas pequena", "antiparasitarios", "Bayer", "un", "4", "2", "180,00", "279,00", 700, ""),
+    ("Shampoo neutro (galão)", "higiene", "Pet Clean", "L", "3,5", "1", "18,00", "", 365, ""),
+    ("Shampoo hipoalergênico 500ml", "higiene", "Vetnil", "frasco", "2", "4", "18,00", "39,90", 300, ""),
+    ("Condicionador hidratante 500ml", "higiene", "Vetnil", "frasco", "5", "2", "22,00", "45,00", 280, ""),
+    ("Perfume pet 120ml", "higiene", "Pet Society", "frasco", "7", "2", "12,00", "29,90", 500, ""),
+    ("Ração Premium Adulto 15kg", "racoes", "Premier", "saco", "4", "2", "160,00", "229,90", 200, ""),
+    ("Petisco bifinho 65g", "racoes", "Keldog", "pacote", "25", "10", "4,50", "9,90", 150, ""),
+    ("Coleira de nylon M", "acessorios", "Pet Shop", "un", "6", "2", "14,00", "34,90", None, ""),
+    ("Guia retrátil 5m", "acessorios", "Flexi", "un", "3", "1", "35,00", "69,90", None, ""),
+    ("Brinquedo mordedor", "acessorios", "Chalesco", "un", "9", "3", "8,00", "19,90", None, ""),
+    ("Luva de procedimento (caixa)", "materiais", "Descarpack", "caixa", "2", "2", "28,00", "", 600, ""),
+    ("Seringa 3ml", "materiais", "BD", "un", "120", "50", "0,45", "", 900, ""),
+]
+
+_EXEMPLO_SERVICOS = [
+    # dia (relativo a hoje), hora, pet, tutor, serviços, valor, status, pago (forma)
+    (-1, "09:00", "Pipoca", "Carla Mendes", ["Banho", "Tosa completa"], "95", "entregue", "Pix"),
+    (-1, "11:00", "Fred", "Rafael Costa", ["Banho", "Corte de unhas"], "60", "entregue", "Dinheiro"),
+    (0, "08:30", "Thor", "Maria Silva", ["Banho", "Corte de unhas", "Limpeza de ouvidos"], "70", "pronto", ""),
+    (0, "10:00", "Mel", "João Souza", ["Banho", "Tosa higiênica"], "85", "andamento", ""),
+    (0, "13:30", "Bidu", "Ana Lima", ["Banho", "Hidratação"], "75", "agendado", ""),
+    (0, "15:00", "Luna", "Paula Ribeiro", ["Banho"], "50", "agendado", "Pix"),
+    (1, "09:30", "Nina", "Beatriz Alves", ["Banho", "Tosa completa", "Hidratação"], "120", "agendado", ""),
+    (2, "14:00", "Bolt", "Lucas Martins", ["Banho", "Escovação de dentes"], "70", "agendado", ""),
+]
+
+_EXEMPLO_VENDAS = [
+    # dias atrás, hora, cliente, forma, desconto, itens [(nome do produto, qtd)]
+    (1, "10:15", "Carla Mendes", "Pix", "", [("Petisco bifinho 65g", 3), ("Brinquedo mordedor", 1)]),
+    (1, "16:40", "", "Dinheiro", "", [("Vermífugo 10kg", 2)]),
+    (0, "09:05", "Maria Silva", "Cartão de crédito", "10,00", [("Ração Premium Adulto 15kg", 1), ("Perfume pet 120ml", 1)]),
+    (0, "11:20", "Rafael Costa", "Pix", "", [("Coleira de nylon M", 1), ("Shampoo hipoalergênico 500ml", 1)]),
+    (0, "14:45", "", "Cartão de débito", "", [("Dipirona gotas 20ml", 1), ("Meloxicam 2mg", 10)]),
+]
+
+
+def criar_exemplos(usuario="Exemplo"):
+    """Carrega um pet shop de exemplo (marcado como exemplo, para apagar depois)."""
+    _init()
+    if tem_exemplos():
+        return False
+    from datetime import datetime
+    hoje = date.today()
+    ids = {}
+    for nome, cat, marca, un, qtd, minimo, custo, preco, dias_val, lote in _EXEMPLO_PRODUTOS:
+        val = (hoje + timedelta(days=dias_val)).isoformat() if dias_val is not None else ""
+        ids[nome] = criar_produto({"nome": nome, "categoria": cat, "marca": marca, "unidade": un,
+                                   "quantidade": qtd, "minimo": minimo, "custo": custo, "preco": preco,
+                                   "validade": val, "lote": lote}, usuario, exemplo=True)
+    movimentar(ids["Shampoo neutro (galão)"], "uso", "0,5", None, "Banhos do dia", usuario)
+    movimentar(ids["Vacina V10"], "uso", "1", None, "Vacinação do Bob", usuario)
+    movimentar(ids["Luva de procedimento (caixa)"], "uso", "1", None, "", usuario)
+    for dias, hora, cliente, forma, desconto, itens in _EXEMPLO_VENDAS:
+        quando = datetime.combine(hoje - timedelta(days=dias), datetime.strptime(hora, "%H:%M").time())
+        preco_de = {n: p for n, _, _, _, _, _, _, p, _, _ in _EXEMPLO_PRODUTOS}
+        registrar_venda([(ids[n], str(q), preco_de[n]) for n, q in itens], desconto, forma, cliente,
+                        "", "", "", usuario, exemplo=True, quando=quando.isoformat())
+    for dias, hora, pet, tutor, servicos, preco, status, pago in _EXEMPLO_SERVICOS:
+        dados = {"pet": pet, "tutor": tutor, "telefone": "(83) 90000-0000" if status == "pronto" else "",
+                 "data": (hoje + timedelta(days=dias)).isoformat(), "hora": hora, "servicos": servicos,
+                 "preco": preco, "ja_pago": "1" if pago else "", "forma": pago}
+        sid = criar_servico(dados, usuario=usuario, exemplo=True)
+        if status != "agendado":
+            mudar_status_servico(sid, status)
+    return True
+
+
+def apagar_exemplos():
+    """Remove tudo o que foi carregado como exemplo (vendas, banhos, produtos e o histórico deles)."""
+    _init()
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("delete from public.petshop_sales where is_sample")
+            cur.execute("delete from public.petshop_services where is_sample")
+            cur.execute("delete from public.petshop_products where is_sample")
+            # Sem nenhuma venda de verdade, a numeração volta para o nº 1.
+            cur.execute("select count(*) from public.petshop_sales")
+            if cur.fetchone()[0] == 0:
+                cur.execute("select setval(pg_get_serial_sequence('public.petshop_sales', 'number'), 1, false)")
+        conn.commit()

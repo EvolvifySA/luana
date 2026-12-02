@@ -5,6 +5,13 @@
 
 {% block content %}
 <form method="post" id="animalForm" style="max-width:760px;margin:0 auto">
+  {% if acao and not editando %}
+  <input type="hidden" name="acao" value="{{ acao }}">
+  <div class="alert alert-info d-flex align-items-center gap-2 py-2">
+    <i class="bi bi-2-circle-fill"></i>
+    <div class="small"><strong>Passo 2 de 2:</strong> cadastre o pet{% if cliente %} de {{ cliente.nome }}{% endif %}. Ao salvar, você vai direto para {{ acao_rotulo }}.</div>
+  </div>
+  {% endif %}
   <div class="card">
     <div class="card-header"><i class="bi bi-heart-pulse me-2 text-azul"></i>{{ 'Editar Animal' if editando else 'Novo Animal' }}{% if cliente %} <span class="text-muted fw-normal">— {{ cliente.nome }}</span>{% endif %}</div>
     <div class="card-body p-4">
@@ -85,7 +92,7 @@
     </div>
     <div class="card-footer bg-white d-flex justify-content-end gap-2 py-3" style="border-top:1px solid var(--line);border-radius:0 0 16px 16px">
       <a href="{{ url_for('cliente', id_cliente=id_cliente, animal=id_animal) if editando else url_for('cliente', id_cliente=id_cliente) }}" class="btn btn-light-soft">Cancelar</a>
-      <button type="submit" class="btn btn-success px-4"><i class="bi bi-check-lg me-1"></i>{{ 'Salvar alterações' if editando else 'Cadastrar animal' }}</button>
+      <button type="submit" class="btn btn-success px-4"><i class="bi bi-check-lg me-1"></i>{{ 'Salvar alterações' if editando else ('Cadastrar e seguir para ' ~ acao_rotulo if acao else 'Cadastrar animal') }}</button>
     </div>
   </div>
 </form>

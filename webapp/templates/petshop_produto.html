@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}{{ produto.nome if produto else 'Novo produto' }} · Acesso Pet{% endblock %}
+{% block topbar_title %}{{ produto.nome if produto else 'Cadastrar produto' }}{% endblock %}
+{% block topbar_sub %}{% if produto %}{{ produto.categoria_rotulo }}{% if produto.marca %} · {{ produto.marca }}{% endif %}{% else %}Medicamento, vacina, shampoo, ração, acessório…{% endif %}{% endblock %}
+
+{% block content %}
+{% include "_petshop_abas.html" %}
+
+<div class="row g-3">
+  {% if produto %}
+  <div class="col-lg-5 order-lg-2">
+    <div class="card mb-3">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start">
+          <div>
+            <div class="text-muted small fw-semibold">Em estoque</div>
+            <div style="font-family:Sora,Inter,sans-serif;font-size:2.3rem;font-weight:600;line-height:1.1"
+                 class="{{ 'text-danger' if produto.situacao == 'zerado' else 'text-warning' if produto.situacao == 'baixo' else '' }}">
+              {{ produto.qtd_txt }} <span class="text-muted" style="font-size:1rem">{{ produto.unidade }}</span>
+            </div>
+            {% if produto.situacao == 'zerado' %}<span class="pill pill-red mt-1">Zerado</span>
+            {% elif produto.situacao == 'baixo' %}<span class="pill pill-amber mt-1">Abaixo do mínimo ({{ produto.minimo_txt }})</span>
+            {% elif produto.minimo_txt %}<span class="text-muted small">mínimo {{ produto.minimo_txt }} {{ produto.unidade }}</span>{% endif %}
+          </div>
+          <div class="ico ico-azul" style="width:46px;height:46px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.3rem"><i class="bi {{ produto.categoria_icone }}"></i></div>
+        </div>
+        {% if produto.validade %}
+        <div class="alert {{ 'alert-danger' if produto.validade == 'vencido' else 'alert-warning' }} py-2 mt-3 mb-0 small">
+          <i class="bi bi-calendar-x me-1"></i>{{ 'Venceu em' if produto.validade == 'vencido' else 'Vence em' }} {{ produto.validade_txt }}{% if produto.lote %} (lote {{ produto.lote }}){% endif %}.
+        </div>
+        {% endif %}
+        {% set dados_mov %}data-id="{{ produto.id }}" data-nome="{{ produto.nome }}" data-un="{{ produto.unidade }}" data-saldo="{{ produto.qtd_txt }}" data-custo="{{ produto.custo_txt }}" data-venda="{{ produto.preco_txt }}"{% endset %}
+        <div class="d-flex flex-wrap gap-2 mt-3">
+          <button type="button" class="btn btn-sm btn-success" data-mov="entrada" {{ dados_mov }}><i class="bi bi-box-arrow-in-down me-1"></i>Entrada</button>
+          <button type="button" class="btn btn-sm btn-light-soft" data-mov="venda" {{ dados_mov }}><i class="bi bi-cart-check me-1"></i>Venda</button>
+          <button type="button" class="btn btn-sm btn-light-soft" data-mov="uso" {{ dados_mov }}><i class="bi bi-droplet-half me-1"></i>Uso</button>
+          <button type="button" class="btn btn-sm btn-light-soft" data-mov="ajuste" {{ dados_mov }}><i class="bi bi-sliders me-1"></i>Contagem</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><i class="bi bi-clock-history me-2 text-azul"></i>Histórico</div>
+      <div class="card-body p-0" style="max-height:520px;overflow:auto">
+        {% for m in movimentos %}
+        <div class="d-flex align-items-center gap-2 px-3 py-2" style="border-bottom:1px solid var(--line)">
+          <span class="pill {{ m.classe }}"><i class="bi {{ m.icone }}"></i>{{ m.tipo_rotulo }}</span>
+          <div class="flex-grow-1 small">
+            <div class="text-muted" style="font-size:.72rem">{{ m.quando }}{% if m.por %} · {{ m.por }}{% endif %}</div>
+            {% if m.obs %}<div>{{ m.obs }}</div>{% endif %}
+          </div>
+          <div class="text-end">
+            <div class="fw-bold {{ 'text-success' if m.qtd > 0 else '' }}" style="font-size:.86rem">{{ m.qtd_txt }}</div>
+            <div class="text-muted" style="font-size:.7rem">saldo {{ m.saldo_txt }}{% if m.total_txt %} · R$ {{ m.total_txt }}{% endif %}</div>
+          </div>
+        </div>
+        {% else %}
+        <div class="empty-state py-4"><i class="bi bi-clock-history"></i>Nenhuma movimentação ainda.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="{{ 'col-lg-7 order-lg-1' if produto else 'col-lg-9 col-xl-8' }}">
+    <form method="post" class="card">
+      <div class="card-body">
+        <div class="sec-label">Produto</div>
+        <div class="row g-3 mb-3">
+          <div class="col-md-8">
+            <label class="form-label">Nome *</label>
+            <input name="nome" class="form-control" required maxlength="160" value="{{ form.nome or '' }}"
+                   placeholder="ex.: Shampoo neutro 500ml, Vermífugo 10kg, Vacina V10…" {{ 'autofocus' if not produto }}>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Categoria</label>
+            <select name="categoria" class="form-select">
+              {% for k, rot, ic in categorias %}<option value="{{ k }}" {{ 'selected' if form.categoria == k }}>{{ rot }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-md-5">
+            <label class="form-label">Marca / laboratório</label>
+            <input name="marca" class="form-control" maxlength="120" value="{{ form.marca or '' }}">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Código de barras</label>
+            <input name="codigo" class="form-control" maxlength="60" value="{{ form.codigo or '' }}">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Unidade</label>
+            <input name="unidade" class="form-control" list="unidades" maxlength="20" value="{{ form.unidade or 'un' }}">
+            <datalist id="unidades">{% for u in unidades %}<option value="{{ u }}">{% endfor %}</datalist>
+          </div>
+        </div>
+
+        <div class="sec-label">Estoque</div>
+        <div class="row g-3 mb-3">
+          {% if not produto %}
+          <div class="col-md-4">
+            <label class="form-label">Quantidade atual</label>
+            <input name="quantidade" class="form-control" inputmode="decimal" value="{{ form.quantidade or '' }}" placeholder="0">
+          </div>
+          {% endif %}
+          <div class="col-md-4">
+            <label class="form-label">Estoque mínimo</label>
+            <input name="minimo" class="form-control" inputmode="decimal" value="{{ form.minimo or '' }}" placeholder="avisa quando chegar nele">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Validade</label>
+            <input type="date" name="validade" class="form-control" value="{{ form.validade or '' }}">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Lote</label>
+            <input name="lote" class="form-control" maxlength="60" value="{{ form.lote or '' }}">
+          </div>
+          <div class="col-md-8">
+            <label class="form-label">Fornecedor</label>
+            <input name="fornecedor" class="form-control" maxlength="120" value="{{ form.fornecedor or '' }}">
+          </div>
+        </div>
+        {% if produto %}<div class="text-muted small mb-3" style="margin-top:-.4rem"><i class="bi bi-info-circle me-1"></i>A quantidade muda pelos botões Entrada, Venda, Uso e Contagem, para ficar tudo no histórico.</div>{% endif %}
+
+        <div class="sec-label">Valores</div>
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label class="form-label">Custo (R$)</label>
+            <input name="custo" class="form-control" inputmode="decimal" value="{{ form.custo or '' }}" placeholder="0,00">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Preço de venda (R$)</label>
+            <input name="preco" class="form-control" inputmode="decimal" value="{{ form.preco or '' }}" placeholder="0,00">
+          </div>
+          <div class="col-md-4 d-flex align-items-end">
+            <div class="text-muted small" id="margem"></div>
+          </div>
+        </div>
+
+        <label class="form-label">Observações</label>
+        <textarea name="obs" class="form-control" rows="2" maxlength="1000" placeholder="ex.: dosagem, onde fica guardado…">{{ form.obs or '' }}</textarea>
+      </div>
+      <div class="card-footer d-flex flex-wrap gap-2 py-3">
+        <button class="btn btn-primary"><i class="bi bi-check2 me-1"></i>{{ 'Salvar alterações' if produto else 'Cadastrar' }}</button>
+        {% if not produto %}
+        <button class="btn btn-light-soft" name="outro" value="1"><i class="bi bi-plus-lg me-1"></i>Cadastrar e adicionar outro</button>
+        {% endif %}
+        <a href="{{ url_for('petshop_estoque') }}" class="btn btn-light-soft">Voltar ao estoque</a>
+      </div>
+    </form>
+    {% if produto %}
+    <form method="post" action="{{ url_for('petshop_arquivar', produto_id=produto.id) }}" class="mt-2 text-end"
+          onsubmit='return confirm({{ ("Remover “" ~ produto.nome ~ "” do estoque? O histórico de vendas continua guardado.")|tojson }})'>
+      <button class="btn btn-sm btn-link text-danger"><i class="bi bi-trash me-1"></i>Remover produto do estoque</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if produto %}{% include "_petshop_mov_modal.html" %}{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var f = document.querySelector('input[name=custo]').form;
+  function num(v) { v = (v || '').replace(/[R$\s]/g, ''); if (v.indexOf(',') >= 0) v = v.replace(/\./g, '').replace(',', '.'); return parseFloat(v); }
+  function margem() {
+    var c = num(f.custo.value), p = num(f.preco.value), el = document.getElementById('margem');
+    if (c > 0 && p > 0) {
+      var m = (p - c) / p * 100;
+      el.innerHTML = 'Margem: <strong class="' + (m < 0 ? 'text-danger' : 'text-success') + '">' + m.toFixed(0) + '%</strong> · lucro R$ ' + (p - c).toFixed(2).replace('.', ',') + ' por unidade';
+    } else el.textContent = '';
+  }
+  f.custo.addEventListener('input', margem); f.preco.addEventListener('input', margem); margem();
+})();
+</script>
+{% endblock %}

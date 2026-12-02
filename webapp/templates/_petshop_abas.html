@@ -1,0 +1,20 @@
+{# Abas do Acesso Pet. Uso: {% include "_petshop_abas.html" %} #}
+{% set ep = request.endpoint %}
+<style>
+  .ps-abas { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  .ps-abas a { display: inline-flex; align-items: center; gap: .4rem; padding: .5rem .9rem; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink); font-weight: 600; font-size: .84rem; }
+  .ps-abas a:hover { border-color: var(--muted); }
+  .ps-abas a.on { background: var(--acc); border-color: var(--acc); color: var(--acc-fg); }
+  .ps-abas .sp { flex: 1; }
+</style>
+<div class="ps-abas">
+  <a href="{{ url_for('petshop_painel') }}" class="{{ 'on' if ep == 'petshop_painel' }}"><i class="bi bi-grid-1x2"></i>Painel</a>
+  <a href="{{ url_for('petshop_loja') }}" class="{{ 'on' if ep == 'petshop_loja' }}"><i class="bi bi-shop"></i>Loja (caixa)</a>
+  <a href="{{ url_for('petshop_vendas') }}" class="{{ 'on' if ep in ('petshop_vendas', 'petshop_venda') }}"><i class="bi bi-receipt"></i>Vendas</a>
+  <a href="{{ url_for('petshop_estoque') }}" class="{{ 'on' if ep in ('petshop_estoque', 'petshop_produto', 'petshop_produto_novo') }}"><i class="bi bi-box-seam"></i>Estoque</a>
+  <a href="{{ url_for('petshop_servicos') }}" class="{{ 'on' if ep in ('petshop_servicos', 'petshop_servico_novo') }}"><i class="bi bi-droplet-half"></i>Banho e tosa</a>
+  <span class="sp"></span>
+  <a href="{{ url_for('atendimento', acao='banho') }}"><i class="bi bi-plus-lg"></i>Agendar banho/tosa</a>
+  <a href="{{ url_for('petshop_produto_novo') }}"><i class="bi bi-plus-lg"></i>Cadastrar produto</a>
+</div>

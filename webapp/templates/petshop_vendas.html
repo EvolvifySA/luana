@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Vendas · Acesso Pet{% endblock %}
+{% block topbar_title %}Vendas da loja{% endblock %}
+{% block topbar_sub %}{{ filtro.label }}{% endblock %}
+
+{% block content %}
+{% include "_petshop_abas.html" %}
+
+<form class="card mb-3" method="get">
+  <div class="card-body py-2 d-flex flex-wrap align-items-end gap-2">
+    <div>
+      <label class="form-label mb-1 small text-muted">Mês</label>
+      <input type="month" name="mes" value="{{ filtro.mes }}" class="form-control form-control-sm" style="max-width:170px">
+    </div>
+    <button class="btn btn-sm btn-primary"><i class="bi bi-funnel me-1"></i>Filtrar</button>
+    <a href="{{ url_for('petshop_vendas') }}" class="btn btn-sm btn-light-soft">Mês atual</a>
+    <a href="{{ url_for('petshop_loja') }}" class="btn btn-sm btn-success ms-auto"><i class="bi bi-cart-plus me-1"></i>Nova venda</a>
+  </div>
+</form>
+
+{% set r = d.resumo %}
+<div class="row g-3 mb-3">
+  {% for lbl, num, cor, ico, icls, rodape in [
+      ('Faturamento', 'R$ ' ~ (r.total|brl), 'text-success', 'bi-cash-stack', 'ico-verde', 'vendas pagas no período'),
+      ('Vendas', r.n, 'text-azul', 'bi-receipt', 'ico-azul', (r.canceladas ~ ' cancelada' ~ ('s' if r.canceladas != 1 else ''))),
+      ('Ticket médio', 'R$ ' ~ (r.ticket|brl), '', 'bi-bag-check', 'ico-ciano', 'valor médio por venda'),
+      ('Descontos', 'R$ ' ~ (r.descontos|brl), 'text-warning', 'bi-percent', 'ico-amber', 'concedidos no período')] %}
+  <div class="col-md-3 col-6">
+    <div class="stat"><div class="top">
+      <div><div class="lbl">{{ lbl }}</div><div class="num {{ cor }}">{{ num }}</div></div>
+      <div class="ico {{ icls }}"><i class="bi {{ ico }}"></i></div>
+    </div><div class="foot">{{ rodape }}</div></div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-8">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi bi-bar-chart-fill me-2 text-azul"></i>Vendas por dia</div>
+      <div class="card-body">
+        <div class="chart">
+          {% for g in d.grafico %}
+          <div class="col" title="{{ g.titulo }} — R$ {{ g.valor|brl }}">
+            <div class="cv">{% if g.valor %}{{ g.valor|round|int }}{% endif %}</div>
+            <div class="bar {% if g.hoje %}now{% endif %}" style="height: {{ (g.valor / d.grafico_max * 100) }}%"></div>
+            <div class="cl">{{ g.label if loop.first or loop.last or g.hoje or loop.index % 5 == 0 else '' }}</div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-credit-card me-2 text-azul"></i>Formas de pagamento</div>
+      <div class="card-body">
+        {% for f in d.formas %}
+        <div class="mb-3">
+          <div class="d-flex justify-content-between small mb-1"><span>{{ f.forma }}</span><strong>R$ {{ f.total|brl }} · {{ f.pct }}%</strong></div>
+          <div class="progress" style="height:8px;border-radius:6px"><div class="progress-bar" style="width:{{ f.pct }}%;background:var(--primary)"></div></div>
+        </div>
+        {% else %}<div class="text-muted small">Nenhuma venda no período.</div>{% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header"><i class="bi bi-receipt me-2 text-azul"></i>Vendas</div>
+      <div class="card-body p-0">
+        {% if d.vendas %}
+        <div class="table-responsive">
+          <table class="table mb-0">
+            <thead><tr><th>Nº</th><th>Quando</th><th>Itens</th><th>Pagamento</th><th class="text-end">Total</th></tr></thead>
+            <tbody>
+            {% for v in d.vendas %}
+            <tr style="cursor:pointer" onclick="location.href='{{ url_for('petshop_venda', venda_id=v.id) }}'" class="{{ 'opacity-50' if v.cancelada }}">
+              <td class="fw-semibold">#{{ v.numero }}</td>
+              <td class="small text-nowrap">{{ v.data }}<div class="text-muted">{{ v.hora }}</div></td>
+              <td>
+                <div class="small">{{ v.itens_txt|truncate(70) }}</div>
+                <div class="text-muted" style="font-size:.72rem">{{ v.cliente or 'Cliente não informado' }}
+                  {% if v.exemplo %}<span class="pill pill-gray ms-1">exemplo</span>{% endif %}</div>
+              </td>
+              <td class="small">{% if v.cancelada %}<span class="pill pill-red">Cancelada</span>{% else %}{{ v.forma or '—' }}{% endif %}</td>
+              <td class="text-end fw-bold text-nowrap">R$ {{ v.total_txt }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="empty-state"><i class="bi bi-receipt"></i>Nenhuma venda neste período.
+          <div class="mt-3"><a href="{{ url_for('petshop_loja') }}" class="btn btn-sm btn-primary"><i class="bi bi-cart-plus me-1"></i>Fazer uma venda</a></div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-header"><i class="bi bi-trophy me-2 text-dourado"></i>Mais vendidos</div>
+      <div class="card-body p-0">
+        {% for m in d.mais_vendidos %}
+        <div class="d-flex align-items-center gap-2 px-3 py-2" style="border-bottom:1px solid var(--line)">
+          <span class="fw-bold text-muted" style="width:20px">{{ loop.index }}</span>
+          <div class="flex-grow-1 small"><div class="fw-semibold">{{ m.nome }}</div><div class="text-muted">{{ m.qtd_txt }} {{ m.unidade }}</div></div>
+          <span class="small fw-bold">R$ {{ m.total|brl }}</span>
+        </div>
+        {% else %}<div class="empty-state py-4"><i class="bi bi-trophy"></i>Sem vendas no período.</div>{% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

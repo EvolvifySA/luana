@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Acesso Pet{% endblock %}
+
+{% block head %}
+<style>
+  .up-hero { position: relative; overflow: hidden; border-radius: 20px; padding: 2.4rem 2.2rem; color: #f2f3ee;
+    background: radial-gradient(120% 140% at 100% 0%, rgba(var(--acc-rgb), .28), transparent 55%), #0b0c0e; }
+  .up-hero .tag { display: inline-flex; align-items: center; gap: .4rem; font-size: .72rem; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; padding: .3rem .7rem; border-radius: 20px; background: rgba(var(--acc-rgb), .16); color: var(--acc); }
+  .up-hero h1 { font-family: Sora, Inter, sans-serif; font-size: 2rem; font-weight: 600; margin: .9rem 0 .5rem; line-height: 1.15; }
+  .up-hero p { color: #b9bdc4; max-width: 560px; margin: 0; font-size: .95rem; }
+  .up-hero .cadeado { position: absolute; right: 2rem; top: 50%; transform: translateY(-50%); font-size: 7.5rem; color: rgba(var(--acc-rgb), .18); }
+  .up-item { display: flex; gap: .9rem; align-items: flex-start; }
+  .up-item .ic { width: 44px; height: 44px; border-radius: 12px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 1.25rem; }
+  .up-item .t { font-weight: 600; font-size: .95rem; }
+  .up-item .d { color: var(--muted); font-size: .84rem; }
+  @media (max-width: 768px) { .up-hero .cadeado { display: none; } .up-hero h1 { font-size: 1.5rem; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="up-hero mb-3">
+  <i class="bi bi-lock-fill cadeado"></i>
+  <span class="tag"><i class="bi bi-stars"></i>Upgrade</span>
+  <h1>Acesso Pet: o pet shop dentro do {{ APP_MARCA }}</h1>
+  <p>Controle o estoque de medicamentos, vacinas, shampoos, rações e acessórios, e organize o banho e tosa do dia.
+     Tudo no mesmo sistema da clínica, com os mesmos clientes e pets.</p>
+  <div class="d-flex flex-wrap gap-2 mt-4">
+    <a class="btn btn-primary" target="_blank" rel="noopener"
+       href="https://wa.me/5583920037703?text={{ ('Olá! Quero liberar o Acesso Pet (pet shop) no ' ~ APP_MARCA ~ '.')|urlencode }}">
+      <i class="bi bi-whatsapp me-1"></i>Quero liberar o Acesso Pet
+    </a>
+    <a class="btn btn-light-soft" href="{{ url_for('dashboard') }}">Voltar ao início</a>
+  </div>
+</div>
+
+<div class="row g-3">
+  {% for ic, cls, t, d in [
+      ('bi-box-seam', 'ico-azul', 'Estoque completo', 'Medicamentos, vacinas, antipulgas, shampoos, rações e acessórios, com saldo sempre atualizado.'),
+      ('bi-exclamation-triangle', 'ico-amber', 'Aviso de reposição', 'Defina o estoque mínimo e veja na hora o que está acabando ou zerado.'),
+      ('bi-calendar-x', 'ico-red', 'Controle de validade', 'Lote e validade de cada item, com alerta do que vence nos próximos 30 dias.'),
+      ('bi-shop', 'ico-verde', 'Lojinha com caixa', 'Venda medicamentos, higiene, rações e coleiras: carrinho, desconto, troco e comprovante. O estoque baixa sozinho.'),
+      ('bi-droplet-half', 'ico-ciano', 'Banho e tosa', 'Agenda do dia, status até a entrega e aviso no WhatsApp quando o pet está pronto.'),
+      ('bi-graph-up-arrow', 'ico-dourado', 'Gestão das vendas', 'Faturamento, ticket médio, formas de pagamento e os produtos mais vendidos do mês.')] %}
+  <div class="col-md-6 col-xl-4">
+    <div class="card h-100"><div class="card-body up-item">
+      <div class="ic {{ cls }}"><i class="bi {{ ic }}"></i></div>
+      <div><div class="t">{{ t }}</div><div class="d">{{ d }}</div></div>
+    </div></div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

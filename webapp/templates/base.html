@@ -167,6 +167,7 @@
     .btn-outline-primary:hover, .btn-outline-success:hover { background: var(--acc); border-color: var(--acc); color: var(--acc-fg); }
     .btn-light-soft { background: var(--card); border: 1px solid var(--line); color: var(--ink); }
     .btn-light-soft:hover { background: var(--soft); border-color: var(--muted); color: var(--ink); }
+    .btn-check:checked + .btn-light-soft { background: rgba(var(--acc-rgb), .2); border-color: var(--acc); color: var(--ink); }
     .btn-sm { padding: .35rem .7rem; font-size: .8rem; border-radius: 9px; }
     .btn-xs { padding: .2rem .55rem; font-size: .74rem; border-radius: 8px; font-weight: 600; }
     .badge.bg-primary { background: var(--acc) !important; color: var(--acc-fg); }
@@ -191,6 +192,7 @@
     .table tbody tr:hover > * { background: var(--soft); }
     .empty-state { text-align: center; padding: 3rem 1rem; color: var(--muted); }
     .empty-state i { font-size: 2.8rem; display: block; margin-bottom: .6rem; opacity: .5; }
+    .empty-state .btn i { font-size: inherit; display: inline; margin-bottom: 0; opacity: 1; }
 
     /* ───── Gráfico de barras ───── */
     .chart { display: flex; align-items: flex-end; gap: 8px; height: 200px; padding-top: 12px; }
@@ -261,7 +263,7 @@
       <li class="nav-item"><a class="nav-link {% if ep in ('agendamentos','novo_agendamento') or acao=='agendamento' %}active{% endif %}" href="{{ url_for('agendamentos') }}"><i class="bi bi-calendar-week"></i>Agenda</a></li>
       <li class="nav-item"><a class="nav-link {% if ep in ('clientes','cliente','novo_cliente','editar_cliente') %}active{% endif %}" href="{{ url_for('clientes') }}"><i class="bi bi-people"></i>Clientes</a></li>
       <li class="nav-item dropdown">
-        <a class="nav-link dropdown-toggle {% if (ep=='atendimento' and acao!='agendamento') or ep in ('receitas_personalizadas','pre_cadastros') %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-clipboard2-pulse"></i>Atendimento</a>
+        <a class="nav-link dropdown-toggle {% if (ep=='atendimento' and acao not in ('agendamento','banho')) or ep in ('receitas_personalizadas','pre_cadastros') %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-clipboard2-pulse"></i>Atendimento</a>
         <ul class="dropdown-menu">
           <li><a class="dropdown-item {% if ep=='atendimento' and acao in (none,'ticket') %}active{% endif %}" href="{{ url_for('atendimento', acao='ticket') }}"><i class="bi bi-receipt"></i>Emitir ticket</a></li>
           <li><a class="dropdown-item {% if ep=='atendimento' and acao=='consulta' %}active{% endif %}" href="{{ url_for('atendimento', acao='consulta') }}"><i class="bi bi-clipboard2-pulse"></i>Emitir consulta</a></li>
@@ -273,6 +275,22 @@
         </ul>
       </li>
       <li class="nav-item"><a class="nav-link {% if ep=='financeiro' %}active{% endif %}" href="{{ url_for('financeiro') }}"><i class="bi bi-wallet2"></i>Financeiro</a></li>
+      {% if petshop_liberado %}
+      <li class="nav-item dropdown">
+        <a class="nav-link dropdown-toggle {% if (ep or '').startswith('petshop_') or acao=='banho' %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-shop"></i>Acesso Pet</a>
+        <ul class="dropdown-menu">
+          <li><a class="dropdown-item {% if ep=='petshop_painel' %}active{% endif %}" href="{{ url_for('petshop_painel') }}"><i class="bi bi-grid-1x2"></i>Painel do pet shop</a></li>
+          <li><a class="dropdown-item {% if ep=='petshop_loja' %}active{% endif %}" href="{{ url_for('petshop_loja') }}"><i class="bi bi-shop"></i>Loja (caixa)</a></li>
+          <li><a class="dropdown-item {% if ep in ('petshop_vendas','petshop_venda') %}active{% endif %}" href="{{ url_for('petshop_vendas') }}"><i class="bi bi-receipt"></i>Vendas</a></li>
+          <li><a class="dropdown-item {% if ep in ('petshop_estoque','petshop_produto','petshop_produto_novo') %}active{% endif %}" href="{{ url_for('petshop_estoque') }}"><i class="bi bi-box-seam"></i>Estoque</a></li>
+          <li><a class="dropdown-item {% if ep in ('petshop_servicos','petshop_servico_novo') or acao=='banho' %}active{% endif %}" href="{{ url_for('petshop_servicos') }}"><i class="bi bi-droplet-half"></i>Banho e tosa</a></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item" href="{{ url_for('petshop_produto_novo') }}"><i class="bi bi-plus-lg"></i>Cadastrar produto</a></li>
+        </ul>
+      </li>
+      {% else %}
+      <li class="nav-item"><a class="nav-link {% if ep=='petshop_upgrade' %}active{% endif %}" href="{{ url_for('petshop_upgrade') }}" title="Disponível no upgrade" style="white-space:nowrap"><i class="bi bi-shop"></i>Acesso Pet <i class="bi bi-lock-fill" style="font-size:.72rem;opacity:.75"></i></a></li>
+      {% endif %}
       <li class="nav-item dropdown">
         <a class="nav-link dropdown-toggle {% if ep in ('config_portal','config_aparencia','conta') %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-sliders"></i>Ajustes</a>
         <ul class="dropdown-menu">

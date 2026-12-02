@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Banho e tosa · Acesso Pet{% endblock %}
+{% block topbar_title %}Banho e tosa{% endblock %}
+{% block topbar_sub %}{{ 'Hoje' if dia == hoje else dia.strftime('%d/%m/%Y') }} · {{ ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'][dia.weekday()] }}-feira{% endblock %}
+
+{% macro linha(s, mostrar_data=false) %}
+<div class="d-flex align-items-center gap-3 px-3 py-2 flex-wrap {{ 'opacity-50' if s.status == 'cancelado' }}" style="border-bottom:1px solid var(--line)">
+  <div class="text-center" style="min-width:52px">
+    {% if mostrar_data %}<div class="fw-bold" style="font-size:.85rem">{{ s.data[:5] }}</div><div class="text-muted" style="font-size:.7rem">{{ s.dia_semana }}</div>
+    {% else %}<div class="fw-bold" style="font-size:.95rem">{{ s.hora or '—' }}</div>{% endif %}
+  </div>
+  <div class="flex-grow-1" style="min-width:200px">
+    <div class="fw-semibold" style="font-size:.9rem">
+      {% if s.id_cliente %}<a href="{{ url_for('cliente', id_cliente=s.id_cliente) }}" class="text-reset">{{ s.pet }}</a>{% else %}{{ s.pet }}{% endif %}
+      {% if s.tutor %}<span class="text-muted fw-normal">· {{ s.tutor }}</span>{% endif %}
+      {% if s.exemplo %}<span class="pill pill-gray ms-1">exemplo</span>{% endif %}
+    </div>
+    <div class="d-flex flex-wrap gap-1 mt-1">
+      {% for sv in s.servicos %}<span class="pill pill-gray">{{ sv }}</span>{% endfor %}
+      {% if mostrar_data and s.hora %}<span class="text-muted small">· {{ s.hora }}</span>{% endif %}
+    </div>
+    {% if s.obs %}<div class="text-muted mt-1" style="font-size:.76rem"><i class="bi bi-chat-left-text"></i> {{ s.obs }}</div>{% endif %}
+  </div>
+  <div class="text-end" style="min-width:92px">
+    {% if s.preco_txt %}<div class="fw-bold">R$ {{ s.preco_txt }}</div>{% endif %}
+    {% if s.pago %}<span class="pill pill-green"><i class="bi bi-check2"></i>Pago{% if s.forma %} · {{ s.forma }}{% endif %}</span>
+    {% elif s.preco_txt and s.status != 'cancelado' %}<span class="pill pill-amber">A receber</span>{% endif %}
+  </div>
+  <span class="pill {{ s.status_classe }}">{{ s.status_rotulo }}</span>
+  <div class="d-flex gap-1 align-items-center flex-wrap">
+    <form method="post" action="{{ url_for('petshop_servico_status', servico_id=s.id) }}" class="d-flex gap-1 m-0">
+      <input type="hidden" name="voltar" value="{{ request.full_path }}">
+      {% if s.status == 'agendado' %}<button class="btn btn-xs btn-light-soft" name="status" value="andamento"><i class="bi bi-play-fill"></i> Iniciar</button>{% endif %}
+      {% if s.status in ('agendado', 'andamento') %}<button class="btn btn-xs btn-success" name="status" value="pronto"><i class="bi bi-check2"></i> Pronto</button>{% endif %}
+      {% if s.status == 'pronto' %}<button class="btn btn-xs btn-success" name="status" value="entregue"><i class="bi bi-check2-all"></i> Entregue</button>{% endif %}
+      {% if s.status in ('agendado', 'andamento') %}<button class="btn btn-xs btn-light-soft" name="status" value="cancelado" title="Cancelar"><i class="bi bi-x-lg"></i></button>{% endif %}
+      {% if s.status in ('entregue', 'cancelado', 'pronto') %}<button class="btn btn-xs btn-light-soft" name="status" value="agendado" title="Voltar para agendado"><i class="bi bi-arrow-counterclockwise"></i></button>{% endif %}
+    </form>
+    {% if s.zap and s.status in ('pronto', 'andamento') %}
+    <a class="btn btn-xs" style="background:#25d366;color:#fff" href="{{ s.zap }}" target="_blank" rel="noopener" title="Avisar o tutor que o pet está pronto"><i class="bi bi-whatsapp"></i> Avisar</a>
+    {% endif %}
+    {% if s.status != 'cancelado' %}
+    <form method="post" action="{{ url_for('petshop_servico_pagamento', servico_id=s.id) }}" class="d-flex gap-1 m-0">
+      <input type="hidden" name="voltar" value="{{ request.full_path }}">
+      {% if s.pago %}
+        <button class="btn btn-xs btn-light-soft" name="desfazer" value="1" title="Desfazer pagamento"><i class="bi bi-cash-coin"></i> <i class="bi bi-arrow-counterclockwise"></i></button>
+      {% else %}
+        <select name="forma" class="form-select form-select-sm" style="width:auto;padding:.15rem 1.8rem .15rem .5rem;font-size:.74rem">
+          {% for f in formas %}<option>{{ f }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-xs btn-light-soft" title="Marcar como pago"><i class="bi bi-cash-coin"></i> Pago</button>
+      {% endif %}
+    </form>
+    {% endif %}
+    <form method="post" action="{{ url_for('petshop_servico_apagar', servico_id=s.id) }}" class="m-0" onsubmit="return confirm('Apagar este serviço?')">
+      <input type="hidden" name="voltar" value="{{ request.full_path }}">
+      <button class="btn btn-xs btn-light-soft" title="Apagar"><i class="bi bi-trash"></i></button>
+    </form>
+  </div>
+</div>
+{% endmacro %}
+
+{% block content %}
+{% include "_petshop_abas.html" %}
+
+<div class="card mb-3">
+  <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+    <a class="btn btn-sm btn-light-soft" href="{{ url_for('petshop_servicos', dia=anterior.isoformat()) }}"><i class="bi bi-chevron-left"></i></a>
+    <form method="get" class="m-0"><input type="date" name="dia" value="{{ dia.isoformat() }}" class="form-control form-control-sm" style="max-width:150px" onchange="this.form.submit()"></form>
+    <a class="btn btn-sm btn-light-soft" href="{{ url_for('petshop_servicos', dia=seguinte.isoformat()) }}"><i class="bi bi-chevron-right"></i></a>
+    {% if dia != hoje %}<a class="btn btn-sm btn-light-soft" href="{{ url_for('petshop_servicos') }}">Hoje</a>{% endif %}
+    <a href="{{ url_for('atendimento', acao='banho') }}" class="btn btn-sm btn-success ms-auto"><i class="bi bi-plus-lg me-1"></i>Agendar banho/tosa</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  {% for lbl, num, ico, icls in [
+      ('Pets no dia', resumo.total, 'bi-droplet-half', 'ico-azul'),
+      ('Na fila', resumo.fila, 'bi-hourglass-split', 'ico-amber'),
+      ('Prontos p/ buscar', resumo.prontos, 'bi-bell', 'ico-verde'),
+      ('Valor do dia', 'R$ ' ~ (resumo.valor|brl), 'bi-cash-coin', 'ico-dourado')] %}
+  <div class="col-md-3 col-6">
+    <div class="stat"><div class="top">
+      <div><div class="lbl">{{ lbl }}</div><div class="num">{{ num }}</div></div>
+      <div class="ico {{ icls }}"><i class="bi {{ ico }}"></i></div>
+    </div></div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="card mb-3">
+  <div class="card-header"><i class="bi bi-list-check me-2 text-azul"></i>{{ 'Agenda de hoje' if dia == hoje else 'Agenda do dia' }}</div>
+  <div class="card-body p-0">
+    {% for s in lista %}{{ linha(s) }}{% else %}
+    <div class="empty-state py-4"><i class="bi bi-droplet"></i>Nenhum banho ou tosa neste dia.
+      <div class="mt-3"><a href="{{ url_for('atendimento', acao='banho') }}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg me-1"></i>Agendar</a></div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+{% if proximos %}
+<div class="card">
+  <div class="card-header"><i class="bi bi-calendar-range me-2 text-azul"></i>Próximos 7 dias</div>
+  <div class="card-body p-0">{% for s in proximos %}{{ linha(s, true) }}{% endfor %}</div>
+</div>
+{% endif %}
+{% endblock %}

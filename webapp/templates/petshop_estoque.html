@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Estoque · Acesso Pet{% endblock %}
+{% block topbar_title %}Estoque{% endblock %}
+{% block topbar_sub %}Medicamentos, vacinas, shampoos, rações e tudo o que o pet shop tem{% endblock %}
+
+{% block head %}
+<style>
+  .cat-chips { display: flex; gap: .4rem; flex-wrap: wrap; }
+  .cat-chips a { font-size: .78rem; font-weight: 600; padding: .35rem .7rem; border-radius: 20px; border: 1px solid var(--line);
+    color: var(--ink); background: var(--card); display: inline-flex; gap: .35rem; align-items: center; }
+  .cat-chips a.on { background: rgba(var(--acc-rgb), .18); border-color: var(--acc); color: var(--primary); }
+  .cat-chips a .n { color: var(--muted); font-weight: 500; }
+  .qtd-big { font-family: Sora, Inter, sans-serif; font-weight: 600; font-size: 1rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% include "_petshop_abas.html" %}
+
+<form class="card mb-3" method="get">
+  <div class="card-body d-flex flex-wrap gap-2 align-items-end">
+    <div class="input-ico flex-grow-1" style="min-width:220px">
+      <i class="bi bi-search"></i>
+      <input class="form-control" name="q" value="{{ q }}" placeholder="Buscar por nome, marca ou código de barras…">
+    </div>
+    <select name="filtro" class="form-select" style="max-width:230px" onchange="this.form.submit()">
+      {% for v, l in [('', 'Todos os itens'), ('repor', 'Para repor (baixo ou zerado)'), ('zerado', 'Zerados'),
+                       ('vencendo', 'Vencem em 30 dias'), ('vencido', 'Vencidos')] %}
+      <option value="{{ v }}" {{ 'selected' if filtro == v }}>{{ l }}</option>
+      {% endfor %}
+    </select>
+    {% if categoria %}<input type="hidden" name="categoria" value="{{ categoria }}">{% endif %}
+    <button class="btn btn-primary"><i class="bi bi-search me-1"></i>Buscar</button>
+    {% if q or filtro or categoria %}<a class="btn btn-light-soft" href="{{ url_for('petshop_estoque') }}">Limpar</a>{% endif %}
+  </div>
+  <div class="card-body pt-0">
+    <div class="cat-chips">
+      <a href="{{ url_for('petshop_estoque', q=q or none, filtro=filtro or none) }}" class="{{ 'on' if not categoria }}">Todas <span class="n">{{ contagem.values()|sum }}</span></a>
+      {% for k, rot, ic in categorias %}
+      <a href="{{ url_for('petshop_estoque', categoria=k, q=q or none, filtro=filtro or none) }}" class="{{ 'on' if categoria == k }}">
+        <i class="bi {{ ic }}"></i>{{ rot }} <span class="n">{{ contagem.get(k, 0) }}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</form>
+
+<div class="card">
+  <div class="card-body p-0">
+    {% if produtos %}
+    <div class="table-responsive">
+      <table class="table mb-0">
+        <thead><tr>
+          <th>Produto</th><th>Categoria</th><th class="text-end">Em estoque</th><th>Validade</th>
+          <th class="text-end">Preço</th><th class="text-end" style="width:1%">Movimentar</th>
+        </tr></thead>
+        <tbody>
+        {% for p in produtos %}
+        <tr>
+          <td>
+            <a href="{{ url_for('petshop_produto', produto_id=p.id) }}" class="fw-semibold text-reset">{{ p.nome }}</a>
+            {% if p.exemplo %}<span class="pill pill-gray ms-1">exemplo</span>{% endif %}
+            <div class="text-muted" style="font-size:.74rem">{{ p.marca }}{% if p.marca and p.lote %} · {% endif %}{% if p.lote %}lote {{ p.lote }}{% endif %}</div>
+          </td>
+          <td class="text-muted small"><i class="bi {{ p.categoria_icone }} me-1"></i>{{ p.categoria_rotulo }}</td>
+          <td class="text-end">
+            <span class="qtd-big {{ 'text-danger' if p.situacao == 'zerado' else 'text-warning' if p.situacao == 'baixo' else '' }}">{{ p.qtd_txt }}</span>
+            <span class="text-muted small">{{ p.unidade }}</span>
+            {% if p.situacao == 'zerado' %}<div><span class="pill pill-red">Zerado</span></div>
+            {% elif p.situacao == 'baixo' %}<div><span class="pill pill-amber">Abaixo do mínimo ({{ p.minimo_txt }})</span></div>{% endif %}
+          </td>
+          <td>
+            {% if p.validade == 'vencido' %}<span class="pill pill-red">Vencido {{ p.validade_txt }}</span>
+            {% elif p.validade == 'vencendo' %}<span class="pill pill-amber">{{ p.validade_txt }}</span>
+            {% else %}<span class="text-muted small">{{ p.validade_txt or '—' }}</span>{% endif %}
+          </td>
+          <td class="text-end small">{% if p.preco_txt %}R$ {{ p.preco_txt }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+          <td class="text-end text-nowrap">
+            {% set dados_mov %}data-id="{{ p.id }}" data-nome="{{ p.nome }}" data-un="{{ p.unidade }}" data-saldo="{{ p.qtd_txt }}" data-custo="{{ p.custo_txt }}" data-venda="{{ p.preco_txt }}"{% endset %}
+            <button type="button" class="btn btn-xs btn-success" data-mov="entrada" {{ dados_mov }} title="Entrada (compra/reposição)"><i class="bi bi-plus-lg"></i></button>
+            <button type="button" class="btn btn-xs btn-light-soft" data-mov="venda" {{ dados_mov }} title="Saída (venda, uso, perda)"><i class="bi bi-dash-lg"></i></button>
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <i class="bi bi-box-seam"></i>
+      {% if q or filtro or categoria %}Nenhum produto encontrado com esses filtros.
+      {% else %}Seu estoque ainda está vazio.<div class="mt-3"><a href="{{ url_for('petshop_produto_novo') }}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Cadastrar produto</a></div>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% include "_petshop_mov_modal.html" %}
+{% endblock %}

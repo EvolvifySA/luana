@@ -68,6 +68,23 @@ SECOES = [
     ("anexos",      "Anexos"),
 ]
 
+# Busca de cliente do atendimento → "Cliente novo": depois de cadastrar o cliente e o
+# pet, o sistema segue direto para a tela do que estava sendo feito.
+ACAO_DESTINO = {
+    "agendamento": ("novo_agendamento", "o agendamento"),
+    "banho":       ("petshop_servico_novo", "o banho/tosa"),
+    "consulta":    ("nova_consulta", "a consulta"),
+    "receita":     ("nova_receita", "a receita"),
+    "orcamento":   ("novo_orcamento", "o orçamento"),
+    "ticket":      ("novo_ticket", "o ticket"),
+}
+
+
+def _acao_fluxo():
+    acao = (request.values.get("acao") or "").strip()
+    return acao if acao in ACAO_DESTINO else ""
+
+
 ENDPOINTS_PUBLICOS = {"login", "solicitar_redefinicao", "redefinir_senha", "static",
                       "pre_cadastro_publico", "marca_arquivo"}
 
@@ -709,17 +726,23 @@ def register_routes(app):
 
     @app.route("/clientes/novo", methods=["GET", "POST"])
     def novo_cliente():
+        acao = _acao_fluxo()
+        fluxo = {"acao": acao, "acao_rotulo": ACAO_DESTINO[acao][1] if acao else ""}
         if request.method == "POST":
             dados = {k: request.form.get(k, "").strip()
                      for k in ("nome", "cpf", "celular", "telefone",
                                "email", "endereco", "numero", "bairro", "cidade", "estado", "cep", "nascimento", "observacao")}
             if not dados["nome"]:
                 flash("Nome é obrigatório.", "danger")
-                return render_template("novo_cliente.html", form=dados)
+                return render_template("novo_cliente.html", form=dados, **fluxo)
             id_novo = db.inserir_cliente(dados)
             flash(f"Cliente '{dados['nome']}' cadastrado!", "success")
+            if acao:
+                flash("Agora cadastre o pet.", "info")
+                return redirect(url_for("novo_animal", id_cliente=f"new_{id_novo}", acao=acao))
             return redirect(url_for("cliente", id_cliente=f"new_{id_novo}"))
-        return render_template("novo_cliente.html", form={})
+        # Vindo da busca, o nome digitado já entra no cadastro.
+        return render_template("novo_cliente.html", form={"nome": (request.args.get("nome") or "").strip()}, **fluxo)
 
     @app.route("/clientes/<id_cliente>/editar", methods=["GET", "POST"])
     def editar_cliente(id_cliente):
@@ -815,6 +838,8 @@ def register_routes(app):
     @app.route("/clientes/<id_cliente>/novo-animal", methods=["GET", "POST"])
     def novo_animal(id_cliente):
         cliente_dados = db.get_cliente(id_cliente)
+        acao = _acao_fluxo()
+        fluxo = {"acao": acao, "acao_rotulo": ACAO_DESTINO[acao][1] if acao else ""}
         if request.method == "POST":
             dados = {k: request.form.get(k, "").strip()
                      for k in ("nome", "especie", "raca", "sexo",
@@ -824,16 +849,18 @@ def register_routes(app):
             if dados.get("idade_modo") == "aproximada" and not _idade_aproximada_preenchida(dados):
                 flash("Preencha a idade aproximada antes de salvar o animal.", "danger")
                 return render_template("novo_animal.html", cliente=cliente_dados,
-                                       id_cliente=id_cliente, form=dados)
+                                       id_cliente=id_cliente, form=dados, **fluxo)
             if not dados["nome"]:
                 flash("Nome do animal é obrigatório.", "danger")
                 return render_template("novo_animal.html", cliente=cliente_dados,
-                                       id_cliente=id_cliente, form=dados)
-            db.inserir_animal(dados)
+                                       id_cliente=id_cliente, form=dados, **fluxo)
+            id_animal_novo = db.inserir_animal(dados)
             flash(f"Animal '{dados['nome']}' cadastrado!", "success")
+            if acao:
+                return redirect(url_for(ACAO_DESTINO[acao][0], id_cliente=id_cliente, id_animal=id_animal_novo))
             return redirect(url_for("cliente", id_cliente=id_cliente))
         return render_template("novo_animal.html", cliente=cliente_dados,
-                               id_cliente=id_cliente, form={})
+                               id_cliente=id_cliente, form={}, **fluxo)
 
     @app.route("/clientes/<id_cliente>/animais/<id_animal>/editar", methods=["GET", "POST"])
     def editar_animal(id_cliente, id_animal):

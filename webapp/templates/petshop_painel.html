@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}Acesso Pet{% endblock %}
+{% block topbar_title %}Acesso Pet{% endblock %}
+{% block topbar_sub %}Estoque, medicações, shampoos e banho e tosa{% endblock %}
+
+{% block content %}
+{% include "_petshop_abas.html" %}
+{% set e = d.est %}
+
+{% if d.tem_exemplos %}
+<div class="card mb-3" style="border-color:var(--acc);background:rgba(var(--acc-rgb),.08)">
+  <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+    <i class="bi bi-eye text-azul"></i>
+    <div class="flex-grow-1 small"><strong>Você está vendo dados de exemplo.</strong> Produtos, vendas e banhos de exemplo têm a etiqueta <span class="pill pill-gray">exemplo</span>. Quando for usar de verdade, é só apagar.</div>
+    <form method="post" action="{{ url_for('petshop_exemplos') }}" class="m-0" onsubmit="return confirm('Apagar todos os produtos, vendas e banhos de exemplo?')">
+      <button class="btn btn-sm btn-light-soft" name="acao" value="apagar"><i class="bi bi-trash me-1"></i>Apagar exemplos</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<div class="row g-3 mb-3">
+  {% for lbl, num, cor, ico, icls, rodape, link in [
+      ('Itens no estoque', e.itens, 'text-azul', 'bi-box-seam', 'ico-azul',
+         'R$ ' ~ (e.valor_custo|brl) ~ ' parados em estoque', url_for('petshop_estoque')),
+      ('Para repor', e.baixos + e.zerados, 'text-warning', 'bi-exclamation-triangle', 'ico-amber',
+         (e.zerados ~ ' zerado' ~ ('s' if e.zerados != 1 else '')) ~ ' · ' ~ e.baixos ~ ' abaixo do mínimo', url_for('petshop_estoque', filtro='repor')),
+      ('Validade', e.vencendo + e.vencidos, 'text-danger', 'bi-calendar-x', 'ico-red',
+         e.vencidos ~ ' vencido' ~ ('s' if e.vencidos != 1 else '') ~ ' · ' ~ e.vencendo ~ ' vencem em 30 dias', url_for('petshop_estoque', filtro='vencendo')),
+      ('Vendas no mês', 'R$ ' ~ (d.vendas.total|brl), 'text-success', 'bi-cart-check', 'ico-verde',
+         d.vendas.n ~ ' venda' ~ ('s' if d.vendas.n != 1 else '') ~ ' · banho/tosa R$ ' ~ (d.servicos.total|brl), url_for('petshop_vendas'))] %}
+  <div class="col-md-3 col-6">
+    <a href="{{ link }}" class="text-reset">
+    <div class="stat">
+      <div class="top">
+        <div><div class="lbl">{{ lbl }}</div><div class="num {{ cor }}">{{ num }}</div></div>
+        <div class="ico {{ icls }}"><i class="bi {{ ico }}"></i></div>
+      </div>
+      <div class="foot">{{ rodape }}</div>
+    </div>
+    </a>
+  </div>
+  {% endfor %}
+</div>
+
+{% if not e.itens %}
+<div class="card mb-3">
+  <div class="card-body d-flex flex-wrap align-items-center gap-3">
+    <div class="ico ico-azul" style="width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.4rem"><i class="bi bi-box-seam"></i></div>
+    <div class="flex-grow-1">
+      <div class="fw-semibold">Comece cadastrando o que você tem no estoque</div>
+      <div class="text-muted small">Medicamentos, vacinas, shampoos, rações… Informe a quantidade atual e o estoque mínimo para receber o aviso de reposição.</div>
+    </div>
+    <a href="{{ url_for('petshop_produto_novo') }}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Cadastrar primeiro produto</a>
+    <form method="post" action="{{ url_for('petshop_exemplos') }}" class="m-0">
+      <button class="btn btn-light-soft"><i class="bi bi-eye me-1"></i>Ver com exemplos</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-exclamation-triangle me-2 text-warning"></i>Para repor</span>
+        <a href="{{ url_for('petshop_estoque', filtro='repor') }}" class="small">ver todos</a>
+      </div>
+      <div class="card-body p-0">
+        {% for p in d.repor %}
+        <a href="{{ url_for('petshop_produto', produto_id=p.id) }}" class="d-flex align-items-center gap-3 px-3 py-2 text-reset" style="border-bottom:1px solid var(--line)">
+          <i class="bi {{ p.categoria_icone }} text-muted"></i>
+          <div class="flex-grow-1">
+            <div class="fw-semibold" style="font-size:.88rem">{{ p.nome }}</div>
+            <div class="text-muted" style="font-size:.74rem">{{ p.categoria_rotulo }}{% if p.minimo_txt %} · mínimo {{ p.minimo_txt }} {{ p.unidade }}{% endif %}</div>
+          </div>
+          <span class="pill {{ 'pill-red' if p.situacao == 'zerado' else 'pill-amber' }}">{{ p.qtd_txt }} {{ p.unidade }}</span>
+        </a>
+        {% else %}
+        <div class="empty-state py-4"><i class="bi bi-check2-circle"></i>Nada para repor agora.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-calendar-x me-2 text-danger"></i>Validade (próximos 30 dias)</span>
+        <a href="{{ url_for('petshop_estoque', filtro='vencendo') }}" class="small">ver todos</a>
+      </div>
+      <div class="card-body p-0">
+        {% for p in d.validade %}
+        <a href="{{ url_for('petshop_produto', produto_id=p.id) }}" class="d-flex align-items-center gap-3 px-3 py-2 text-reset" style="border-bottom:1px solid var(--line)">
+          <i class="bi {{ p.categoria_icone }} text-muted"></i>
+          <div class="flex-grow-1">
+            <div class="fw-semibold" style="font-size:.88rem">{{ p.nome }}</div>
+            <div class="text-muted" style="font-size:.74rem">{{ p.qtd_txt }} {{ p.unidade }}{% if p.lote %} · lote {{ p.lote }}{% endif %}</div>
+          </div>
+          {% if p.validade == 'vencido' %}<span class="pill pill-red">Venceu {{ p.validade_txt }}</span>
+          {% else %}<span class="pill pill-amber">{{ p.validade_txt }} · {{ p.dias_validade }} dia{{ 's' if p.dias_validade != 1 }}</span>{% endif %}
+        </a>
+        {% else %}
+        <div class="empty-state py-4"><i class="bi bi-calendar-check"></i>Nenhum item vencendo.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card mb-3">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-droplet-half me-2 text-azul"></i>Banho e tosa de hoje</span>
+        <a href="{{ url_for('petshop_servicos') }}" class="small">abrir</a>
+      </div>
+      <div class="card-body p-0">
+        {% for s in d.hoje %}
+        <div class="d-flex align-items-center gap-3 px-3 py-2" style="border-bottom:1px solid var(--line)">
+          <div class="fw-bold" style="min-width:46px;font-size:.88rem">{{ s.hora or '—' }}</div>
+          <div class="flex-grow-1">
+            <div class="fw-semibold" style="font-size:.88rem">{{ s.pet }} <span class="text-muted fw-normal">· {{ s.tutor }}</span></div>
+            <div class="text-muted" style="font-size:.74rem">{{ s.servicos|join(', ') }}</div>
+          </div>
+          <span class="pill {{ s.status_classe }}">{{ s.status_rotulo }}</span>
+        </div>
+        {% else %}
+        <div class="empty-state py-4"><i class="bi bi-droplet"></i>Nenhum banho ou tosa hoje.</div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="card mb-3">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-receipt me-2 text-azul"></i>Últimas vendas da loja</span>
+        <a href="{{ url_for('petshop_loja') }}" class="small"><i class="bi bi-cart-plus"></i> nova venda</a>
+      </div>
+      <div class="card-body p-0">
+        {% for v in d.vendas_recentes %}
+        <a href="{{ url_for('petshop_venda', venda_id=v.id) }}" class="d-flex align-items-center gap-3 px-3 py-2 text-reset {{ 'opacity-50' if v.cancelada }}" style="border-bottom:1px solid var(--line)">
+          <span class="fw-semibold text-muted small">#{{ v.numero }}</span>
+          <div class="flex-grow-1" style="min-width:0">
+            <div class="small text-truncate">{{ v.itens_txt }}</div>
+            <div class="text-muted" style="font-size:.72rem">{{ v.data }} {{ v.hora }} · {{ 'Cancelada' if v.cancelada else v.forma }}</div>
+          </div>
+          <span class="fw-bold small text-nowrap">R$ {{ v.total_txt }}</span>
+        </a>
+        {% else %}
+        <div class="empty-state py-4"><i class="bi bi-shop"></i>Nenhuma venda na loja ainda.</div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><i class="bi bi-pie-chart-fill me-2 text-azul"></i>Estoque por categoria</div>
+      <div class="card-body">
+        {% for c in d.por_categoria %}
+        <a href="{{ url_for('petshop_estoque', categoria=c.chave) }}" class="d-flex justify-content-between align-items-center py-1 text-reset small">
+          <span><i class="bi {{ c.icone }} me-2 text-muted"></i>{{ c.rotulo }}</span>
+          <span><strong>{{ c.n }}</strong> <span class="text-muted">· R$ {{ c.valor|brl }}</span></span>
+        </a>
+        {% else %}
+        <div class="text-muted small">Nenhum produto cadastrado ainda.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi bi-clock-history me-2 text-azul"></i>Últimas movimentações</div>
+      <div class="card-body p-0">
+        {% for m in d.movimentos %}
+        <a href="{{ url_for('petshop_produto', produto_id=m.id_produto) }}" class="d-flex align-items-center gap-3 px-3 py-2 text-reset" style="border-bottom:1px solid var(--line)">
+          <span class="pill {{ m.classe }}" style="min-width:118px"><i class="bi {{ m.icone }}"></i>{{ m.tipo_rotulo }}</span>
+          <div class="flex-grow-1">
+            <div class="fw-semibold" style="font-size:.86rem">{{ m.produto }}</div>
+            <div class="text-muted" style="font-size:.74rem">{{ m.quando }}{% if m.por %} · {{ m.por }}{% endif %}{% if m.obs %} · {{ m.obs|truncate(50) }}{% endif %}</div>
+          </div>
+          <div class="text-end">
+            <div class="fw-bold {{ 'text-success' if m.qtd > 0 else '' }}" style="font-size:.88rem">{{ m.qtd_txt }} {{ m.unidade }}</div>
+            {% if m.total_txt %}<div class="text-muted" style="font-size:.72rem">R$ {{ m.total_txt }}</div>{% endif %}
+          </div>
+        </a>
+        {% else %}
+        <div class="empty-state py-4"><i class="bi bi-clock-history"></i>As entradas, vendas e usos aparecem aqui.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

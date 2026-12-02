@@ -70,6 +70,12 @@ UAZAPI_URL = _get("UAZAPI_URL", "")          # ex.: https://suaempresa.uazapi.co
 UAZAPI_TOKEN = _get("UAZAPI_TOKEN", "")      # token da instância que envia
 WHATSAPP_AVISOS = _get("WHATSAPP_AVISOS", "")  # número que recebe; vazio = CLINICA_TEL
 
+# ─── Módulos do upgrade ───────────────────────────────────────
+# Acesso Pet (pet shop: estoque, medicações, shampoos, banho e tosa).
+# Desligado: o item aparece no menu com cadeado e leva à tela de upgrade.
+# Ligado (MODULO_PETSHOP=1 no .env): a clínica usa o módulo normalmente.
+MODULO_PETSHOP = _get("MODULO_PETSHOP", "0").strip().lower() in ("1", "true", "sim", "on")
+
 APP_NOME  = "Sistema Vet"
 APP_MARCA = _get("PLATAFORMA_NOME", "AtraVet")   # marca da plataforma (login, rodapé do portal)
 

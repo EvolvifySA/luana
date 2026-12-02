@@ -5,6 +5,13 @@
 
 {% block content %}
 <form method="post" action="{{ url_for('editar_cliente', id_cliente=id_cliente) if editando else url_for('novo_cliente') }}" style="max-width:840px;margin:0 auto">
+  {% if acao and not editando %}
+  <input type="hidden" name="acao" value="{{ acao }}">
+  <div class="alert alert-info d-flex align-items-center gap-2 py-2">
+    <i class="bi bi-1-circle-fill"></i>
+    <div class="small"><strong>Passo 1 de 2:</strong> cadastre o cliente. Em seguida você cadastra o pet e já segue para {{ acao_rotulo }}.</div>
+  </div>
+  {% endif %}
   <div class="card">
     <div class="card-header"><i class="bi bi-person-{{ 'gear' if editando else 'plus' }} me-2 text-azul"></i>{{ 'Editar Cliente' if editando else 'Novo Cliente' }}</div>
     <div class="card-body p-4">
@@ -80,8 +87,8 @@
 
     </div>
     <div class="card-footer bg-white d-flex justify-content-end gap-2 py-3" style="border-top:1px solid var(--line);border-radius:0 0 16px 16px">
-      <a href="{{ url_for('cliente', id_cliente=id_cliente) if editando else url_for('clientes') }}" class="btn btn-light-soft">Cancelar</a>
-      <button type="submit" class="btn btn-primary px-4"><i class="bi bi-check-lg me-1"></i>{{ 'Salvar alterações' if editando else 'Cadastrar cliente' }}</button>
+      <a href="{{ url_for('cliente', id_cliente=id_cliente) if editando else (url_for('atendimento', acao=acao) if acao else url_for('clientes')) }}" class="btn btn-light-soft">Cancelar</a>
+      <button type="submit" class="btn btn-primary px-4"><i class="bi bi-{{ 'arrow-right' if acao and not editando else 'check-lg' }} me-1"></i>{{ 'Salvar alterações' if editando else ('Cadastrar e seguir para o pet' if acao else 'Cadastrar cliente') }}</button>
     </div>
   </div>
 </form>
