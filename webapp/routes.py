@@ -73,6 +73,7 @@ SECOES = [
 ACAO_DESTINO = {
     "agendamento": ("novo_agendamento", "o agendamento"),
     "banho":       ("petshop_servico_novo", "o banho/tosa"),
+    "internamento": ("internamento_novo", "a internação"),
     "consulta":    ("nova_consulta", "a consulta"),
     "receita":     ("nova_receita", "a receita"),
     "orcamento":   ("novo_orcamento", "o orçamento"),

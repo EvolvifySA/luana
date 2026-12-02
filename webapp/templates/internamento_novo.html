@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Internar animal{% endblock %}
+{% block topbar_title %}Internar animal{% endblock %}
+{% block topbar_sub %}{% if animal %}{{ animal.nome|title }} · {{ cliente.nome }}{% else %}Animal sem cadastro (emergência){% endif %}{% endblock %}
+
+{% block content %}
+<div class="row"><div class="col-lg-9 col-xl-8">
+<form method="post" class="card">
+  <input type="hidden" name="id_cliente" value="{{ id_cliente }}">
+  <input type="hidden" name="id_animal" value="{{ id_animal }}">
+  <div class="card-body">
+    {% if animal %}
+    <div class="d-flex align-items-center gap-3 p-3 mb-3" style="background:var(--soft);border-radius:12px">
+      <div class="ico ico-azul" style="width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.25rem"><i class="bi bi-heart-pulse"></i></div>
+      <div>
+        <div class="fw-bold text-capitalize">{{ animal.nome|lower }}</div>
+        <div class="text-muted small">{{ animal.especie }}{% if animal.raca %} · {{ animal.raca }}{% endif %}{% if animal.idade %} · {{ animal.idade }}{% endif %} — tutor(a) {{ cliente.nome }}{% if cliente.celular %} · {{ cliente.celular }}{% endif %}</div>
+      </div>
+      <a href="{{ url_for('atendimento', acao='internamento') }}" class="btn btn-sm btn-light-soft ms-auto">Trocar</a>
+    </div>
+    {% else %}
+    <div class="sec-label">Animal</div>
+    <div class="row g-3 mb-3">
+      <div class="col-md-4"><label class="form-label">Nome do animal *</label><input name="pet" class="form-control" required maxlength="120" value="{{ form.pet or '' }}" autofocus></div>
+      <div class="col-md-3"><label class="form-label">Espécie</label><input name="especie" class="form-control" maxlength="60" list="especies" value="{{ form.especie or '' }}">
+        <datalist id="especies"><option value="Canina"><option value="Felina"></datalist></div>
+      <div class="col-md-5"><label class="form-label">Tutor(a)</label><input name="tutor" class="form-control" maxlength="160" value="{{ form.tutor or '' }}"></div>
+      <div class="col-md-4"><label class="form-label">Telefone</label><input name="fone" class="form-control" maxlength="40" value="{{ form.fone or '' }}"></div>
+    </div>
+    {% endif %}
+
+    <div class="sec-label">Internação</div>
+    <div class="row g-3">
+      <div class="col-md-3">
+        <label class="form-label">Box</label>
+        <input name="box" class="form-control" maxlength="40" value="{{ form.box or '' }}" placeholder="ex.: 3" {{ 'autofocus' if animal }}>
+        {% if ocupados %}<div class="text-muted mt-1" style="font-size:.72rem">Ocupados: {{ ocupados|join(', ') }}</div>{% endif %}
+      </div>
+      <div class="col-md-4"><label class="form-label">Entrada</label><input type="datetime-local" name="entrada" class="form-control" value="{{ form.entrada or '' }}"></div>
+      <div class="col-md-2"><label class="form-label">Peso (kg)</label><input name="peso" class="form-control" inputmode="decimal" value="{{ form.peso or '' }}"></div>
+      <div class="col-md-3"><label class="form-label">Vet responsável</label><input name="vet" class="form-control" maxlength="120" list="vets" value="{{ form.vet or '' }}">
+        <datalist id="vets">{% for v in vets %}<option value="{{ v }}">{% endfor %}</datalist></div>
+      <div class="col-12"><label class="form-label">Motivo / suspeita</label>
+        <textarea name="motivo" class="form-control" rows="3" maxlength="1000" placeholder="ex.: gastroenterite, desidratação moderada, vômitos há 2 dias">{{ form.motivo or '' }}</textarea></div>
+    </div>
+  </div>
+  <div class="card-footer d-flex gap-2 py-3">
+    <button class="btn btn-primary"><i class="bi bi-hospital me-1"></i>Internar</button>
+    <a href="{{ url_for('internamento') }}" class="btn btn-light-soft">Cancelar</a>
+  </div>
+</form>
+</div></div>
+{% endblock %}

@@ -263,9 +263,11 @@
       <li class="nav-item"><a class="nav-link {% if ep in ('agendamentos','novo_agendamento') or acao=='agendamento' %}active{% endif %}" href="{{ url_for('agendamentos') }}"><i class="bi bi-calendar-week"></i>Agenda</a></li>
       <li class="nav-item"><a class="nav-link {% if ep in ('clientes','cliente','novo_cliente','editar_cliente') %}active{% endif %}" href="{{ url_for('clientes') }}"><i class="bi bi-people"></i>Clientes</a></li>
       <li class="nav-item dropdown">
-        <a class="nav-link dropdown-toggle {% if (ep=='atendimento' and acao not in ('agendamento','banho')) or ep in ('receitas_personalizadas','pre_cadastros') %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-clipboard2-pulse"></i>Atendimento</a>
+        <a class="nav-link dropdown-toggle {% if (ep=='atendimento' and acao not in ('agendamento','banho')) or ep in ('receitas_personalizadas','pre_cadastros') or (ep or '').startswith('internamento') %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-clipboard2-pulse"></i>Atendimento</a>
         <ul class="dropdown-menu">
-          <li><a class="dropdown-item {% if ep=='atendimento' and acao in (none,'ticket') %}active{% endif %}" href="{{ url_for('atendimento', acao='ticket') }}"><i class="bi bi-receipt"></i>Emitir ticket</a></li>
+          <li><a class="dropdown-item {% if (ep or '').startswith('internamento') or (ep=='atendimento' and acao=='internamento') %}active{% endif %}" href="{{ url_for('internamento') }}"><i class="bi bi-hospital"></i>Internamento</a></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item {% if ep=='atendimento' and acao in (none,'','ticket') %}active{% endif %}" href="{{ url_for('atendimento', acao='ticket') }}"><i class="bi bi-receipt"></i>Emitir ticket</a></li>
           <li><a class="dropdown-item {% if ep=='atendimento' and acao=='consulta' %}active{% endif %}" href="{{ url_for('atendimento', acao='consulta') }}"><i class="bi bi-clipboard2-pulse"></i>Emitir consulta</a></li>
           <li><a class="dropdown-item {% if ep=='atendimento' and acao=='receita' %}active{% endif %}" href="{{ url_for('atendimento', acao='receita') }}"><i class="bi bi-capsule"></i>Emitir receita</a></li>
           <li><a class="dropdown-item {% if ep=='atendimento' and acao=='orcamento' %}active{% endif %}" href="{{ url_for('atendimento', acao='orcamento') }}"><i class="bi bi-file-earmark-text"></i>Registrar orçamento</a></li>

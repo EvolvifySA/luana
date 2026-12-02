@@ -63,5 +63,7 @@ def create_app():
 
     from .petshop_routes import register_petshop_routes
     register_petshop_routes(app, _periodo_request)
+    from .internacao_routes import register_internacao_routes
+    register_internacao_routes(app)
 
     return app

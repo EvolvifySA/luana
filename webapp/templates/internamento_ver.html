@@ -1,0 +1,273 @@
+{% extends "base.html" %}
+{% block title %}{{ i.pet|title }} · Internamento{% endblock %}
+{% block topbar_title %}{{ i.pet|title }}{% if i.box %} · Box {{ i.box }}{% endif %}{% endblock %}
+{% block topbar_sub %}{% if i.internado %}Internado(a) há {{ i.tempo }}{% else %}{{ i.saida_rotulo }} em {{ i.saida }}{% endif %}{% endblock %}
+
+{% block head %}
+<style>
+  .ficha-num { min-width: 64px; height: 64px; border-radius: 14px; background: rgba(var(--acc-rgb), .18); color: var(--primary);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; padding: 0 .5rem; }
+  .ficha-num small { font-size: .6rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .8; }
+  .ficha-num b { font-family: Sora, Inter, sans-serif; font-size: 1.5rem; }
+  .dados dt { font-size: .7rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .dados dd { margin-bottom: .55rem; font-size: .88rem; }
+  .tipos .btn { font-size: .8rem; }
+  .btn-check:checked + .btn-light-soft { background: var(--acc); border-color: var(--acc); color: var(--acc-fg); }
+  .linha { position: relative; padding-left: 1.6rem; }
+  .linha::before { content: ""; position: absolute; left: .55rem; top: 0; bottom: 0; width: 2px; background: var(--line); }
+  .ev { position: relative; padding: .55rem 0 .7rem; }
+  .ev::before { content: ""; position: absolute; left: -1.33rem; top: .95rem; width: 10px; height: 10px; border-radius: 50%;
+    background: var(--card); border: 2px solid var(--acc); }
+  .ev .hora { font-family: Sora, Inter, sans-serif; font-weight: 600; font-size: .9rem; }
+  .ev .apagar { opacity: 0; transition: opacity .15s; }
+  .ev:hover .apagar { opacity: 1; }
+  .dia-sep { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: .6rem 0 .2rem -1.6rem; }
+  .soro-box { border: 1px solid var(--line); border-radius: 14px; padding: .8rem .9rem; margin-bottom: .7rem; }
+  .soro-box.rodando { border-color: #16a34a; background: rgba(22,163,74,.06); }
+  .soro-box.pausado { border-color: #d97706; background: rgba(217,119,6,.06); }
+  .soro-box .crono { font-family: Sora, Inter, sans-serif; font-size: 2rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .soro-box.rodando .crono { color: #16a34a; }
+  .soro-box.pausado .crono { color: #d97706; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <a href="{{ url_for('internamento') }}" class="btn btn-sm btn-light-soft"><i class="bi bi-arrow-left me-1"></i>Todos os boxes</a>
+  {% if i.id_cliente %}<a href="{{ url_for('cliente', id_cliente=i.id_cliente) }}" class="btn btn-sm btn-light-soft"><i class="bi bi-person me-1"></i>Ficha do cliente</a>{% endif %}
+</div>
+
+{% if not i.internado %}
+<div class="alert {{ 'alert-danger' if i.status == 'obito' else 'alert-success' if i.status == 'alta' else 'alert-secondary' }} d-flex flex-wrap align-items-center gap-2">
+  <div><strong>{{ i.saida_rotulo }}</strong> em {{ i.saida }} ({{ i.tempo }} de internação).{% if i.saida_obs %} {{ i.saida_obs }}{% endif %}</div>
+  <form method="post" action="{{ url_for('internamento_reabrir', internacao_id=i.id) }}" class="ms-auto" onsubmit="return confirm('Desfazer a saída e voltar o animal para o internamento?')">
+    <button class="btn btn-sm btn-light-soft">Desfazer saída</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="row g-3">
+  <!-- ─── Coluna principal ─── -->
+  <div class="col-lg-7">
+    <div class="card mb-3">
+      <div class="card-body">
+        <div class="d-flex gap-3 align-items-start">
+          <div class="ficha-num"><small>Box</small><b>{{ i.box or '—' }}</b></div>
+          <div class="flex-grow-1">
+            <div style="font-family:Sora,Inter,sans-serif;font-size:1.3rem;font-weight:600" class="text-capitalize">{{ i.pet|lower }}</div>
+            <div class="text-muted small">{{ i.especie }}{% if i.especie and i.tutor %} · {% endif %}{% if i.tutor %}tutor(a) {{ i.tutor }}{% endif %}{% if i.fone %} · {{ i.fone }}{% endif %}</div>
+          </div>
+          {% if i.internado %}
+          <button class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#saidaModal"><i class="bi bi-door-open me-1"></i>Dar alta</button>
+          {% endif %}
+        </div>
+        <dl class="dados row mt-3 mb-0">
+          <div class="col-6 col-md-3"><dt>Entrada</dt><dd>{{ i.entrada }}</dd></div>
+          <div class="col-6 col-md-3"><dt>Tempo</dt><dd>{{ i.tempo }}</dd></div>
+          <div class="col-6 col-md-3"><dt>Vet responsável</dt><dd>{{ i.vet or '—' }}</dd></div>
+          <div class="col-6 col-md-3"><dt>Peso</dt><dd>{{ (i.peso ~ ' kg') if i.peso else '—' }}</dd></div>
+          <div class="col-12"><dt>Motivo / suspeita</dt><dd>{{ i.motivo or '—' }}</dd></div>
+        </dl>
+        <a class="small" data-bs-toggle="collapse" href="#editar"><i class="bi bi-pencil me-1"></i>Editar box, motivo, vet ou peso</a>
+        <form method="post" action="{{ url_for('internamento_editar', internacao_id=i.id) }}" class="collapse mt-3" id="editar">
+          <div class="row g-2">
+            <div class="col-3"><label class="form-label">Box</label><input name="box" class="form-control" value="{{ i.box }}" maxlength="40"></div>
+            <div class="col-3"><label class="form-label">Peso (kg)</label><input name="peso" class="form-control" value="{{ i.peso }}" inputmode="decimal"></div>
+            <div class="col-6"><label class="form-label">Vet responsável</label><input name="vet" class="form-control" value="{{ i.vet }}" list="vets" maxlength="120"></div>
+            <div class="col-12"><label class="form-label">Motivo / suspeita</label><textarea name="motivo" class="form-control" rows="2" maxlength="1000">{{ i.motivo }}</textarea></div>
+          </div>
+          <button class="btn btn-sm btn-primary mt-2">Salvar</button>
+        </form>
+      </div>
+    </div>
+
+    {% if i.internado %}
+    <form method="post" action="{{ url_for('internamento_evento', internacao_id=i.id) }}" class="card mb-3" id="novaOcorrencia">
+      <div class="card-header"><i class="bi bi-plus-circle me-2 text-azul"></i>Registrar ocorrência</div>
+      <div class="card-body">
+        <div class="tipos d-flex flex-wrap gap-2 mb-3">
+          {% for k in manuais %}
+          <input type="radio" class="btn-check" name="tipo" id="t_{{ k }}" value="{{ k }}" {{ 'checked' if loop.first }}>
+          <label class="btn btn-sm btn-light-soft" for="t_{{ k }}"><i class="bi {{ tipos[k][1] }} me-1"></i>{{ tipos[k][0] }}</label>
+          {% endfor %}
+        </div>
+
+        <div class="row g-2 so so-medicacao">
+          <div class="col-md-6"><label class="form-label">Medicamento *</label><input name="medicamento" class="form-control" maxlength="160" placeholder="ex.: Dipirona, Ondansetrona…"></div>
+          <div class="col-md-3"><label class="form-label">Dose</label><input name="dose" class="form-control" maxlength="80" placeholder="ex.: 25 mg/kg"></div>
+          <div class="col-md-3"><label class="form-label">Via</label>
+            <select name="via" class="form-select"><option value="">—</option>{% for v in vias %}<option>{{ v }}</option>{% endfor %}</select></div>
+          {% if estoque %}
+          <div class="col-md-8"><label class="form-label">Saiu do estoque da clínica? <span class="text-muted fw-normal">(opcional)</span></label>
+            <select name="produto_id" class="form-select" id="prodSel">
+              <option value="">Não baixar do estoque</option>
+              {% for p in estoque %}<option value="{{ p.id }}" data-un="{{ p.unidade }}" data-nome="{{ p.nome }}">{{ p.nome }} — {{ p.qtd_txt }} {{ p.unidade }}{% if p.lote %} · lote {{ p.lote }}{% endif %}</option>{% endfor %}
+            </select></div>
+          <div class="col-md-4" id="prodQtdBox" style="display:none"><label class="form-label">Quantidade usada</label>
+            <div class="input-group"><input name="produto_qtd" class="form-control" inputmode="decimal" placeholder="ex.: 1"><span class="input-group-text" id="prodUn">un</span></div></div>
+          {% endif %}
+        </div>
+
+        <div class="row g-2 so so-sinais">
+          <div class="col-4"><label class="form-label">Temperatura (°C)</label><input name="temperatura" class="form-control" inputmode="decimal" placeholder="38,5"></div>
+          <div class="col-4"><label class="form-label">FC (bpm)</label><input name="fc" class="form-control" inputmode="numeric" placeholder="120"></div>
+          <div class="col-4"><label class="form-label">FR (mpm)</label><input name="fr" class="form-control" inputmode="numeric" placeholder="28"></div>
+        </div>
+
+        <div class="row g-2 mt-1">
+          <div class="col-12"><label class="form-label" id="descLbl">Observação</label>
+            <textarea name="descricao" class="form-control" rows="2" maxlength="2000" id="desc"></textarea></div>
+          <div class="col-md-6"><label class="form-label">Horário</label><input type="datetime-local" name="quando" class="form-control" value="{{ agora }}"></div>
+          <div class="col-md-6"><label class="form-label">Veterinário(a)</label><input name="vet" class="form-control" maxlength="120" list="vets" value="{{ usuario }}"></div>
+        </div>
+      </div>
+      <div class="card-footer py-3"><button class="btn btn-primary"><i class="bi bi-check2 me-1"></i>Registrar</button></div>
+    </form>
+    {% endif %}
+
+    <div class="card" id="ocorrencias">
+      <div class="card-header"><i class="bi bi-clock-history me-2 text-azul"></i>Ocorrências <span class="text-muted fw-normal">({{ eventos|length }})</span></div>
+      <div class="card-body">
+        <div class="linha">
+          {% set ns = namespace(dia='') %}
+          {% for e in eventos %}
+          {% if e.dia != ns.dia %}{% set ns.dia = e.dia %}<div class="dia-sep">{{ e.dia }}</div>{% endif %}
+          <div class="ev">
+            <div class="d-flex gap-2 align-items-start">
+              <span class="hora">{{ e.hora }}</span>
+              <span class="pill {{ e.classe }}"><i class="bi {{ e.icone }}"></i>{{ e.rotulo }}</span>
+              <span class="text-muted small flex-grow-1">{{ e.vet }}</span>
+              {% if e.manual %}
+              <form method="post" action="{{ url_for('internamento_evento_apagar', evento_id=e.id) }}" class="apagar"
+                    onsubmit="return confirm('Apagar esta ocorrência?{{ ' A baixa do estoque será devolvida.' if e.estoque }}')">
+                <button class="btn btn-xs btn-link text-danger p-0" title="Apagar"><i class="bi bi-trash"></i></button>
+              </form>
+              {% endif %}
+            </div>
+            {% if e.medicamento %}<div class="mt-1"><strong>{{ e.medicamento }}</strong>{% if e.dose %} · {{ e.dose }}{% endif %}{% if e.via %} · {{ e.via }}{% endif %}</div>{% endif %}
+            {% if e.sinais %}<div class="mt-1 fw-semibold">{{ e.sinais }}</div>{% endif %}
+            {% if e.descricao %}<div class="mt-1 small" style="white-space:pre-line">{{ e.descricao }}</div>{% endif %}
+            {% if e.estoque %}<div class="text-muted mt-1" style="font-size:.74rem"><i class="bi bi-box-seam me-1"></i>{{ e.estoque }}</div>{% endif %}
+          </div>
+          {% else %}
+          <div class="text-muted small">Nenhuma ocorrência ainda.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── Soro ─── -->
+  <div class="col-lg-5">
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-droplet me-2 text-azul"></i>Soro (fluidoterapia)</div>
+      <div class="card-body">
+        {% for s in i.soros %}
+        <div class="soro-box {{ s.status }}">
+          <div class="d-flex justify-content-between align-items-start">
+            <div>
+              <div class="fw-semibold">{{ s.fluido }}</div>
+              <div class="text-muted" style="font-size:.75rem">{{ s.taxa_txt }}{% if s.taxa_txt %} · {% endif %}início {{ s.inicio }}{% if s.fim %} · fim {{ s.fim }}{% endif %}</div>
+            </div>
+            <span class="pill {{ 'pill-green' if s.status == 'rodando' else 'pill-amber' if s.status == 'pausado' else 'pill-gray' }}">{{ {'rodando': 'Correndo', 'pausado': 'Pausado', 'finalizado': 'Finalizado'}[s.status] }}</span>
+          </div>
+          <div class="d-flex align-items-end gap-3 mt-2">
+            <span class="crono" data-id="{{ s.id }}" data-seg="{{ s.segundos }}" data-rodando="{{ 1 if s.status == 'rodando' else 0 }}" data-taxa="{{ s.taxa or '' }}">{{ s.duracao }}</span>
+            {% if s.taxa %}<span class="text-muted small pb-1">≈ <span data-vol-de="{{ s.id }}">{{ s.volume }} ml</span></span>{% endif %}
+          </div>
+          {% if s.obs %}<div class="small mt-1">{{ s.obs }}</div>{% endif %}
+          {% if s.status != 'finalizado' %}
+          <div class="d-flex gap-2 mt-2">
+            {% if s.status == 'rodando' %}
+            <form method="post" action="{{ url_for('internamento_soro_acao', soro_id=s.id, acao='pausar') }}"><button class="btn btn-sm btn-warning"><i class="bi bi-pause-fill me-1"></i>Pausar</button></form>
+            {% else %}
+            <form method="post" action="{{ url_for('internamento_soro_acao', soro_id=s.id, acao='retomar') }}"><button class="btn btn-sm btn-success"><i class="bi bi-play-fill me-1"></i>Retomar</button></form>
+            {% endif %}
+            <form method="post" action="{{ url_for('internamento_soro_acao', soro_id=s.id, acao='finalizar') }}" onsubmit="return confirm('Finalizar este soro?')"><button class="btn btn-sm btn-light-soft"><i class="bi bi-stop-fill me-1"></i>Finalizar</button></form>
+          </div>
+          {% endif %}
+        </div>
+        {% else %}
+        <div class="text-muted small mb-3">Nenhum soro nesta internação.</div>
+        {% endfor %}
+
+        {% if i.internado %}
+        <form method="post" action="{{ url_for('internamento_soro', internacao_id=i.id) }}" class="mt-2 pt-2" style="border-top:1px solid var(--line)">
+          <div class="fw-semibold small mb-2">Iniciar soro</div>
+          <div class="row g-2">
+            <div class="col-7"><input name="fluido" class="form-control" list="fluidos" required maxlength="120" placeholder="Tipo de soro">
+              <datalist id="fluidos">{% for f in fluidos %}<option value="{{ f }}">{% endfor %}</datalist></div>
+            <div class="col-5"><div class="input-group"><input name="taxa" class="form-control" inputmode="decimal" placeholder="Taxa"><span class="input-group-text">ml/h</span></div></div>
+            <div class="col-12"><input name="obs" class="form-control" maxlength="300" placeholder="Observação (ex.: com KCl, acesso na cefálica direita)"></div>
+          </div>
+          <button class="btn btn-success mt-2 w-100"><i class="bi bi-play-fill me-1"></i>Iniciar — começa a contar agora</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+
+    <form method="post" action="{{ url_for('internamento_apagar', internacao_id=i.id) }}" class="text-end"
+          onsubmit="return confirm('Apagar esta internação inteira, com todas as ocorrências? Isso não pode ser desfeito.')">
+      <button class="btn btn-sm btn-link text-danger"><i class="bi bi-trash me-1"></i>Apagar internação (lançada por engano)</button>
+    </form>
+  </div>
+</div>
+
+<datalist id="vets">{% for v in vets %}<option value="{{ v }}">{% endfor %}</datalist>
+
+{% if i.internado %}
+<div class="modal fade" id="saidaModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" method="post" action="{{ url_for('internamento_saida', internacao_id=i.id) }}" style="background:var(--card);border-radius:16px">
+      <div class="modal-header"><h5 class="modal-title">Saída do internamento</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="d-flex gap-2 mb-3">
+          {% for k, s in saidas.items() %}
+          <input type="radio" class="btn-check" name="tipo" id="s_{{ k }}" value="{{ k }}" {{ 'checked' if loop.first }}>
+          <label class="btn btn-sm btn-light-soft" for="s_{{ k }}">{{ s[0] }}</label>
+          {% endfor %}
+        </div>
+        <label class="form-label">Observação</label>
+        <textarea name="obs" class="form-control" rows="3" maxlength="1000" placeholder="ex.: alta com receita, retorno em 7 dias"></textarea>
+        <label class="form-label mt-2">Veterinário(a)</label>
+        <input name="vet" class="form-control" list="vets" value="{{ usuario }}">
+        {% if i.soros|selectattr('status', 'ne', 'finalizado')|list %}<div class="text-muted small mt-2"><i class="bi bi-info-circle me-1"></i>O soro que ainda está correndo será finalizado.</div>{% endif %}
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light-soft" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-primary">Confirmar saída</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% include "_cronometro.html" %}
+<script>
+(function () {
+  var f = document.getElementById('novaOcorrencia');
+  if (!f) return;
+  var rotulos = { medicacao: 'Observação', sinais: 'Observação (mucosas, hidratação, dor…)', alimentacao: 'O que comeu / bebeu *',
+                  procedimento: 'Procedimento *', ocorrencia: 'O que aconteceu *' };
+  var dicas = { alimentacao: 'ex.: comeu 50 g de ração úmida, bebeu água', procedimento: 'ex.: troca de acesso, curativo, coleta de sangue',
+                ocorrencia: 'ex.: vomitou 1x, urinou, defecou normal, está mais ativo', medicacao: '', sinais: '' };
+  function mudar() {
+    var t = f.querySelector('input[name=tipo]:checked').value;
+    f.querySelectorAll('.so').forEach(function (el) { el.style.display = el.classList.contains('so-' + t) ? '' : 'none'; });
+    document.getElementById('descLbl').textContent = rotulos[t];
+    document.getElementById('desc').placeholder = dicas[t];
+  }
+  f.querySelectorAll('input[name=tipo]').forEach(function (r) { r.addEventListener('change', mudar); });
+  mudar();
+  var sel = document.getElementById('prodSel');
+  if (sel) sel.addEventListener('change', function () {
+    var o = sel.options[sel.selectedIndex];
+    document.getElementById('prodQtdBox').style.display = sel.value ? '' : 'none';
+    document.getElementById('prodUn').textContent = o.dataset.un || 'un';
+    if (sel.value && !f.medicamento.value) f.medicamento.value = o.dataset.nome;
+  });
+})();
+</script>
+{% endblock %}

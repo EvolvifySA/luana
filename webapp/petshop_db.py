@@ -232,6 +232,16 @@ def _hora(texto):
     return f"{int(m.group(1)):02d}:{m.group(2)}"
 
 
+def _brt(dt):
+    """timestamptz do banco (UTC) -> horário de Brasília (UTC−3)."""
+    from datetime import timezone
+    if dt is None or not hasattr(dt, "astimezone"):
+        return dt
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone(timedelta(hours=-3)))
+
+
 def fmt_qtd(v):
     """3.000 -> '3'; 2.500 -> '2,5'."""
     if v is None:
@@ -488,7 +498,7 @@ def _map_mov(r):
         "total_txt": fmt_brl(total) if total is not None else "",
         "obs": r.get("notes") or "",
         "por": r.get("created_by") or "",
-        "quando": r["created_at"].strftime("%d/%m/%Y %H:%M"),
+        "quando": _brt(r["created_at"]).strftime("%d/%m/%Y %H:%M"),
         "produto": r.get("product_name") or "", "id_produto": str(r["product_id"]),
         "unidade": r.get("unit") or "",
     }
@@ -858,7 +868,7 @@ def cancelar_venda(venda_id, usuario=""):
 
 
 def _map_venda(r):
-    quando = r["sold_at"]
+    quando = _brt(r["sold_at"])
     return {
         "id": str(r["id"]), "numero": r["number"],
         "data": quando.strftime("%d/%m/%Y"), "hora": quando.strftime("%H:%M"),

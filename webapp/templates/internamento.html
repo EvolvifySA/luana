@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}Internamento{% endblock %}
+{% block topbar_title %}Internamento{% endblock %}
+{% block topbar_sub %}Quem está internado, em qual box, e o que já foi feito{% endblock %}
+
+{% block head %}
+<style>
+  .boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: .9rem; }
+  .box-card { display: flex; flex-direction: column; border-radius: 16px; border: 1px solid var(--line); background: var(--card);
+    color: var(--ink); overflow: hidden; transition: border-color .15s, transform .15s; }
+  .box-card:hover { border-color: var(--acc); transform: translateY(-1px); }
+  .box-topo { display: flex; align-items: center; gap: .75rem; padding: .9rem 1rem .6rem; }
+  .box-num { min-width: 54px; height: 54px; border-radius: 12px; background: rgba(var(--acc-rgb), .18); color: var(--primary);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; padding: 0 .4rem; }
+  .box-num small { font-size: .58rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .8; }
+  .box-num b { font-family: Sora, Inter, sans-serif; font-size: 1.25rem; }
+  .box-num.sem b { font-size: .9rem; }
+  .box-pet { font-family: Sora, Inter, sans-serif; font-weight: 600; font-size: 1.05rem; text-transform: capitalize; }
+  .box-meio { padding: 0 1rem .7rem; font-size: .8rem; }
+  .box-ult { background: var(--soft); border-radius: 10px; padding: .45rem .6rem; font-size: .78rem; margin-top: .5rem; }
+  .soro { display: flex; align-items: center; gap: .5rem; border-top: 1px solid var(--line); padding: .55rem 1rem; font-size: .8rem; }
+  .soro .crono { font-family: Sora, Inter, sans-serif; font-weight: 600; font-variant-numeric: tabular-nums; font-size: .95rem; }
+  .soro.rodando .crono { color: #16a34a; }
+  .soro.pausado .crono { color: #d97706; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; box-shadow: 0 0 0 0 rgba(22,163,74,.6); animation: pulso 1.6s infinite; }
+  .soro.pausado .dot { background: #d97706; animation: none; }
+  @keyframes pulso { 0% { box-shadow: 0 0 0 0 rgba(22,163,74,.55); } 70% { box-shadow: 0 0 0 7px rgba(22,163,74,0); } 100% { box-shadow: 0 0 0 0 rgba(22,163,74,0); } }
+  .stat-mini { font-family: Sora, Inter, sans-serif; font-size: 1.5rem; font-weight: 600; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+  <div class="card px-3 py-2"><div class="text-muted small fw-semibold"><i class="bi bi-hospital me-1"></i>Internados agora</div><div class="stat-mini">{{ lista|length }}</div></div>
+  <div class="card px-3 py-2"><div class="text-muted small fw-semibold"><i class="bi bi-droplet me-1"></i>Soros correndo</div><div class="stat-mini {{ 'text-success' if soros_rodando }}">{{ soros_rodando }}</div></div>
+  <span class="flex-grow-1"></span>
+  <a href="{{ url_for('atendimento', acao='internamento') }}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Internar animal</a>
+</div>
+
+{% if lista %}
+<div class="boxes mb-4">
+  {% for i in lista %}
+  <div class="box-card">
+    <a href="{{ url_for('internamento_ver', internacao_id=i.id) }}" class="text-reset">
+      <div class="box-topo">
+        <div class="box-num {{ 'sem' if not i.box }}"><small>Box</small><b>{{ i.box or '—' }}</b></div>
+        <div class="flex-grow-1" style="min-width:0">
+          <div class="box-pet text-truncate">{{ i.pet|lower }}</div>
+          <div class="text-muted" style="font-size:.76rem">{{ i.especie }}{% if i.especie and i.tutor %} · {% endif %}{{ i.tutor }}</div>
+        </div>
+        <i class="bi bi-chevron-right text-muted"></i>
+      </div>
+      <div class="box-meio">
+        <div class="d-flex flex-wrap gap-1 mb-1">
+          <span class="pill pill-soft"><i class="bi bi-clock"></i>{{ i.tempo }}</span>
+          {% if i.vet %}<span class="pill pill-gray"><i class="bi bi-person-badge"></i>{{ i.vet.split(' ')[0] }}</span>{% endif %}
+        </div>
+        {% if i.motivo %}<div class="text-muted text-truncate">{{ i.motivo }}</div>{% endif %}
+        <div class="box-ult">
+          {% if i.ultimo %}<span class="text-muted">Última: {{ i.ultimo_quando[-5:] }}</span> · {{ i.ultimo|truncate(70) }}
+          {% else %}<span class="text-muted">Nenhuma ocorrência ainda</span>{% endif %}
+        </div>
+      </div>
+    </a>
+    {% for s in i.soros %}
+    <div class="soro {{ s.status }}">
+      <span class="dot"></span>
+      <div class="flex-grow-1" style="min-width:0">
+        <div class="text-truncate fw-semibold">{{ s.fluido }}{% if s.taxa_txt %} <span class="text-muted fw-normal">· {{ s.taxa_txt }}</span>{% endif %}</div>
+        <span class="crono" data-seg="{{ s.segundos }}" data-rodando="{{ 1 if s.status == 'rodando' else 0 }}">{{ s.duracao }}</span>
+        {% if s.status == 'pausado' %}<span class="text-warning small fw-semibold ms-1">pausado</span>{% endif %}
+      </div>
+      <form method="post" action="{{ url_for('internamento_soro_acao', soro_id=s.id, acao='pausar' if s.status == 'rodando' else 'retomar') }}">
+        <input type="hidden" name="voltar" value="{{ url_for('internamento') }}">
+        <button class="btn btn-xs btn-light-soft" title="{{ 'Pausar' if s.status == 'rodando' else 'Retomar' }}"><i class="bi bi-{{ 'pause-fill' if s.status == 'rodando' else 'play-fill' }}"></i></button>
+      </form>
+      <form method="post" action="{{ url_for('internamento_soro_acao', soro_id=s.id, acao='finalizar') }}" onsubmit="return confirm('Finalizar este soro?')">
+        <input type="hidden" name="voltar" value="{{ url_for('internamento') }}">
+        <button class="btn btn-xs btn-light-soft" title="Finalizar"><i class="bi bi-stop-fill"></i></button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card mb-4"><div class="empty-state">
+  <i class="bi bi-hospital"></i>Nenhum animal internado agora.
+  <div class="mt-3"><a href="{{ url_for('atendimento', acao='internamento') }}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Internar animal</a></div>
+</div></div>
+{% endif %}
+
+{% if saidas %}
+<div class="card">
+  <div class="card-header"><i class="bi bi-door-open me-2 text-azul"></i>Saídas recentes</div>
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table mb-0">
+        <thead><tr><th>Animal</th><th>Box</th><th>Entrada</th><th>Saída</th><th>Tempo</th><th></th></tr></thead>
+        <tbody>
+        {% for i in saidas %}
+        <tr>
+          <td><a class="fw-semibold text-reset text-capitalize" href="{{ url_for('internamento_ver', internacao_id=i.id) }}">{{ i.pet|lower }}</a>
+            <div class="text-muted" style="font-size:.74rem">{{ i.tutor }}</div></td>
+          <td class="small">{{ i.box or '—' }}</td>
+          <td class="small">{{ i.entrada }}</td>
+          <td class="small">{{ i.saida }}</td>
+          <td class="small">{{ i.tempo }}</td>
+          <td><span class="pill {{ i.saida_classe }}">{{ i.saida_rotulo }}</span></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}{% include "_cronometro.html" %}{% endblock %}

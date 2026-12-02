@@ -1,0 +1,23 @@
+{# Cronômetro do soro: conta a partir de data-seg enquanto data-rodando="1".
+   Se houver data-taxa (ml/h), atualiza o volume estimado em [data-vol-de="<id>"]. #}
+<script>
+(function () {
+  var inicio = Date.now();
+  var els = document.querySelectorAll('.crono[data-seg]');
+  function fmt(s) {
+    var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+    return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m + ':' + (x < 10 ? '0' : '') + x;
+  }
+  function tick() {
+    var passou = Math.floor((Date.now() - inicio) / 1000);
+    els.forEach(function (el) {
+      var s = parseInt(el.dataset.seg, 10) + (el.dataset.rodando === '1' ? passou : 0);
+      el.textContent = fmt(s);
+      var taxa = parseFloat(el.dataset.taxa || '');
+      var vol = el.dataset.id && document.querySelector('[data-vol-de="' + el.dataset.id + '"]');
+      if (vol && taxa > 0) vol.textContent = Math.round(taxa * s / 3600) + ' ml';
+    });
+  }
+  if (els.length) { tick(); setInterval(tick, 1000); }
+})();
+</script>
