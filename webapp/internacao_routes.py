@@ -78,7 +78,15 @@ def register_internacao_routes(app):
             estoque = [p for p in pdb.listar_produtos(setor="clinica") if p["qtd"] > 0]
         except Exception:
             estoque = []
+        try:
+            presc = idb.prescricoes(internacao_id)
+            doses = idb.doses_da_internacao(internacao_id)
+        except Exception:
+            log.exception("internamento: falha ao carregar prescrições")
+            presc, doses = [], []
         return render_template("internamento_ver.html", i=i, eventos=idb.eventos(internacao_id),
+                               prescricoes=presc, doses=doses, tipos_presc=idb.TIPOS_PRESCRICAO,
+                               intervalos=idb.INTERVALOS,
                                anexos=idb.listar_anexos(internacao_id),
                                tipos=idb.TIPOS_EVENTO, manuais=idb.TIPOS_MANUAIS, vias=idb.VIAS,
                                fluidos=idb.FLUIDOS, saidas=idb.SAIDAS, estoque=estoque,
@@ -185,6 +193,81 @@ def register_internacao_routes(app):
         except Exception:
             _erro("falha no soro")
         return redirect(request.referrer or url_for("internamento"))
+
+    # ─── Mapa de execução ─────────────────────────────────────────────────────
+    def _voltar(padrao):
+        destino = request.form.get("voltar") or ""
+        if destino.startswith("/") and not destino.startswith("//"):
+            return redirect(destino)
+        return padrao
+
+    @app.route("/internamento/mapa")
+    def internamento_mapa():
+        from datetime import date, timedelta
+        hoje = idb.agora().date()
+        try:
+            dia = date.fromisoformat(request.args.get("dia") or "")
+        except ValueError:
+            dia = hoje
+        try:
+            linhas = idb.mapa(dia)
+            atrasadas = idb.atrasadas()
+        except Exception:
+            _erro("falha ao carregar o mapa de execução")
+            return redirect(url_for("internamento"))
+        return render_template("internamento_mapa.html", linhas=linhas, atrasadas=atrasadas, dia=dia, hoje=hoje,
+                               ontem=dia - timedelta(days=1), amanha=dia + timedelta(days=1),
+                               hora_agora=idb.agora().hour if dia == hoje else None,
+                               agora=idb.agora().strftime("%Y-%m-%dT%H:%M"), usuario=_usuario(),
+                               emitido=idb.agora().strftime("%d/%m/%Y às %H:%M"))
+
+    @app.route("/internamento/<internacao_id>/prescricao", methods=["POST"])
+    def internamento_prescrever(internacao_id):
+        try:
+            idb.criar_prescricao(internacao_id, request.form, _usuario())
+            flash("Prescrição lançada. Os horários já estão no mapa de execução.", "success")
+        except ValueError as e:
+            flash(str(e), "warning")
+        except Exception:
+            _erro("falha ao prescrever")
+        return _voltar(_ver(internacao_id, "prescricoes"))
+
+    @app.route("/internamento/dose/<dose_id>/<acao>", methods=["POST"])
+    def internamento_dose(dose_id, acao):
+        try:
+            if acao == "feito":
+                internacao_id = idb.marcar_dose(dose_id, request.form.get("quando"),
+                                                request.form.get("confirmar") == "1",
+                                                request.form.get("obs"), _usuario())
+                flash("Marcado como feito.", "success")
+            elif acao == "cancelar":
+                internacao_id = idb.cancelar_dose(dose_id, request.form.get("motivo"), _usuario())
+                flash("Horário cancelado. Ficou registrado no histórico.", "success")
+            elif acao == "desfazer":
+                internacao_id = idb.desfazer_dose(dose_id, request.form.get("motivo"), _usuario())
+                flash("Marcação desfeita. Ficou registrado no histórico.", "success")
+            else:
+                abort(404)
+            return _voltar(_ver(internacao_id, "prescricoes"))
+        except idb.DoseAntecipada as e:
+            flash(str(e) + " Abra o horário de novo e confirme.", "warning")
+        except ValueError as e:
+            flash(str(e), "warning")
+        except Exception:
+            _erro(f"falha na dose ({acao})")
+        return _voltar(redirect(request.referrer or url_for("internamento_mapa")))
+
+    @app.route("/internamento/prescricao/<presc_id>/suspender", methods=["POST"])
+    def internamento_prescricao_suspender(presc_id):
+        try:
+            internacao_id = idb.suspender_prescricao(presc_id, request.form.get("motivo"), _usuario())
+            flash("Prescrição suspensa. Os horários que faltavam foram cancelados.", "success")
+            return _voltar(_ver(internacao_id, "prescricoes"))
+        except ValueError as e:
+            flash(str(e), "warning")
+        except Exception:
+            _erro("falha ao suspender prescrição")
+        return _voltar(redirect(request.referrer or url_for("internamento_mapa")))
 
     # ─── Saída ────────────────────────────────────────────────────────────────
     @app.route("/internamento/<internacao_id>/saida", methods=["POST"])

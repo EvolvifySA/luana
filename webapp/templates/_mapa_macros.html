@@ -1,0 +1,22 @@
+{% macro chip(d, titulo, pet='', texto=None) -%}
+<button type="button" class="dose-chip {{ d.situacao }}" title="{{ d.aviso }}"
+        data-id="{{ d.id }}" data-titulo="{{ titulo }}" data-pet="{{ pet }}"
+        data-previsto="{{ d.previsto_dia }} às {{ d.previsto }}" data-iso="{{ d.previsto_iso }}"
+        data-status="{{ d.status }}" data-situacao="{{ d.situacao }}" data-aviso="{{ d.aviso }}"
+        data-feito="{{ (d.feito_dia ~ ' ' ~ d.feito_em) if d.feito_em }}" data-por="{{ d.por }}" data-obs="{{ d.obs }}">
+  <i class="bi {{ {'feito': 'bi-check2', 'feito_atraso': 'bi-check2', 'feito_antes': 'bi-check2', 'atrasada': 'bi-exclamation-triangle-fill',
+                   'agora': 'bi-bell-fill', 'cancelado': 'bi-x-lg', 'futura': 'bi-clock'}[d.situacao] }}"></i>{{ texto or d.previsto }}
+</button>
+{%- endmacro %}
+
+{% macro legenda() -%}
+<div class="dose-legenda">
+  <span><span class="dose-chip futura"><i class="bi bi-clock"></i>08:00</span> a fazer</span>
+  <span><span class="dose-chip agora"><i class="bi bi-bell-fill"></i>08:00</span> está na hora</span>
+  <span><span class="dose-chip atrasada"><i class="bi bi-exclamation-triangle-fill"></i>08:00</span> passou do horário</span>
+  <span><span class="dose-chip feito"><i class="bi bi-check2"></i>08:00</span> feito</span>
+  <span><span class="dose-chip feito_atraso"><i class="bi bi-check2"></i>08:00</span> feito atrasado</span>
+  <span><span class="dose-chip feito_antes"><i class="bi bi-check2"></i>08:00</span> feito antes</span>
+  <span><span class="dose-chip cancelado"><i class="bi bi-x-lg"></i>08:00</span> cancelado</span>
+</div>
+{%- endmacro %}

@@ -562,10 +562,26 @@ def register_routes(app):
         if not session.get("usuario"):
             return {}
         try:
-            return {"notificacoes": db.get_notificacoes_pendentes()}
+            notif = db.get_notificacoes_pendentes()
+        except Exception:
+            notif = []
+        try:
+            # Mapa de execução: o que passou do horário aparece para todo mundo.
+            from . import internacao_db
+            por_animal = {}
+            for d in internacao_db.atrasadas(estender=False):
+                por_animal.setdefault(d["internacao_id"], []).append(d)
+            avisos = [{
+                "icone": "bi-alarm", "atrasado": True, "id_cliente": "",
+                "titulo": f"{ds[0]['pet'].title()}{' · box ' + ds[0]['box'] if ds[0]['box'] else ''}: passou do horário",
+                "detalhe": ", ".join(f"{d['titulo']} {d['previsto']}" for d in ds[:3]) + ("…" if len(ds) > 3 else ""),
+                "url": ("internamento_mapa", {}),
+            } for ds in por_animal.values()]
+            notif = avisos + list(notif or [])
         except Exception:
             # O sininho não pode derrubar a página se a consulta falhar.
-            return {"notificacoes": []}
+            log.exception("sininho: falha ao ler o mapa de execução")
+        return {"notificacoes": notif}
 
     @app.route("/login", methods=["GET", "POST"])
     def login():

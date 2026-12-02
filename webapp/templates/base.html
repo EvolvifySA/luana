@@ -302,7 +302,8 @@
       <li class="nav-item dropdown">
         <a class="nav-link dropdown-toggle {% if (ep=='atendimento' and acao not in ('agendamento','banho')) or ep=='receitas_personalizadas' or (ep or '').startswith('internamento') %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-clipboard2-pulse"></i>Atendimento</a>
         <ul class="dropdown-menu">
-          <li><a class="dropdown-item {% if (ep or '').startswith('internamento') or (ep=='atendimento' and acao=='internamento') %}active{% endif %}" href="{{ url_for('internamento') }}"><i class="bi bi-hospital"></i>Internamento</a></li>
+          <li><a class="dropdown-item {% if ((ep or '').startswith('internamento') and ep != 'internamento_mapa') or (ep=='atendimento' and acao=='internamento') %}active{% endif %}" href="{{ url_for('internamento') }}"><i class="bi bi-hospital"></i>Internamento</a></li>
+          <li><a class="dropdown-item {% if ep=='internamento_mapa' %}active{% endif %}" href="{{ url_for('internamento_mapa') }}"><i class="bi bi-grid-3x3-gap"></i>Mapa de execução</a></li>
           <li><hr class="dropdown-divider"></li>
           <li><a class="dropdown-item {% if ep=='atendimento' and acao in (none,'','ticket') %}active{% endif %}" href="{{ url_for('atendimento', acao='ticket') }}"><i class="bi bi-receipt"></i>Emitir ticket</a></li>
           <li><a class="dropdown-item {% if ep=='atendimento' and acao=='consulta' %}active{% endif %}" href="{{ url_for('atendimento', acao='consulta') }}"><i class="bi bi-clipboard2-pulse"></i>Emitir consulta</a></li>

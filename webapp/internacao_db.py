@@ -30,6 +30,8 @@ TIPOS_EVENTO = {
     "ocorrencia":   ("Ocorrência",      "bi-chat-left-text",     "pill-soft"),
     "soro":         ("Soro",            "bi-droplet",            "pill-blue"),
     "anexo":        ("Anexo",           "bi-paperclip",          "pill-gray"),
+    "prescricao":   ("Prescrição",      "bi-journal-medical",    "pill-blue"),
+    "cancelamento": ("Cancelado",       "bi-x-octagon",          "pill-red"),
     "admissao":     ("Internação",      "bi-hospital",           "pill-gray"),
     "alta":         ("Saída",           "bi-door-open",          "pill-gray"),
 }
@@ -130,6 +132,50 @@ def _init():
             cur.execute("create index if not exists idx_hosp_attach on public.hospitalization_attachments "
                         "(hospitalization_id)")
             cur.execute("alter table public.hospitalization_attachments enable row level security")
+            # Mapa de execução: a prescrição gera os horários (doses); cada dose é
+            # marcada como feita (com o horário real) ou cancelada (com motivo).
+            cur.execute("""
+                create table if not exists public.hospitalization_prescriptions (
+                    id uuid primary key default gen_random_uuid(),
+                    hospitalization_id uuid not null references public.hospitalizations(id) on delete cascade,
+                    kind text not null default 'medicacao',
+                    description text not null,
+                    dose text,
+                    route text,
+                    interval_hours integer,
+                    starts_at timestamptz not null,
+                    ends_at timestamptz,
+                    product_id uuid references public.petshop_products(id) on delete set null,
+                    product_qty numeric(12,3),
+                    notes text,
+                    prescribed_by text,
+                    active boolean not null default true,
+                    stopped_at timestamptz,
+                    stopped_by text,
+                    stop_reason text,
+                    created_at timestamptz not null default now()
+                )
+            """)
+            cur.execute("""
+                create table if not exists public.hospitalization_doses (
+                    id uuid primary key default gen_random_uuid(),
+                    prescription_id uuid not null references public.hospitalization_prescriptions(id) on delete cascade,
+                    hospitalization_id uuid not null references public.hospitalizations(id) on delete cascade,
+                    scheduled_at timestamptz not null,
+                    status text not null default 'pendente' check (status in ('pendente', 'feito', 'cancelado')),
+                    done_at timestamptz,
+                    done_by text,
+                    note text,
+                    event_id uuid references public.hospitalization_events(id) on delete set null,
+                    updated_at timestamptz,
+                    unique (prescription_id, scheduled_at)
+                )
+            """)
+            cur.execute("create index if not exists idx_hosp_doses_when on public.hospitalization_doses (scheduled_at)")
+            cur.execute("create index if not exists idx_hosp_doses_hosp on public.hospitalization_doses (hospitalization_id)")
+            cur.execute("create index if not exists idx_hosp_presc_hosp on public.hospitalization_prescriptions (hospitalization_id)")
+            for t in ("hospitalization_prescriptions", "hospitalization_doses"):
+                cur.execute(f"alter table public.{t} enable row level security")
             cur.execute("create index if not exists idx_hosp_status on public.hospitalizations (status, admitted_at)")
             cur.execute("create index if not exists idx_hosp_animal on public.hospitalizations (animal_id)")
             cur.execute("create index if not exists idx_hosp_events on public.hospitalization_events "
@@ -314,8 +360,12 @@ def internados():
             order by nullif(h.box, '') nulls last, h.admitted_at""")
     lista = [_map_internacao(r) for r in rows]
     soros = _soros_de([i["id"] for i in lista])
+    atras = {}
+    for d in atrasadas():
+        atras[d["internacao_id"]] = atras.get(d["internacao_id"], 0) + 1
     for i in lista:
         i["soros"] = [s for s in soros.get(i["id"], []) if s["status"] != "finalizado"]
+        i["n_atrasadas"] = atras.get(i["id"], 0)
     return lista
 
 
@@ -390,6 +440,10 @@ def dar_saida(internacao_id, tipo, obs="", vet="", usuario=""):
     for s in i["soros"]:
         if s["status"] != "finalizado":
             soro_acao(s["id"], "finalizar", vet, usuario)
+    # Prescrições ativas são encerradas e as doses que faltavam ficam canceladas.
+    for p in prescricoes(internacao_id):
+        if p["ativa"]:
+            suspender_prescricao(p["id"], f"saída do internamento ({SAIDAS[tipo][0].lower()})", usuario)
     obs = (obs or "").strip()[:1000] or None
     with db._pg_conn() as conn:
         with conn.cursor() as cur:
@@ -449,7 +503,8 @@ def _map_evento(r):
         "descricao": r.get("description") or "",
         "estoque": (f"{str(Decimal(r['product_qty']).normalize()).replace('.', ',')} {r.get('product_unit') or ''} "
                     f"baixado(s) do estoque") if r.get("product_qty") else "",
-        "manual": r["kind"] in APAGAVEIS,
+        "manual": r["kind"] in APAGAVEIS and not r.get("do_mapa"),
+        "do_mapa": bool(r.get("do_mapa")),
         "anexos": [],
         # Quando foi lançado no sistema (pode ser depois de quando foi feito).
         "registrado": fmt_dh(r.get("created_at")) if r.get("created_at") else "",
@@ -487,6 +542,7 @@ def relatorio(internacao_id):
         "sinais": [e for e in lista if e["tipo"] == "sinais"],
         "soros": sorted(i["soros"], key=lambda s: s["inicio_iso"]),
         "anexos": listar_anexos(internacao_id), "fotos": fotos,
+        "prescricoes": prescricoes(internacao_id),
         "emitido": agora().strftime("%d/%m/%Y às %H:%M"),
     }
 
@@ -494,7 +550,9 @@ def relatorio(internacao_id):
 def eventos(internacao_id):
     _init()
     rows = db._pg_fetchall(
-        """select e.*, p.unit as product_unit from public.hospitalization_events e
+        """select e.*, p.unit as product_unit,
+                  exists(select 1 from public.hospitalization_doses d where d.event_id = e.id) as do_mapa
+             from public.hospitalization_events e
              left join public.petshop_products p on p.id = e.product_id
             where e.hospitalization_id = %s::uuid order by e.happened_at desc, e.created_at desc""",
         (internacao_id,))
@@ -645,6 +703,8 @@ def apagar_evento(evento_id):
     r = db._pg_fetchone("select * from public.hospitalization_events where id = %s::uuid", (evento_id,))
     if not r or r["kind"] not in APAGAVEIS:
         raise ValueError("Esta ocorrência não pode ser apagada.")
+    if db._pg_fetchone("select 1 from public.hospitalization_doses where event_id = %s::uuid", (evento_id,)):
+        raise ValueError("Esta ocorrência veio do mapa de execução: para desfazer, use o mapa.")
     if r.get("product_id") and r.get("product_qty"):
         pdb.movimentar(str(r["product_id"]), "entrada", str(r["product_qty"]),
                        obs="Devolução · medicação do internamento apagada")
@@ -761,3 +821,493 @@ def soro_acao(soro_id, acao, vet="", usuario=""):
                 (r["hospitalization_id"], usuario or vet or None, texto + ".", usuario or None))
         conn.commit()
     return str(r["hospitalization_id"])
+
+
+# ─── Mapa de execução (prescrições e horários) ───────────────────────────────
+# A prescrição gera os horários. Quem faz marca "feito" e o sistema guarda o dia e
+# a hora reais, para comparar com o previsto. Horário não se muda: só se cancela
+# (com motivo), e tudo vai para o histórico.
+
+TOLERANCIA_MIN = 30           # até 30 min antes/depois conta como "no horário"
+HORIZONTE_H = 48              # prescrição sem fim: horários gerados até 48h à frente
+MAX_DIAS = 60
+TIPOS_PRESCRICAO = {
+    "medicacao":    "Medicação",
+    "procedimento": "Procedimento",
+    "alimentacao":  "Alimentação",
+    "sinais":       "Aferir sinais vitais",
+    "ocorrencia":   "Outro cuidado",
+}
+INTERVALOS = [2, 4, 6, 8, 12, 24, 48]
+
+
+class DoseAntecipada(ValueError):
+    """Dose marcada antes do horário sem a confirmação de quem fez."""
+
+
+def _quando_prescricao(texto):
+    """Início da prescrição: pode ser no futuro (até 7 dias) ou até 2 dias atrás."""
+    texto = (texto or "").strip()
+    if not texto:
+        return None
+    for fmt in ("%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M", "%d/%m/%Y %H:%M"):
+        try:
+            d = datetime.strptime(texto, fmt).replace(tzinfo=BRT)
+            break
+        except ValueError:
+            continue
+    else:
+        raise ValueError("Horário da primeira dose inválido.")
+    if d > agora() + timedelta(days=7):
+        raise ValueError("A primeira dose não pode ser daqui a mais de 7 dias.")
+    if d < agora() - timedelta(days=2):
+        raise ValueError("A primeira dose não pode ser de mais de 2 dias atrás.")
+    return d
+
+
+def _frequencia(intervalo):
+    if not intervalo:
+        return "dose única"
+    if intervalo == 24:
+        return "1 vez ao dia"
+    if intervalo == 48:
+        return "dia sim, dia não"
+    return f"de {intervalo} em {intervalo}h"
+
+
+def _map_prescricao(r):
+    partes = [r["description"], r.get("dose"), r.get("route")]
+    feitas, total = r.get("feitas") or 0, r.get("total") or 0
+    return {
+        "id": str(r["id"]), "internacao_id": str(r["hospitalization_id"]),
+        "tipo": r["kind"], "tipo_rotulo": TIPOS_PRESCRICAO.get(r["kind"], "Cuidado"),
+        "descricao": r["description"], "dose": r.get("dose") or "", "via": r.get("route") or "",
+        "titulo": " · ".join(p for p in partes if p),
+        "intervalo": r.get("interval_hours"), "frequencia": _frequencia(r.get("interval_hours")),
+        "inicio": fmt_dh(r["starts_at"]), "fim": fmt_dh(r.get("ends_at")),
+        "sem_fim": bool(r.get("interval_hours")) and not r.get("ends_at"),
+        "obs": r.get("notes") or "", "por": r.get("prescribed_by") or "",
+        "ativa": r["active"], "suspensa_em": fmt_dh(r.get("stopped_at")),
+        "suspensa_por": r.get("stopped_by") or "", "motivo": r.get("stop_reason") or "",
+        "feitas": feitas, "total": total, "atrasadas": r.get("atrasadas") or 0,
+        "canceladas": r.get("canceladas") or 0,
+        "produto_id": str(r["product_id"]) if r.get("product_id") else "",
+        "produto_qtd": f"{Decimal(r['product_qty']).normalize():f}".replace(".", ",") if r.get("product_qty") else "",
+        "produto_nome": r.get("product_name") or "",
+    }
+
+
+def _estender(cur, ate_horas=HORIZONTE_H, extra_ate=None):
+    """Gera os próximos horários das prescrições sem data de fim (sob demanda)."""
+    cur.execute(
+        """insert into public.hospitalization_doses (prescription_id, hospitalization_id, scheduled_at)
+           select p.id, p.hospitalization_id, g
+             from public.hospitalization_prescriptions p
+             join public.hospitalizations h on h.id = p.hospitalization_id and h.status = 'internado'
+             cross join lateral generate_series(
+                   p.starts_at,
+                   greatest(now() + make_interval(hours => %s), coalesce(%s::timestamptz, now())),
+                   make_interval(hours => p.interval_hours)) g
+            where p.active and p.ends_at is null and p.interval_hours > 0
+           on conflict (prescription_id, scheduled_at) do nothing""",
+        (ate_horas, extra_ate))
+
+
+def estender_prescricoes(ate=None):
+    _init()
+    limite = agora() + timedelta(days=MAX_DIAS)
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            _estender(cur, extra_ate=min(ate, limite) if ate else None)
+        conn.commit()
+
+
+def criar_prescricao(internacao_id, dados, usuario=""):
+    """Prescreve um cuidado: dose única (num horário) ou de X em X horas, por N dias
+    ou até ser suspensa."""
+    _init()
+    from . import petshop_db as pdb
+    i = get_internacao(internacao_id)
+    if not i or not i["internado"]:
+        raise ValueError("O animal não está internado.")
+    tipo = dados.get("tipo") or "medicacao"
+    if tipo not in TIPOS_PRESCRICAO:
+        raise ValueError("Escolha o tipo da prescrição.")
+    produto = (pdb.get_produto(dados.get("produto_id"), "clinica")
+               if dados.get("produto_id") and tipo == "medicacao" else None)
+    desc = _txt(dados, "descricao", 160) or (produto or {}).get("nome")
+    if not desc:
+        raise ValueError("Informe o que deve ser feito (ex.: o medicamento).")
+    dose, via = _txt(dados, "dose", 80), _txt(dados, "via", 60)
+    inicio = _quando_prescricao(dados.get("inicio"))
+    if not inicio:
+        raise ValueError("Informe o dia e a hora da primeira dose.")
+    intervalo = _num(dados.get("intervalo"), "Intervalo", int) if dados.get("frequencia") != "unica" else None
+    if intervalo is not None and not 1 <= intervalo <= 72:
+        raise ValueError("O intervalo deve ser entre 1 e 72 horas.")
+    if dados.get("frequencia") == "intervalo" and not intervalo:
+        raise ValueError("Informe de quantas em quantas horas.")
+    dias = _num(dados.get("dias"), "Duração (dias)", int) if intervalo else None
+    if dias is not None and not 1 <= dias <= MAX_DIAS:
+        raise ValueError(f"A duração deve ser entre 1 e {MAX_DIAS} dias (ou deixe vazio para até suspender).")
+    fim = inicio + timedelta(days=dias) if dias else None
+    qtd = None
+    if produto:
+        qtd = pdb._numero(dados.get("produto_qtd"), "a quantidade por dose", obrigatorio=True, positivo=True)
+    obs = _txt(dados, "obs", 500)
+
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """insert into public.hospitalization_prescriptions
+                     (hospitalization_id, kind, description, dose, route, interval_hours, starts_at, ends_at,
+                      product_id, product_qty, notes, prescribed_by)
+                   values (%s::uuid, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id""",
+                (internacao_id, tipo, desc, dose, via if tipo == "medicacao" else None, intervalo or None,
+                 inicio, fim, (produto or {}).get("id"), qtd, obs, usuario or None))
+            presc_id = cur.fetchone()[0]
+            if not intervalo:
+                cur.execute("""insert into public.hospitalization_doses (prescription_id, hospitalization_id, scheduled_at)
+                               values (%s, %s::uuid, %s)""", (presc_id, internacao_id, inicio))
+            elif fim:
+                cur.execute(
+                    """insert into public.hospitalization_doses (prescription_id, hospitalization_id, scheduled_at)
+                       select %s, %s::uuid, g from generate_series(%s::timestamptz, %s::timestamptz - interval '1 second',
+                                                                  make_interval(hours => %s)) g""",
+                    (presc_id, internacao_id, inicio, fim, intervalo))
+            else:
+                _estender(cur)
+            cur.execute("select count(*) from public.hospitalization_doses where prescription_id = %s", (presc_id,))
+            n = cur.fetchone()[0]
+            titulo = " · ".join(p for p in (desc, dose, via if tipo == "medicacao" else None) if p)
+            texto = (f"Prescrito: {titulo}, {_frequencia(intervalo)}"
+                     + (f" por {dias} dia{'s' if dias > 1 else ''}" if dias else (" até suspender" if intervalo else ""))
+                     + f". Primeira dose: {inicio.strftime('%d/%m %H:%M')}"
+                     + (f" ({n} horários)" if fim else "") + (f". {obs}" if obs else "."))
+            cur.execute(
+                """insert into public.hospitalization_events
+                     (hospitalization_id, kind, veterinarian, description, created_by)
+                   values (%s::uuid, 'prescricao', %s, %s, %s)""",
+                (internacao_id, usuario or None, texto, usuario or None))
+        conn.commit()
+    return str(presc_id)
+
+
+def prescricoes(internacao_id):
+    _init()
+    rows = db._pg_fetchall(
+        """select p.*, pr.name as product_name,
+                  count(d.id) filter (where d.status = 'feito') as feitas,
+                  count(d.id) as total,
+                  count(d.id) filter (where d.status = 'cancelado') as canceladas,
+                  count(d.id) filter (where d.status = 'pendente'
+                                       and d.scheduled_at < now() - make_interval(mins => %s)) as atrasadas
+             from public.hospitalization_prescriptions p
+             left join public.hospitalization_doses d on d.prescription_id = p.id
+             left join public.petshop_products pr on pr.id = p.product_id
+            where p.hospitalization_id = %s::uuid
+            group by p.id, pr.name
+            order by p.active desc, p.created_at""",
+        (TOLERANCIA_MIN, internacao_id))
+    return [_map_prescricao(r) for r in rows]
+
+
+def _minutos_txt(seg):
+    return fmt_duracao(abs(int(seg)))
+
+
+def _map_dose(r):
+    prev = local(r["scheduled_at"])
+    agora_db = r["agora_db"]
+    d = {
+        "id": str(r["id"]), "prescricao_id": str(r["prescription_id"]),
+        "internacao_id": str(r["hospitalization_id"]),
+        "previsto": prev.strftime("%H:%M"), "previsto_dia": prev.strftime("%d/%m"),
+        "previsto_iso": prev.isoformat(), "hora": prev.hour,
+        "status": r["status"], "por": r.get("done_by") or "", "obs": r.get("note") or "",
+        "feito_em": "", "feito_dia": "", "situacao": "", "aviso": "",
+    }
+    if r["status"] == "feito":
+        feito = local(r["done_at"])
+        d["feito_em"], d["feito_dia"] = feito.strftime("%H:%M"), feito.strftime("%d/%m")
+        dif = (r["done_at"] - r["scheduled_at"]).total_seconds()
+        if dif > TOLERANCIA_MIN * 60:
+            d["situacao"], d["aviso"] = "feito_atraso", f"Feito com {_minutos_txt(dif)} de atraso"
+        elif dif < -TOLERANCIA_MIN * 60:
+            d["situacao"], d["aviso"] = "feito_antes", f"Feito {_minutos_txt(dif)} antes do horário"
+        else:
+            d["situacao"], d["aviso"] = "feito", "Feito no horário"
+    elif r["status"] == "cancelado":
+        d["situacao"], d["aviso"] = "cancelado", "Cancelado" + (f": {r['note']}" if r.get("note") else "")
+    else:
+        dif = (agora_db - r["scheduled_at"]).total_seconds()
+        if dif > TOLERANCIA_MIN * 60:
+            d["situacao"], d["aviso"] = "atrasada", f"Passou do horário ({_minutos_txt(dif)} de atraso)"
+        elif dif >= -TOLERANCIA_MIN * 60:
+            d["situacao"], d["aviso"] = "agora", "Está na hora"
+        else:
+            d["situacao"], d["aviso"] = "futura", f"Daqui a {_minutos_txt(dif)}"
+    return d
+
+
+_SQL_DOSES = """
+    select d.*, now() as agora_db from public.hospitalization_doses d
+     where {where} order by d.scheduled_at"""
+
+
+def doses_da_internacao(internacao_id, desde_horas=24, ate_horas=24):
+    """Horários de uma internação, de ontem até amanhã (para a ficha)."""
+    estender_prescricoes()
+    rows = db._pg_fetchall(_SQL_DOSES.format(
+        where="d.hospitalization_id = %s::uuid and d.scheduled_at between now() - make_interval(hours => %s) "
+              "and now() + make_interval(hours => %s)"),
+        (internacao_id, desde_horas, ate_horas))
+    return [_map_dose(r) for r in rows]
+
+
+def atrasadas(estender=True):
+    """Doses que passaram do horário e ninguém marcou, de quem está internado."""
+    _init()
+    if estender:
+        estender_prescricoes()
+    rows = db._pg_fetchall(
+        """select d.*, now() as agora_db, h.pet_name, h.box, p.description, p.dose as dose_txt
+             from public.hospitalization_doses d
+             join public.hospitalizations h on h.id = d.hospitalization_id and h.status = 'internado'
+             join public.hospitalization_prescriptions p on p.id = d.prescription_id
+            where d.status = 'pendente' and d.scheduled_at < now() - make_interval(mins => %s)
+            order by d.scheduled_at""", (TOLERANCIA_MIN,))
+    out = []
+    for r in rows:
+        m = _map_dose(r)
+        m.update(pet=r["pet_name"], box=r.get("box") or "",
+                 titulo=" · ".join(p for p in (r["description"], r.get("dose_txt")) if p))
+        out.append(m)
+    return out
+
+
+def mapa(dia):
+    """Grade do dia: uma linha por animal internado (e por prescrição), colunas 00–23."""
+    _init()
+    inicio = datetime(dia.year, dia.month, dia.day, tzinfo=BRT)
+    fim = inicio + timedelta(days=1)
+    estender_prescricoes(fim)
+    internacoes = db._pg_fetchall(
+        """select h.* from public.hospitalizations h
+            where h.status = 'internado'
+               or exists (select 1 from public.hospitalization_doses d
+                           where d.hospitalization_id = h.id and d.scheduled_at >= %s and d.scheduled_at < %s)
+            order by (h.status <> 'internado'), nullif(h.box, '') nulls last, h.admitted_at""",
+        (inicio, fim))
+    if not internacoes:
+        return []
+    ids = [str(h["id"]) for h in internacoes]
+    presc = db._pg_fetchall(
+        """select p.*, null::text as product_name from public.hospitalization_prescriptions p
+            where p.hospitalization_id = any(%s::uuid[])
+              and (p.active or exists (select 1 from public.hospitalization_doses d where d.prescription_id = p.id
+                                         and d.scheduled_at >= %s and d.scheduled_at < %s))
+            order by p.created_at""", (ids, inicio, fim))
+    doses = db._pg_fetchall(_SQL_DOSES.format(
+        where="d.hospitalization_id = any(%s::uuid[]) and d.scheduled_at >= %s and d.scheduled_at < %s"),
+        (ids, inicio, fim))
+    por_presc = {}
+    for r in doses:
+        por_presc.setdefault(str(r["prescription_id"]), []).append(_map_dose(r))
+    linhas = {i: [] for i in ids}
+    for p in presc:
+        m = _map_prescricao(p)
+        ds = por_presc.get(m["id"], [])
+        if not ds and not m["ativa"]:
+            continue
+        m["horas"] = {}
+        for d in ds:
+            m["horas"].setdefault(d["hora"], []).append(d)
+        m["doses_dia"] = ds
+        linhas[m["internacao_id"]].append(m)
+    out = []
+    for h in internacoes:
+        i = _map_internacao(h)
+        i["prescricoes"] = linhas[i["id"]]
+        todas = [d for p in i["prescricoes"] for d in p["doses_dia"]]
+        i["n_atrasadas"] = sum(1 for d in todas if d["situacao"] == "atrasada")
+        i["n_pendentes"] = sum(1 for d in todas if d["status"] == "pendente")
+        out.append(i)
+    return out
+
+
+def get_dose(dose_id):
+    _init()
+    if not db._uuid_or_none(dose_id):
+        return None
+    r = db._pg_fetchone(
+        """select d.*, now() as agora_db, p.description, p.dose as dose_txt, p.route, p.kind,
+                  p.product_id, p.product_qty, h.pet_name, h.box
+             from public.hospitalization_doses d
+             join public.hospitalization_prescriptions p on p.id = d.prescription_id
+             join public.hospitalizations h on h.id = d.hospitalization_id
+            where d.id = %s::uuid""", (dose_id,))
+    if not r:
+        return None
+    m = _map_dose(r)
+    m["_r"] = r
+    return m
+
+
+def marcar_dose(dose_id, quando="", confirmar=False, obs="", usuario=""):
+    """Marca como feito, com o dia e a hora reais. Antes do horário pede confirmação;
+    depois do horário fica registrado o atraso."""
+    _init()
+    from . import petshop_db as pdb
+    d = get_dose(dose_id)
+    if not d:
+        raise ValueError("Horário não encontrado.")
+    r = d.pop("_r")
+    if r["status"] == "feito":
+        raise ValueError(f"Este horário já foi marcado como feito às {d['feito_em']} por {d['por'] or 'outra pessoa'}.")
+    if r["status"] == "cancelado":
+        raise ValueError("Este horário foi cancelado.")
+    quando_dt = _quando(quando)
+    feito = quando_dt.astimezone(timezone.utc) if quando_dt else r["agora_db"]
+    dif = (feito - r["scheduled_at"]).total_seconds()
+    if dif < -TOLERANCIA_MIN * 60 and not confirmar:
+        raise DoseAntecipada(f"Está antes do que foi mandado (previsto para {d['previsto_dia']} às {d['previsto']}). "
+                             "Certeza que tem que fazer agora?")
+    if dif > TOLERANCIA_MIN * 60:
+        situacao = f"feito com {_minutos_txt(dif)} de atraso"
+    elif dif < -TOLERANCIA_MIN * 60:
+        situacao = f"feito {_minutos_txt(dif)} ANTES do horário (confirmado por quem fez)"
+    else:
+        situacao = "feito no horário"
+    obs = (obs or "").strip()[:500] or None
+    qtd = r.get("product_qty") if r.get("product_id") else None
+    tipo = r["kind"] if r["kind"] in TIPOS_MANUAIS else "ocorrencia"
+    texto = f"Mapa de execução: horário das {d['previsto']} ({d['previsto_dia']}) {situacao}." + (f" {obs}" if obs else "")
+    if tipo != "medicacao":
+        texto = f"{r['description']}" + (f" · {r['dose_txt']}" if r.get("dose_txt") else "") + f". {texto}"
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("select status from public.hospitalization_doses where id = %s::uuid for update", (dose_id,))
+            if cur.fetchone()[0] != "pendente":
+                raise ValueError("Outra pessoa acabou de mexer neste horário. Atualize a tela.")
+            if qtd:
+                pdb.movimentar(str(r["product_id"]), "uso", str(qtd),
+                               obs=f"Internamento · {r['pet_name'].title()}"
+                               + (f" (box {r['box']})" if r.get("box") else ""), usuario=usuario)
+            cur.execute(
+                """insert into public.hospitalization_events
+                     (hospitalization_id, kind, happened_at, veterinarian, medication, dose, route, description,
+                      product_id, product_qty, created_by)
+                   values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id""",
+                (r["hospitalization_id"], tipo, feito, usuario or None,
+                 r["description"] if tipo == "medicacao" else None,
+                 r.get("dose_txt") if tipo == "medicacao" else None,
+                 r.get("route") if tipo == "medicacao" else None,
+                 texto, r.get("product_id") if qtd else None, qtd, usuario or None))
+            evento = cur.fetchone()[0]
+            cur.execute(
+                """update public.hospitalization_doses set status = 'feito', done_at = %s, done_by = %s, note = %s,
+                          event_id = %s, updated_at = now() where id = %s::uuid""",
+                (feito, usuario or None, obs, evento, dose_id))
+        conn.commit()
+    return str(r["hospitalization_id"])
+
+
+def desfazer_dose(dose_id, motivo="", usuario=""):
+    """Desfaz uma marcação feita por engano. A marcação some, mas o histórico mostra
+    que foi desfeita (quem, quando e por quê). A baixa de estoque é devolvida."""
+    _init()
+    from . import petshop_db as pdb
+    motivo = (motivo or "").strip()[:300]
+    if not motivo:
+        raise ValueError("Diga por que está desfazendo (ex.: marquei no animal errado).")
+    d = get_dose(dose_id)
+    if not d:
+        raise ValueError("Horário não encontrado.")
+    r = d.pop("_r")
+    if r["status"] != "feito":
+        raise ValueError("Este horário não está marcado como feito.")
+    if r.get("event_id"):
+        ev = db._pg_fetchone("select product_id, product_qty from public.hospitalization_events where id = %s",
+                             (r["event_id"],))
+        if ev and ev.get("product_id") and ev.get("product_qty"):
+            pdb.movimentar(str(ev["product_id"]), "entrada", str(ev["product_qty"]),
+                           obs="Devolução · marcação desfeita no mapa de execução")
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("delete from public.hospitalization_events where id = %s", (r["event_id"],))
+            cur.execute("""update public.hospitalization_doses set status = 'pendente', done_at = null, done_by = null,
+                             note = null, event_id = null, updated_at = now() where id = %s::uuid""", (dose_id,))
+            cur.execute(
+                """insert into public.hospitalization_events
+                     (hospitalization_id, kind, veterinarian, description, created_by)
+                   values (%s, 'cancelamento', %s, %s, %s)""",
+                (r["hospitalization_id"], usuario or None,
+                 f"Marcação desfeita: {r['description']}, horário das {d['previsto']} ({d['previsto_dia']}), "
+                 f"que estava como feito às {d['feito_em']} ({d['feito_dia']}) por {d['por'] or '—'}. Motivo: {motivo}",
+                 usuario or None))
+        conn.commit()
+    return str(r["hospitalization_id"])
+
+
+def cancelar_dose(dose_id, motivo="", usuario=""):
+    """Cancela um horário (não muda o horário: ele fica riscado no mapa)."""
+    _init()
+    motivo = (motivo or "").strip()[:300]
+    if not motivo:
+        raise ValueError("Informe o motivo do cancelamento.")
+    d = get_dose(dose_id)
+    if not d:
+        raise ValueError("Horário não encontrado.")
+    r = d.pop("_r")
+    if r["status"] != "pendente":
+        raise ValueError("Só dá para cancelar um horário que ainda não foi feito.")
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""update public.hospitalization_doses set status = 'cancelado', done_by = %s, note = %s,
+                             updated_at = now() where id = %s::uuid and status = 'pendente'""",
+                        (usuario or None, motivo, dose_id))
+            cur.execute(
+                """insert into public.hospitalization_events
+                     (hospitalization_id, kind, veterinarian, description, created_by)
+                   values (%s, 'cancelamento', %s, %s, %s)""",
+                (r["hospitalization_id"], usuario or None,
+                 f"Horário cancelado: {r['description']}" + (f" · {r['dose_txt']}" if r.get("dose_txt") else "")
+                 + f", das {d['previsto']} ({d['previsto_dia']}). Motivo: {motivo}", usuario or None))
+        conn.commit()
+    return str(r["hospitalization_id"])
+
+
+def suspender_prescricao(presc_id, motivo="", usuario=""):
+    """Encerra a prescrição: os horários que faltavam ficam cancelados."""
+    _init()
+    motivo = (motivo or "").strip()[:300]
+    if not motivo:
+        raise ValueError("Informe o motivo para suspender.")
+    if not db._uuid_or_none(presc_id):
+        raise ValueError("Prescrição não encontrada.")
+    p = db._pg_fetchone("select * from public.hospitalization_prescriptions where id = %s::uuid", (presc_id,))
+    if not p:
+        raise ValueError("Prescrição não encontrada.")
+    if not p["active"]:
+        raise ValueError("Esta prescrição já foi suspensa.")
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""update public.hospitalization_prescriptions set active = false, stopped_at = now(),
+                             stopped_by = %s, stop_reason = %s where id = %s::uuid""",
+                        (usuario or None, motivo, presc_id))
+            cur.execute("""update public.hospitalization_doses set status = 'cancelado', done_by = %s, note = %s,
+                             updated_at = now() where prescription_id = %s::uuid and status = 'pendente'""",
+                        (usuario or None, "prescrição suspensa: " + motivo, presc_id))
+            n = cur.rowcount
+            titulo = " · ".join(x for x in (p["description"], p.get("dose"), p.get("route")) if x)
+            cur.execute(
+                """insert into public.hospitalization_events
+                     (hospitalization_id, kind, veterinarian, description, created_by)
+                   values (%s, 'cancelamento', %s, %s, %s)""",
+                (p["hospitalization_id"], usuario or None,
+                 f"Prescrição suspensa: {titulo} ({_frequencia(p.get('interval_hours'))})."
+                 + (f" {n} horário{'s' if n != 1 else ''} pendente{'s' if n != 1 else ''} cancelado{'s' if n != 1 else ''}."
+                    if n else "") + f" Motivo: {motivo}", usuario or None))
+        conn.commit()
+    return str(p["hospitalization_id"])

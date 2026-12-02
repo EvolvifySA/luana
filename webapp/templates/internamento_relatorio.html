@@ -105,6 +105,20 @@
     </div>
   </div>
 
+  {% if prescricoes %}
+  <h2>Prescrições (mapa de execução)</h2>
+  <table>
+    <thead><tr><th>Prescrição</th><th style="width:15%">Frequência</th><th style="width:15%">Início</th><th style="width:15%">Prescrito por</th><th style="width:10%">Feitos</th><th style="width:17%">Situação</th></tr></thead>
+    <tbody>
+    {% for p in prescricoes %}
+    <tr><td><b>{{ p.titulo }}</b>{% if p.obs %}<br>{{ p.obs }}{% endif %}</td><td>{{ p.frequencia }}</td><td>{{ p.inicio }}</td><td>{{ p.por or '—' }}</td>
+      <td>{{ p.feitas }} de {{ p.total }}{% if p.canceladas %} ({{ p.canceladas }} canc.){% endif %}</td>
+      <td>{% if p.ativa %}Ativa{% else %}Suspensa em {{ p.suspensa_em }}{% if p.motivo %}: {{ p.motivo }}{% endif %}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
   {% if medicacoes %}
   <h2>Medicações aplicadas ({{ medicacoes|length }})</h2>
   <table>
@@ -151,7 +165,7 @@
   <div class="ev">
     <h3>{{ {'medicacao': 'Aplicação de medicamento', 'sinais': 'Aferição de sinais vitais', 'alimentacao': 'Alimentação',
             'procedimento': 'Procedimento', 'ocorrencia': 'Ocorrência', 'soro': 'Fluidoterapia (soro)',
-            'anexo': 'Anexo', 'admissao': 'Admissão em internação', 'alta': 'Saída do internamento'}.get(e.tipo, e.rotulo) }}</h3>
+            'anexo': 'Anexo', 'prescricao': 'Prescrição', 'cancelamento': 'Cancelamento', 'admissao': 'Admissão em internação', 'alta': 'Saída do internamento'}.get(e.tipo, e.rotulo) }}</h3>
     <div class="por">Registrado por {{ e.vet or e.por or '—' }} em {{ e.registrado or e.quando }}</div>
     <div class="corpo">
       {%- if e.tipo == 'medicacao' -%}

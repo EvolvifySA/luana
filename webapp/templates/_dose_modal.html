@@ -1,0 +1,150 @@
+{# Janela de um horário do mapa de execução: marcar feito, cancelar ou desfazer.
+   Os botões/chips com a classe .dose-chip e data-* abrem esta janela. #}
+<style>
+  .dose-chip { display: inline-flex; align-items: center; gap: .25rem; border: 1px solid var(--line); background: var(--card);
+    color: var(--ink); border-radius: 8px; padding: .12rem .4rem; font-size: .74rem; font-weight: 600; line-height: 1.3;
+    font-variant-numeric: tabular-nums; cursor: pointer; white-space: nowrap; }
+  .dose-chip:hover { border-color: var(--acc); }
+  .dose-chip.futura { color: var(--muted); }
+  .dose-chip.agora { background: #2563eb; border-color: #2563eb; color: #fff; }
+  .dose-chip.atrasada { background: #dc2626; border-color: #dc2626; color: #fff; animation: pisca 1.6s ease-in-out infinite; }
+  .dose-chip.feito { background: rgba(22,163,74,.12); border-color: rgba(22,163,74,.5); color: #15803d; }
+  .dose-chip.feito_atraso { background: rgba(217,119,6,.14); border-color: rgba(217,119,6,.55); color: #b45309; }
+  .dose-chip.feito_antes { background: rgba(124,58,237,.12); border-color: rgba(124,58,237,.5); color: #6d28d9; }
+  .dose-chip.cancelado { color: var(--muted); text-decoration: line-through; background: var(--soft); }
+  @keyframes pisca { 50% { box-shadow: 0 0 0 3px rgba(220,38,38,.25); } }
+  @media print { .dose-chip { animation: none; } }
+  .dose-legenda { display: flex; flex-wrap: wrap; gap: .4rem .8rem; font-size: .74rem; color: var(--muted); }
+  .dose-legenda .dose-chip { cursor: default; pointer-events: none; }
+</style>
+
+<div class="modal fade" id="doseModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="background:var(--card);border-radius:16px">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title mb-0" id="dmTitulo"></h5>
+          <div class="text-muted small" id="dmSub"></div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="alert py-2 small mb-3" id="dmAviso"></div>
+
+        <!-- Marcar feito -->
+        <form method="post" id="dmFeito" data-url="{{ url_for('internamento_dose', dose_id='__ID__', acao='feito') }}">
+          <input type="hidden" name="confirmar" value="">
+          <input type="hidden" name="voltar" value="{{ request.full_path }}">
+          <div class="row g-2">
+            <div class="col-sm-6"><label class="form-label">Feito em (dia e hora)</label>
+              <input type="datetime-local" name="quando" class="form-control"></div>
+            <div class="col-sm-6"><label class="form-label">Por</label>
+              <div class="form-control d-flex align-items-center gap-2" style="background:var(--soft);cursor:not-allowed" title="Sempre quem está logado">
+                <i class="bi bi-lock-fill text-muted" style="font-size:.75rem"></i>{{ usuario }}</div></div>
+            <div class="col-12"><label class="form-label">Observação <span class="text-muted fw-normal">(opcional)</span></label>
+              <input name="obs" class="form-control" maxlength="500" placeholder="ex.: aceitou bem, vomitou depois…"></div>
+          </div>
+          <div class="text-muted mt-1" style="font-size:.72rem">O horário previsto não muda. Fica guardado o dia e a hora em que foi feito, para comparar.</div>
+          <button class="btn btn-success w-100 mt-3"><i class="bi bi-check2-circle me-1"></i>Marcar como feito</button>
+        </form>
+
+        <!-- Desfazer (marcado por engano) -->
+        <form method="post" id="dmDesfazer" data-url="{{ url_for('internamento_dose', dose_id='__ID__', acao='desfazer') }}"
+              onsubmit="return confirm('Desfazer esta marcação? Fica registrado no histórico.')">
+          <input type="hidden" name="voltar" value="{{ request.full_path }}">
+          <label class="form-label">Marcou por engano? Diga o motivo para desfazer</label>
+          <input name="motivo" class="form-control" required maxlength="300" placeholder="ex.: marquei no animal errado">
+          <button class="btn btn-light-soft w-100 mt-2"><i class="bi bi-arrow-counterclockwise me-1"></i>Desfazer marcação</button>
+        </form>
+
+        <!-- Cancelar -->
+        <div id="dmCancelarBox" class="mt-3 pt-3" style="border-top:1px solid var(--line)">
+          <a class="small text-danger" data-bs-toggle="collapse" href="#dmCancelar"><i class="bi bi-x-octagon me-1"></i>Cancelar este horário</a>
+          <form method="post" id="dmCancelar" class="collapse mt-2" data-url="{{ url_for('internamento_dose', dose_id='__ID__', acao='cancelar') }}"
+                onsubmit="return confirm('Cancelar este horário? Ele fica riscado no mapa e registrado no histórico.')">
+            <input type="hidden" name="voltar" value="{{ request.full_path }}">
+            <input name="motivo" class="form-control" required maxlength="300" placeholder="Motivo (ex.: vet suspendeu, animal em jejum)">
+            <button class="btn btn-outline-danger w-100 mt-2">Cancelar horário</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="suspModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" method="post" id="suspForm" data-url="{{ url_for('internamento_prescricao_suspender', presc_id='__ID__') }}"
+          style="background:var(--card);border-radius:16px">
+      <input type="hidden" name="voltar" value="{{ request.full_path }}">
+      <div class="modal-header"><div><h5 class="modal-title mb-0">Suspender prescrição</h5><div class="text-muted small" id="suspTitulo"></div></div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <p class="small mb-2">Os horários que ainda não foram feitos ficam <strong>cancelados</strong> (riscados no mapa). O que já foi feito continua no histórico.</p>
+        <label class="form-label">Motivo *</label>
+        <input name="motivo" class="form-control" required maxlength="300" placeholder="ex.: troca de antibiótico, animal melhorou">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light-soft" data-bs-dismiss="modal">Voltar</button>
+        <button class="btn btn-danger">Suspender</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+document.addEventListener('click', function (ev) {
+  var b = ev.target.closest('.susp-btn[data-id]');
+  if (!b) return;
+  var f = document.getElementById('suspForm');
+  f.action = f.dataset.url.replace('__ID__', b.dataset.id);
+  f.motivo.value = '';
+  document.getElementById('suspTitulo').textContent = b.dataset.titulo;
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('suspModal')).show();
+});
+(function () {
+  var modal = document.getElementById('doseModal');
+  if (!modal) return;
+  var TOL = {{ tolerancia|default(30) }} * 60 * 1000;
+  var atual = null;
+  function agoraLocal() {
+    var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+    return d.toISOString().slice(0, 16);
+  }
+  function mostra(el, sim) { el.style.display = sim ? '' : 'none'; }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('.dose-chip[data-id]');
+    if (!b) return;
+    atual = b.dataset;
+    document.getElementById('dmTitulo').textContent = atual.titulo;
+    document.getElementById('dmSub').textContent = (atual.pet ? atual.pet + ' · ' : '') + 'previsto para ' + atual.previsto;
+    var aviso = document.getElementById('dmAviso');
+    aviso.textContent = atual.aviso + (atual.feito ? ' — marcado às ' + atual.feito + (atual.por ? ' por ' + atual.por : '') : '')
+      + (atual.status === 'cancelado' && atual.por ? ' (por ' + atual.por + ')' : '')
+      + (atual.obs && atual.status === 'feito' ? '. Obs.: ' + atual.obs : '');
+    aviso.className = 'alert py-2 small mb-3 ' + ({ atrasada: 'alert-danger', agora: 'alert-primary', feito: 'alert-success',
+      feito_atraso: 'alert-warning', feito_antes: 'alert-warning', cancelado: 'alert-secondary' }[atual.situacao] || 'alert-light');
+    ['dmFeito', 'dmDesfazer', 'dmCancelar'].forEach(function (id) {
+      var f = document.getElementById(id); f.action = f.dataset.url.replace('__ID__', atual.id);
+    });
+    var pend = atual.status === 'pendente';
+    mostra(document.getElementById('dmFeito'), pend);
+    mostra(document.getElementById('dmCancelarBox'), pend);
+    mostra(document.getElementById('dmDesfazer'), atual.status === 'feito');
+    var f = document.getElementById('dmFeito');
+    f.quando.value = agoraLocal(); f.confirmar.value = ''; f.obs.value = '';
+    bootstrap.Modal.getOrCreateInstance(modal).show();
+  });
+  document.getElementById('dmFeito').addEventListener('submit', function (ev) {
+    var f = ev.target;
+    var feito = f.quando.value ? new Date(f.quando.value) : new Date();
+    var previsto = new Date(atual.iso);
+    if (feito.getTime() < previsto.getTime() - TOL) {
+      if (!confirm('Está antes do que foi mandado (previsto para ' + atual.previsto + ').\n\nCerteza que tem que fazer agora?')) {
+        ev.preventDefault(); return;
+      }
+      f.confirmar.value = '1';
+    }
+  });
+})();
+</script>

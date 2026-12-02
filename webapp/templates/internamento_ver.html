@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_mapa_macros.html" import chip, legenda %}
 {% block title %}{{ i.pet|title }} · Internamento{% endblock %}
 {% block topbar_title %}{{ i.pet|title }}{% if i.box %} · Box {{ i.box }}{% endif %}{% endblock %}
 {% block topbar_sub %}{% if i.internado %}Internado(a) há {{ i.tempo }}{% else %}{{ i.saida_rotulo }} em {{ i.saida }}{% endif %}{% endblock %}
@@ -27,6 +28,10 @@
   .anexo:hover { border-color: var(--acc); }
   .anexo img, .anexo .anexo-ico { width: 38px; height: 38px; border-radius: 7px; object-fit: cover; flex-shrink: 0; }
   .anexo .anexo-ico { display: flex; align-items: center; justify-content: center; background: rgba(220,38,38,.1); color: #dc2626; font-size: 1.2rem; }
+  .presc { border: 1px solid var(--line); border-radius: 12px; padding: .65rem .8rem; margin-bottom: .6rem; }
+  .presc.inativa { opacity: .7; background: var(--soft); }
+  .presc.inativa > div .fw-semibold { text-decoration: line-through; }
+  .presc-form { border: 1px dashed var(--line); border-radius: 12px; padding: .8rem; }
   .soro-box { border: 1px solid var(--line); border-radius: 14px; padding: .8rem .9rem; margin-bottom: .7rem; }
   .soro-box.rodando { border-color: #16a34a; background: rgba(22,163,74,.06); }
   .soro-box.pausado { border-color: #d97706; background: rgba(217,119,6,.06); }
@@ -86,6 +91,107 @@
           </div>
           <button class="btn btn-sm btn-primary mt-2">Salvar</button>
         </form>
+      </div>
+    </div>
+
+    {# ─── Prescrições (mapa de execução) ─── #}
+    {% set hoje_dm = agora[8:10] ~ '/' ~ agora[5:7] %}
+    {% set doses_atras = doses|selectattr('situacao', 'eq', 'atrasada')|list %}
+    <div class="card mb-3" id="prescricoes">
+      <div class="card-header d-flex align-items-center gap-2">
+        <span><i class="bi bi-journal-medical me-2 text-azul"></i>Prescrições e horários</span>
+        <span class="flex-grow-1"></span>
+        <a href="{{ url_for('internamento_mapa') }}" class="btn btn-xs btn-light-soft"><i class="bi bi-grid-3x3-gap me-1"></i>Mapa de execução</a>
+        {% if i.internado %}<a class="btn btn-xs btn-primary" data-bs-toggle="collapse" href="#novaPresc"><i class="bi bi-plus-lg me-1"></i>Prescrever</a>{% endif %}
+      </div>
+      <div class="card-body">
+        {% if doses_atras %}
+        <div class="alert alert-danger py-2 small d-flex align-items-center gap-2">
+          <i class="bi bi-exclamation-triangle-fill"></i>
+          <div><strong>Passou do horário:</strong>
+            {% for d in doses_atras %}{{ (prescricoes|selectattr('id', 'eq', d.prescricao_id)|first or {}).get('titulo', '') }} das {{ d.previsto }}{{ ', ' if not loop.last }}{% endfor %}.
+            Toque no horário em vermelho para marcar.</div>
+        </div>
+        {% endif %}
+
+        {% if i.internado %}
+        <form method="post" action="{{ url_for('internamento_prescrever', internacao_id=i.id) }}" class="collapse {{ 'show' if not prescricoes }} presc-form mb-3" id="novaPresc">
+          <div class="tipos d-flex flex-wrap gap-2 mb-3">
+            {% for k, rot in tipos_presc.items() %}
+            <input type="radio" class="btn-check" name="tipo" id="p_{{ k }}" value="{{ k }}" {{ 'checked' if loop.first }}>
+            <label class="btn btn-sm btn-light-soft" for="p_{{ k }}">{{ rot }}</label>
+            {% endfor %}
+          </div>
+          <div class="row g-2">
+            <div class="col-md-6"><label class="form-label" id="pDescLbl">Medicamento *</label>
+              <input name="descricao" class="form-control" maxlength="160" id="pDesc" placeholder="ex.: Dipirona"></div>
+            <div class="col-md-3"><label class="form-label">Dose / quantidade</label><input name="dose" class="form-control" maxlength="80" placeholder="ex.: 25 mg/kg"></div>
+            <div class="col-md-3 pso pso-medicacao"><label class="form-label">Via</label>
+              <select name="via" class="form-select"><option value="">—</option>{% for v in vias %}<option>{{ v }}</option>{% endfor %}</select></div>
+            {% if estoque %}
+            <div class="col-md-8 pso pso-medicacao"><label class="form-label">Baixar do estoque a cada dose? <span class="text-muted fw-normal">(opcional)</span></label>
+              <select name="produto_id" class="form-select" id="pProd">
+                <option value="">Não baixar do estoque</option>
+                {% for p in estoque %}<option value="{{ p.id }}" data-un="{{ p.unidade }}" data-nome="{{ p.nome }}">{{ p.nome }} — {{ p.qtd_txt }} {{ p.unidade }}</option>{% endfor %}
+              </select></div>
+            <div class="col-md-4 pso pso-medicacao" id="pProdQtd" style="display:none"><label class="form-label">Por dose</label>
+              <div class="input-group"><input name="produto_qtd" class="form-control" inputmode="decimal" placeholder="ex.: 1"><span class="input-group-text" id="pProdUn">un</span></div></div>
+            {% endif %}
+
+            <div class="col-12 mt-2">
+              <label class="form-label d-block">Quando</label>
+              <div class="d-flex flex-wrap gap-2">
+                <input type="radio" class="btn-check" name="frequencia" id="f_int" value="intervalo" checked>
+                <label class="btn btn-sm btn-light-soft" for="f_int"><i class="bi bi-arrow-repeat me-1"></i>Repetir de tantas em tantas horas</label>
+                <input type="radio" class="btn-check" name="frequencia" id="f_uni" value="unica">
+                <label class="btn btn-sm btn-light-soft" for="f_uni"><i class="bi bi-1-circle me-1"></i>Uma vez só, num horário</label>
+              </div>
+            </div>
+            <div class="col-md-5"><label class="form-label" id="pInicioLbl">Primeira dose (dia e hora) *</label>
+              <input type="datetime-local" name="inicio" class="form-control" value="{{ agora }}" id="pInicio"></div>
+            <div class="col-md-4 freq-int"><label class="form-label">De quantas em quantas horas *</label>
+              <div class="input-group"><span class="input-group-text">a cada</span><input type="number" name="intervalo" class="form-control" min="1" max="72" value="8" id="pInt"><span class="input-group-text">h</span></div>
+              <div class="d-flex flex-wrap gap-1 mt-1">{% for h in intervalos %}<button type="button" class="btn btn-xs btn-light-soft int-rap" data-h="{{ h }}">{{ h }}h</button>{% endfor %}</div></div>
+            <div class="col-md-3 freq-int"><label class="form-label">Por quantos dias</label>
+              <input type="number" name="dias" class="form-control" min="1" max="60" placeholder="até suspender" id="pDias"></div>
+            <div class="col-12"><input name="obs" class="form-control" maxlength="500" placeholder="Observação (ex.: diluir em 10 ml, dar com comida)"></div>
+            <div class="col-12"><div class="small text-muted" id="pPrevia"></div></div>
+          </div>
+          <div class="d-flex align-items-center gap-2 mt-2">
+            <button class="btn btn-primary"><i class="bi bi-check2 me-1"></i>Lançar prescrição</button>
+            <span class="text-muted" style="font-size:.72rem"><i class="bi bi-lock-fill me-1"></i>Prescrito por {{ usuario }}. Depois de lançada, o horário não muda: só dá para cancelar ou suspender.</span>
+          </div>
+        </form>
+        {% endif %}
+
+        {% for p in prescricoes %}
+        <div class="presc {{ 'inativa' if not p.ativa }}">
+          <div class="d-flex gap-2 align-items-start">
+            <div class="flex-grow-1" style="min-width:0">
+              <div class="fw-semibold">{{ p.titulo }} <span class="pill pill-soft ms-1">{{ p.tipo_rotulo }}</span>
+                {% if p.atrasadas and p.ativa %}<span class="pill pill-red ms-1"><i class="bi bi-exclamation-triangle-fill"></i>{{ p.atrasadas }} atrasado{{ 's' if p.atrasadas > 1 }}</span>{% endif %}</div>
+              <div class="text-muted" style="font-size:.76rem">
+                {{ p.frequencia }}{% if p.sem_fim %} até suspender{% elif p.fim and p.intervalo %} até {{ p.fim }}{% endif %} · início {{ p.inicio }}
+                {% if p.produto_nome %} · baixa {{ p.produto_qtd }} de {{ p.produto_nome }} por dose{% endif %}
+                {% if p.por %} · por {{ p.por }}{% endif %} · {{ p.feitas }}/{{ p.total }} feitos{% if p.canceladas %}, {{ p.canceladas }} cancelado{{ 's' if p.canceladas > 1 }}{% endif %}
+              </div>
+              {% if p.obs %}<div class="small">{{ p.obs }}</div>{% endif %}
+              {% if not p.ativa %}<div class="small text-danger"><i class="bi bi-slash-circle me-1"></i>Suspensa em {{ p.suspensa_em }}{% if p.suspensa_por %} por {{ p.suspensa_por }}{% endif %}{% if p.motivo %}: {{ p.motivo }}{% endif %}</div>{% endif %}
+            </div>
+            {% if p.ativa %}<button type="button" class="btn btn-xs btn-light-soft text-danger susp-btn" data-id="{{ p.id }}" data-titulo="{{ p.titulo }}"><i class="bi bi-slash-circle me-1"></i>Suspender</button>{% endif %}
+          </div>
+          {% set ds = doses|selectattr('prescricao_id', 'eq', p.id)|list %}
+          {% if ds %}
+          <div class="d-flex flex-wrap gap-1 mt-2">
+            {% for d in ds %}{{ chip(d, p.titulo, i.pet|title, d.previsto if d.previsto_dia == hoje_dm else d.previsto_dia ~ ' ' ~ d.previsto) }}{% endfor %}
+          </div>
+          {% endif %}
+        </div>
+        {% else %}
+        {% if not i.internado %}<div class="text-muted small">Nenhuma prescrição nesta internação.</div>{% endif %}
+        {% endfor %}
+        {% if prescricoes %}<div class="mt-2">{{ legenda() }}</div>
+        <div class="text-muted mt-1" style="font-size:.72rem">Aqui aparecem os horários de ontem até amanhã. O dia inteiro de todos os animais fica no <a href="{{ url_for('internamento_mapa') }}">mapa de execução</a>.</div>{% endif %}
       </div>
     </div>
 
@@ -295,10 +401,57 @@
   </div>
 </div>
 {% endif %}
+{% include "_dose_modal.html" %}
 {% endblock %}
 
 {% block scripts %}
 {% include "_cronometro.html" %}
+<script>
+(function () {
+  var f = document.getElementById('novaPresc');
+  if (!f) return;
+  var rot = { medicacao: ['Medicamento *', 'ex.: Dipirona'], procedimento: ['Procedimento *', 'ex.: curativo, limpeza da ferida'],
+              alimentacao: ['Alimentação *', 'ex.: ração úmida'], sinais: ['O que aferir *', 'ex.: temperatura, FC, FR, glicemia'],
+              ocorrencia: ['O que fazer *', 'ex.: passear, trocar a cama, medir glicemia'] };
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function previa() {
+    var el = document.getElementById('pPrevia');
+    var ini = f.inicio.value ? new Date(f.inicio.value) : null;
+    if (!ini || isNaN(ini)) { el.textContent = ''; return; }
+    var fmt = function (d) { return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+    if (f.frequencia.value === 'unica') { el.innerHTML = '<i class="bi bi-calendar-check me-1"></i>Um horário: ' + fmt(ini); return; }
+    var h = parseInt(f.intervalo.value, 10), dias = parseInt(f.dias.value, 10);
+    if (!h || h < 1) { el.textContent = ''; return; }
+    var lista = [], fim = dias ? ini.getTime() + dias * 86400000 : ini.getTime() + 2 * 86400000;
+    for (var t = ini.getTime(); t < fim && lista.length < 400; t += h * 3600000) lista.push(new Date(t));
+    var txt = lista.slice(0, 6).map(fmt).join(', ') + (lista.length > 6 ? '…' : '');
+    el.innerHTML = '<i class="bi bi-calendar-check me-1"></i>' + (dias ? 'Vai gerar ' + lista.length + ' horários: ' : 'Horários (até suspender): ') + txt;
+  }
+  function mudar() {
+    var t = f.querySelector('input[name=tipo]:checked').value;
+    f.querySelectorAll('.pso').forEach(function (el) { el.style.display = el.classList.contains('pso-' + t) ? '' : 'none'; });
+    var pq = document.getElementById('pProdQtd'), ps = document.getElementById('pProd');
+    if (pq) pq.style.display = (t === 'medicacao' && ps && ps.value) ? '' : 'none';
+    document.getElementById('pDescLbl').textContent = rot[t][0];
+    document.getElementById('pDesc').placeholder = rot[t][1];
+    var uni = f.frequencia.value === 'unica';
+    f.querySelectorAll('.freq-int').forEach(function (el) { el.style.display = uni ? 'none' : ''; });
+    document.getElementById('pInicioLbl').textContent = uni ? 'Dia e hora *' : 'Primeira dose (dia e hora) *';
+    previa();
+  }
+  f.querySelectorAll('input[name=tipo], input[name=frequencia]').forEach(function (r) { r.addEventListener('change', mudar); });
+  ['inicio', 'intervalo', 'dias'].forEach(function (n) { f[n].addEventListener('input', previa); });
+  f.querySelectorAll('.int-rap').forEach(function (b) { b.addEventListener('click', function () { f.intervalo.value = b.dataset.h; previa(); }); });
+  var ps = document.getElementById('pProd');
+  if (ps) ps.addEventListener('change', function () {
+    var o = ps.options[ps.selectedIndex];
+    document.getElementById('pProdQtd').style.display = ps.value ? '' : 'none';
+    document.getElementById('pProdUn').textContent = o.dataset.un || 'un';
+    if (ps.value && !f.descricao.value) f.descricao.value = o.dataset.nome;
+  });
+  mudar();
+})();
+</script>
 <script>
 (function () {
   var f = document.getElementById('novaOcorrencia');
