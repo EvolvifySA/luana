@@ -85,6 +85,21 @@ def register_internacao_routes(app):
                                vets=idb.vets_usados(), usuario=_usuario(),
                                agora=idb.agora().strftime("%Y-%m-%dT%H:%M"))
 
+    @app.route("/internamento/<internacao_id>/relatorio")
+    def internamento_relatorio(internacao_id):
+        """Relatório completo para imprimir. ?ver=1 abre a versão HTML (com botão Imprimir)."""
+        import config
+        from .pdf_utils import pdf_context, render_pdf_response
+        dados = idb.relatorio(internacao_id)
+        if not dados:
+            flash("Internação não encontrada.", "warning")
+            return redirect(url_for("internamento"))
+        ctx = pdf_context(clinica=config.CLINICA, tipos=idb.TIPOS_EVENTO, **dados)
+        if request.args.get("ver") == "1":
+            return render_template("internamento_relatorio.html", tela=True, **ctx)
+        nome = "".join(c if c.isalnum() else "-" for c in dados["i"]["pet"].lower()).strip("-") or "animal"
+        return render_pdf_response("internamento_relatorio.html", f"internamento-{nome}.pdf", tela=False, **ctx)
+
     @app.route("/internamento/<internacao_id>/editar", methods=["POST"])
     def internamento_editar(internacao_id):
         try:

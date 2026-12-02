@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Internamento — {{ i.pet|title }}</title>
+  <style>
+    @page { size: A4; margin: 14mm 13mm 16mm; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; font-size: 11.5px; color: #1a1a1a; line-height: 1.45; }
+    .pagina { max-width: 190mm; margin: 0 auto; }
+    .barra { background: #f0f4f8; padding: 10px 14px; display: flex; gap: 10px; margin-bottom: 16px; }
+    .barra button, .barra a { padding: 8px 18px; border: none; border-radius: 6px; font-size: 13px; cursor: pointer; text-decoration: none; color: #fff; }
+
+    .topo { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #333; padding-bottom: 10px; margin-bottom: 12px; }
+    .topo .logo { width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; }
+    .topo .logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .topo .clin { flex: 1; }
+    .topo .clin h1 { font-size: 15px; }
+    .topo .clin p { font-size: 10.5px; color: #555; }
+    .topo .emissao { text-align: right; font-size: 10.5px; color: #444; }
+    .topo .emissao b { color: #111; }
+
+    .titulo { text-align: center; font-size: 17px; font-weight: bold; letter-spacing: .02em; margin: 4px 0 12px; }
+    .pet { color: #c0392b; font-size: 16px; font-weight: bold; }
+
+    .caixa { border: 1px solid #bbb; border-radius: 7px; padding: 8px 11px; margin-bottom: 10px; }
+    .caixa .leg { font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: .05em; color: #666; margin-bottom: 4px; }
+    .kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 14px; }
+    .kv.dois { grid-template-columns: 1fr 1fr; }
+    .kv p b { font-weight: bold; }
+    .full { grid-column: 1 / -1; }
+
+    h2 { font-size: 12.5px; text-transform: uppercase; letter-spacing: .04em; color: #333; border-bottom: 1px solid #ccc;
+         padding-bottom: 3px; margin: 16px 0 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+    th { text-align: left; background: #f2f2f2; padding: 4px 6px; border: 1px solid #d5d5d5; font-weight: bold; }
+    td { padding: 4px 6px; border: 1px solid #d5d5d5; vertical-align: top; }
+    tr { page-break-inside: avoid; }
+
+    .ev { page-break-inside: avoid; padding: 7px 0 8px; border-bottom: 1px dashed #d0d0d0; }
+    .ev h3 { color: #c0392b; font-size: 12.5px; margin-bottom: 1px; }
+    .ev .por { font-weight: bold; font-size: 10.5px; margin-bottom: 4px; }
+    .ev .corpo { white-space: pre-line; }
+    .ev .anx { font-size: 10px; color: #555; margin-top: 3px; }
+
+    .fotos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .fotos figure { border: 1px solid #ccc; border-radius: 6px; padding: 6px; page-break-inside: avoid; }
+    .fotos img { width: 100%; max-height: 90mm; object-fit: contain; }
+    .fotos figcaption { font-size: 10px; color: #555; margin-top: 4px; }
+
+    .assin { display: flex; justify-content: space-around; margin-top: 34px; page-break-inside: avoid; }
+    .assin div { width: 40%; text-align: center; border-top: 1px solid #333; padding-top: 4px; font-size: 10.5px; }
+    .rodape { margin-top: 18px; font-size: 9.5px; color: #888; text-align: center; }
+    @media print { .barra { display: none !important; } }
+  </style>
+</head>
+<body>
+{% if tela %}
+<div class="barra">
+  <button onclick="window.print()" style="background:#0d6efd">Imprimir</button>
+  <a href="{{ url_for('internamento_relatorio', internacao_id=i.id) }}" style="background:#198754">Baixar PDF</a>
+  <a href="{{ url_for('internamento_ver', internacao_id=i.id) }}" style="background:#6c757d">Voltar</a>
+</div>
+{% endif %}
+<div class="pagina">
+
+  <div class="topo">
+    <div class="logo">{% if logo_src %}<img src="{{ logo_src }}" alt="">{% endif %}</div>
+    <div class="clin">
+      <h1>{{ clinica.nome }}</h1>
+      {% if clinica.endereco %}<p>{{ clinica.endereco }}</p>{% endif %}
+      {% if clinica.tel1 %}<p>Telefone: {{ clinica.tel1 }}</p>{% endif %}
+    </div>
+    <div class="emissao"><b>Data de emissão:</b><br>{{ emitido }}</div>
+  </div>
+
+  <div class="titulo">Relatório de Internamento</div>
+
+  <div class="caixa">
+    <div class="leg">Paciente</div>
+    <div class="kv">
+      <p class="full"><span class="pet">{{ i.pet|upper }}</span>{% if animal and animal.raca %} — {{ animal.raca }}{% endif %}{% if i.especie %} ({{ i.especie }}){% endif %}</p>
+      {% if animal %}
+      <p><b>Sexo:</b> {{ animal.sexo or '—' }}</p>
+      <p><b>Idade:</b> {{ animal.idade or '—' }}</p>
+      <p><b>Castrado:</b> {{ animal.castrado_label or '—' }}</p>
+      {% endif %}
+      <p><b>Peso na entrada:</b> {{ (i.peso ~ ' kg') if i.peso else '—' }}</p>
+      <p class="{{ 'full' if not animal }}"><b>Tutor(a):</b> {{ i.tutor or '—' }}{% if cliente and cliente.cpf %} · CPF {{ cliente.cpf }}{% endif %}</p>
+      <p><b>Telefone:</b> {{ i.fone or (cliente.celular if cliente else '') or '—' }}</p>
+    </div>
+  </div>
+
+  <div class="caixa">
+    <div class="leg">Internação</div>
+    <div class="kv">
+      <p><b>Situação:</b> {{ 'Internado(a)' if i.internado else i.saida_rotulo }}</p>
+      <p><b>Box:</b> {{ i.box or '—' }}</p>
+      <p><b>Vet responsável:</b> {{ i.vet or '—' }}</p>
+      <p><b>Entrada:</b> {{ i.entrada }}</p>
+      <p><b>{{ 'Saída' if not i.internado else 'Até agora' }}:</b> {{ i.saida if not i.internado else emitido }}</p>
+      <p><b>Tempo internado:</b> {{ i.tempo }}</p>
+      <p class="full"><b>Motivo / suspeita:</b> {{ i.motivo or '—' }}</p>
+      {% if not i.internado and i.saida_obs %}<p class="full"><b>Observação da saída:</b> {{ i.saida_obs }}</p>{% endif %}
+    </div>
+  </div>
+
+  {% if medicacoes %}
+  <h2>Medicações aplicadas ({{ medicacoes|length }})</h2>
+  <table>
+    <thead><tr><th style="width:17%">Data / hora</th><th>Medicamento</th><th style="width:15%">Dose</th><th style="width:17%">Via</th><th style="width:18%">Aplicado por</th></tr></thead>
+    <tbody>
+    {% for e in medicacoes %}
+    <tr><td>{{ e.quando }}</td><td><b>{{ e.medicamento }}</b>{% if e.descricao %}<br><span style="color:#555">{{ e.descricao }}</span>{% endif %}</td>
+        <td>{{ e.dose or '—' }}</td><td>{{ e.via or '—' }}</td><td>{{ e.vet or '—' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% if soros %}
+  <h2>Fluidoterapia (soro)</h2>
+  <table>
+    <thead><tr><th>Soro</th><th style="width:11%">Taxa</th><th style="width:17%">Início</th><th style="width:17%">Fim</th><th style="width:12%">Tempo correndo</th><th style="width:10%">Volume aprox.</th></tr></thead>
+    <tbody>
+    {% for s in soros %}
+    <tr><td><b>{{ s.fluido }}</b>{% if s.obs %}<br><span style="color:#555">{{ s.obs }}</span>{% endif %}</td>
+        <td>{{ s.taxa_txt or '—' }}</td><td>{{ s.inicio }}</td>
+        <td>{{ s.fim or ('pausado' if s.status == 'pausado' else 'ainda correndo') }}</td>
+        <td>{{ s.duracao }}</td><td>{{ (s.volume ~ ' ml') if s.volume else '—' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% if sinais %}
+  <h2>Sinais vitais</h2>
+  <table>
+    <thead><tr><th style="width:17%">Data / hora</th><th style="width:12%">Temp. (°C)</th><th style="width:11%">FC (bpm)</th><th style="width:11%">FR (mpm)</th><th>Observação</th><th style="width:18%">Aferido por</th></tr></thead>
+    <tbody>
+    {% for e in sinais %}
+    <tr><td>{{ e.quando }}</td><td>{{ e.temperatura or '—' }}</td><td>{{ e.fc if e.fc is not none else '—' }}</td>
+        <td>{{ e.fr if e.fr is not none else '—' }}</td><td>{{ e.descricao or '' }}</td><td>{{ e.vet or '—' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  <h2>Histórico completo ({{ eventos|length }} registros)</h2>
+  {% for e in eventos %}
+  <div class="ev">
+    <h3>{{ {'medicacao': 'Aplicação de medicamento', 'sinais': 'Aferição de sinais vitais', 'alimentacao': 'Alimentação',
+            'procedimento': 'Procedimento', 'ocorrencia': 'Ocorrência', 'soro': 'Fluidoterapia (soro)',
+            'anexo': 'Anexo', 'admissao': 'Admissão em internação', 'alta': 'Saída do internamento'}.get(e.tipo, e.rotulo) }}</h3>
+    <div class="por">Registrado por {{ e.vet or e.por or '—' }} em {{ e.registrado or e.quando }}</div>
+    <div class="corpo">
+      {%- if e.tipo == 'medicacao' -%}
+        {{ e.medicamento }}{% if e.dose %}, dose: {{ e.dose }}{% endif %}{% if e.via %}, via: {{ e.via }}{% endif %}. Aplicado em {{ e.dia }} às {{ e.hora }}.{% if e.descricao %}
+{{ e.descricao }}{% endif %}{% if e.estoque %}
+({{ e.estoque }}){% endif %}
+      {%- elif e.tipo == 'sinais' -%}
+        {{ e.sinais or 'Sem valores medidos' }}. Aferido em {{ e.dia }} às {{ e.hora }}.{% if e.descricao %}
+{{ e.descricao }}{% endif %}
+      {%- elif e.tipo == 'admissao' -%}
+        Situação: <b>Internado(a)</b> · Box: <b>{{ i.box or '—' }}</b> · Entrada: <b>{{ e.dia }} às {{ e.hora }}</b>
+Motivo / suspeita: <b>{{ i.motivo or '—' }}</b>
+Vet responsável: <b>{{ i.vet or '—' }}</b>{% if i.peso %} · Peso: <b>{{ i.peso }} kg</b>{% endif %}
+      {%- else -%}
+        {% if e.registrado and e.registrado != e.quando %}Em {{ e.dia }} às {{ e.hora }}. {% endif %}{{ e.descricao or '—' }}
+      {%- endif -%}
+    </div>
+    {% if e.anexos %}<div class="anx">Anexos: {% for a in e.anexos %}{{ a.nome }}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
+  </div>
+  {% else %}
+  <p>Nenhum registro.</p>
+  {% endfor %}
+
+  {% if fotos %}
+  <h2>Imagens anexadas</h2>
+  <div class="fotos">
+    {% for f in fotos %}
+    <figure><img src="{{ f.src }}" alt=""><figcaption>{{ f.nome }} · {{ f.quando }}{% if f.legenda %} — {{ f.legenda }}{% endif %}</figcaption></figure>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% set pdfs = anexos|selectattr('pdf')|list %}
+  {% if pdfs %}
+  <p style="margin-top:8px;font-size:10.5px;color:#555"><b>Documentos PDF anexados no sistema:</b> {% for a in pdfs %}{{ a.nome }} ({{ a.quando }}){{ ', ' if not loop.last }}{% endfor %}.</p>
+  {% endif %}
+
+  <div class="assin">
+    <div>{{ i.vet or 'Médico(a) veterinário(a) responsável' }}<br><span style="color:#666">Médico(a) veterinário(a)</span></div>
+    <div>{{ i.tutor or 'Tutor(a)' }}<br><span style="color:#666">Tutor(a)</span></div>
+  </div>
+  <div class="rodape">Relatório gerado em {{ emitido }} pelo sistema {{ PLATAFORMA or 'AtraVet' }}.</div>
+</div>
+</body>
+</html>

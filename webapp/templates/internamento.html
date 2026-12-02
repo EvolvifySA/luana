@@ -107,7 +107,8 @@
           <td class="small">{{ i.saida }}</td>
           <td class="small">{{ i.tempo }}</td>
           <td><span class="pill {{ i.saida_classe }}">{{ i.saida_rotulo }}</span></td>
-          <td class="text-end"><a href="{{ url_for('internamento_ver', internacao_id=i.id) }}" class="btn btn-xs btn-light-soft text-nowrap"><i class="bi bi-clock-history me-1"></i>Ver histórico</a></td>
+          <td class="text-end"><a href="{{ url_for('internamento_ver', internacao_id=i.id) }}" class="btn btn-xs btn-light-soft text-nowrap"><i class="bi bi-clock-history me-1"></i>Ver histórico</a>
+            <a href="{{ url_for('internamento_relatorio', internacao_id=i.id) }}" target="_blank" class="btn btn-xs btn-light-soft" title="Relatório em PDF" onclick="event.stopPropagation()"><i class="bi bi-file-earmark-pdf"></i></a></td>
         </tr>
         {% endfor %}
         </tbody>

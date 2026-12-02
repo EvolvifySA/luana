@@ -176,7 +176,7 @@ def _quando(texto):
     """'2026-12-02T14:30' (campo datetime-local) -> datetime em Brasília. Vazio = agora."""
     texto = (texto or "").strip()
     if not texto:
-        return agora()
+        return None          # o banco usa now() (relógio do banco)
     for fmt in ("%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M", "%d/%m/%Y %H:%M"):
         try:
             d = datetime.strptime(texto, fmt).replace(tzinfo=BRT)
@@ -265,7 +265,7 @@ def internar(dados, id_cliente="", id_animal="", usuario=""):
                 """insert into public.hospitalizations
                      (client_id, animal_id, pet_name, species, tutor_name, phone, box, reason,
                       veterinarian, weight, admitted_at, created_by)
-                   values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id""",
+                   values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, coalesce(%s, now()), %s) returning id""",
                 ((client or {}).get("id"), (animal or {}).get("id"), pet,
                  (animal or {}).get("species") or _txt(dados, "especie", 60),
                  (client or {}).get("name") or _txt(dados, "tutor", 160),
@@ -277,7 +277,7 @@ def internar(dados, id_cliente="", id_animal="", usuario=""):
             cur.execute(
                 """insert into public.hospitalization_events
                      (hospitalization_id, kind, happened_at, veterinarian, description, created_by)
-                   values (%s, 'admissao', %s, %s, %s, %s)""",
+                   values (%s, 'admissao', coalesce(%s, now()), %s, %s, %s)""",
                 (novo, entrada, usuario or vet, "Animal internado" + (f" no box {_txt(dados, 'box', 40)}" if _txt(dados, 'box', 40) else "")
                  + (f". Motivo: {motivo}" if motivo else "."), usuario or None),
             )
@@ -435,6 +435,43 @@ def _map_evento(r):
                     f"baixado(s) do estoque") if r.get("product_qty") else "",
         "manual": r["kind"] in APAGAVEIS,
         "anexos": [],
+        # Quando foi lançado no sistema (pode ser depois de quando foi feito).
+        "registrado": fmt_dh(r.get("created_at")) if r.get("created_at") else "",
+        "por": r.get("created_by") or r.get("veterinarian") or "",
+        "temperatura": str(r["temperature"]).replace(".", ",") if r.get("temperature") is not None else "",
+        "fc": r.get("heart_rate"), "fr": r.get("resp_rate"),
+    }
+
+
+def relatorio(internacao_id):
+    """Tudo da internação, em ordem do mais antigo para o mais novo, para o PDF."""
+    import base64
+    i = get_internacao(internacao_id)
+    if not i:
+        return None
+    lista = list(reversed(eventos(internacao_id)))
+    cliente = db.get_cliente(i["id_cliente"]) if i["id_cliente"] else None
+    animal = None
+    if cliente and i["id_animal"]:
+        animal = next((a for a in db.get_animais_cliente(i["id_cliente"]) if a.get("id_animal") == i["id_animal"]), None)
+    # Fotos anexadas entram no PDF; PDFs anexados aparecem só pelo nome.
+    fotos = []
+    rows = db._pg_fetchall(
+        """select a.file_name, a.mime_type, a.data, a.created_at, e.description
+             from public.hospitalization_attachments a
+             left join public.hospitalization_events e on e.id = a.event_id
+            where a.hospitalization_id = %s::uuid and a.mime_type <> 'application/pdf'
+            order by a.created_at limit 12""", (internacao_id,))
+    for r in rows:
+        fotos.append({"nome": r["file_name"], "quando": fmt_dh(r["created_at"]), "legenda": r.get("description") or "",
+                      "src": f"data:{r['mime_type']};base64," + base64.b64encode(bytes(r["data"])).decode("ascii")})
+    return {
+        "i": i, "eventos": lista, "cliente": cliente, "animal": animal,
+        "medicacoes": [e for e in lista if e["tipo"] == "medicacao"],
+        "sinais": [e for e in lista if e["tipo"] == "sinais"],
+        "soros": sorted(i["soros"], key=lambda s: s["inicio_iso"]),
+        "anexos": listar_anexos(internacao_id), "fotos": fotos,
+        "emitido": agora().strftime("%d/%m/%Y às %H:%M"),
     }
 
 
@@ -577,7 +614,7 @@ def registrar_evento(internacao_id, dados, usuario="", arquivos=None):
                 """insert into public.hospitalization_events
                      (hospitalization_id, kind, happened_at, veterinarian, medication, dose, route,
                       temperature, heart_rate, resp_rate, description, product_id, product_qty, created_by)
-                   values (%s::uuid, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id""",
+                   values (%s::uuid, %s, coalesce(%s, now()), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id""",
                 (internacao_id, tipo, quando, vet, med if tipo == "medicacao" else None,
                  dose if tipo == "medicacao" else None, via if tipo == "medicacao" else None,
                  temp, fc, fr, desc, produto_id, qtd, usuario or None))
@@ -636,6 +673,7 @@ def _map_soro(r):
         "segundos": seg, "duracao": fmt_duracao(seg),
         "volume": round(float(taxa) * seg / 3600) if taxa else None,
         "inicio": fmt_dh(r["started_at"]), "fim": fmt_dh(r.get("finished_at")),
+        "inicio_iso": r["started_at"].isoformat(),
     }
 
 

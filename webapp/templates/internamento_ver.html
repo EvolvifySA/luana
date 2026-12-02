@@ -40,6 +40,9 @@
 <div class="d-flex flex-wrap gap-2 mb-3">
   <a href="{{ url_for('internamento') }}" class="btn btn-sm btn-light-soft"><i class="bi bi-arrow-left me-1"></i>Todos os boxes</a>
   {% if i.id_cliente %}<a href="{{ url_for('cliente', id_cliente=i.id_cliente) }}" class="btn btn-sm btn-light-soft"><i class="bi bi-person me-1"></i>Ficha do cliente</a>{% endif %}
+  <span class="flex-grow-1"></span>
+  <a href="{{ url_for('internamento_relatorio', internacao_id=i.id, ver=1) }}" target="_blank" class="btn btn-sm btn-light-soft"><i class="bi bi-printer me-1"></i>Imprimir relatório</a>
+  <a href="{{ url_for('internamento_relatorio', internacao_id=i.id) }}" target="_blank" class="btn btn-sm btn-primary"><i class="bi bi-file-earmark-pdf me-1"></i>Baixar PDF</a>
 </div>
 
 {% if not i.internado %}
