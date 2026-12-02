@@ -1,38 +1,71 @@
 {% extends "base.html" %}
-{% from "_mapa_macros.html" import chip, legenda %}
+{% from "_mapa_macros.html" import chip, bloco, legenda %}
 {% block title %}Mapa de execução · Internamento{% endblock %}
 {% block topbar_title %}Mapa de execução{% endblock %}
 {% block topbar_sub %}O que tem que ser feito em cada animal, hora a hora{% endblock %}
 
 {% block head %}
 <style>
+  /* Contadores do dia */
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; }
+  .kpi { border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: .6rem .8rem; display: flex; align-items: center; gap: .65rem; }
+  .kpi .ic { width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink: 0; }
+  .kpi b { font-family: Sora, Inter, sans-serif; font-size: 1.35rem; line-height: 1; display: block; }
+  .kpi small { color: var(--muted); font-size: .72rem; font-weight: 600; }
+  .kpi.fazer .ic { background: rgba(100,116,139,.14); color: #475569; }
+  .kpi.atras .ic { background: rgba(220,38,38,.12); color: #dc2626; }
+  .kpi.atras.tem { border-color: #dc2626; background: rgba(220,38,38,.05); }
+  .kpi.atras.tem b { color: #dc2626; }
+  .kpi.feitos .ic { background: rgba(22,163,74,.13); color: #16a34a; }
+  .kpi.canc .ic { background: rgba(100,116,139,.1); color: #64748b; }
+
+  /* Grade */
   .mapa-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
   .mapa { border-collapse: separate; border-spacing: 0; min-width: 100%; font-size: .8rem; }
-  .mapa th, .mapa td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: .35rem .3rem; vertical-align: middle; }
-  .mapa thead th { position: sticky; top: 0; background: var(--soft); font-weight: 700; text-align: center; font-variant-numeric: tabular-nums;
-    min-width: 66px; z-index: 2; font-size: .76rem; color: var(--muted); }
-  .mapa .fixa { position: sticky; left: 0; background: var(--card); z-index: 3; min-width: 230px; max-width: 260px; text-align: left; }
-  .mapa thead .fixa { background: var(--soft); z-index: 4; }
-  .mapa th.agora-col, .mapa td.agora-col { background: rgba(var(--acc-rgb), .12); }
+  .mapa th, .mapa td { border-bottom: 1px solid var(--line); padding: .3rem; vertical-align: top; }
+  .mapa td.cel { border-left: 1px dashed var(--line); min-width: 96px; }
+  .mapa thead th { position: sticky; top: 0; background: var(--card); font-weight: 700; text-align: center; font-variant-numeric: tabular-nums;
+    min-width: 96px; z-index: 2; font-size: .78rem; color: var(--ink); padding: .55rem .3rem; border-bottom: 2px solid var(--line); }
+  .mapa thead th.passada { color: var(--muted); font-weight: 500; }
+  .mapa td.passada { background: rgba(100,116,139,.045); }
   .mapa thead th.agora-col { color: var(--primary); }
-  .mapa td.cel { text-align: center; }
-  .mapa td.cel .dose-chip { margin: 1px 0; }
-  .mapa tr.animal td { background: var(--soft); font-weight: 600; }
+  .mapa thead th.agora-col .tag-agora { display: block; margin: 2px auto 0; width: max-content; font-size: .6rem; font-weight: 800; letter-spacing: .06em;
+    text-transform: uppercase; background: var(--acc); color: var(--acc-fg); border-radius: 6px; padding: 0 .35rem; }
+  .mapa td.agora-col { background: rgba(var(--acc-rgb), .13); }
+  .mapa .fixa { position: sticky; left: 0; background: var(--card); z-index: 3; min-width: 240px; max-width: 270px; text-align: left;
+    border-right: 2px solid var(--line); }
+  .mapa thead .fixa { z-index: 4; color: var(--muted); font-weight: 600; }
+  .mapa td.cel .dose-chip.blk + .dose-chip.blk { margin-top: 3px; }
+
+  /* Cabeçalho do animal */
+  .mapa tr.animal td { background: var(--soft); border-top: 10px solid var(--card); padding: .55rem .6rem; vertical-align: middle; }
+  .mapa tr.animal:first-child td { border-top: 0; }
   .mapa tr.animal td.fixa { background: var(--soft); }
-  .barra { display: inline-block; width: 5px; height: 30px; border-radius: 3px; margin-right: .55rem; vertical-align: middle; }
-  .animal-nome { font-family: Sora, Inter, sans-serif; text-transform: uppercase; letter-spacing: .02em; }
-  .animal-box { font-size: .7rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .avatar { width: 36px; height: 36px; border-radius: 10px; color: #fff; font-family: Sora, Inter, sans-serif; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 1rem; }
+  .animal-nome { font-family: Sora, Inter, sans-serif; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; line-height: 1.15; }
+  .animal-box { font-size: .68rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .contas { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+  .conta { display: inline-flex; align-items: center; gap: .25rem; font-size: .72rem; font-weight: 600; border-radius: 999px; padding: .12rem .5rem;
+    background: var(--card); border: 1px solid var(--line); }
+  .conta.r { color: #dc2626; border-color: rgba(220,38,38,.4); }
+  .conta.g { color: #15803d; border-color: rgba(22,163,74,.4); }
+
+  /* Linha da prescrição */
   .presc-tit { font-weight: 600; line-height: 1.25; }
-  .presc-sub { font-size: .7rem; color: var(--muted); }
+  .presc-sub { font-size: .7rem; color: var(--muted); margin-top: 1px; }
   .mapa tr.inativa .presc-tit { text-decoration: line-through; color: var(--muted); }
+  .mapa tr.presc:hover td { background-color: rgba(var(--acc-rgb), .05); }
+
   .faixa-atraso { background: #dc2626; color: #fff; border-radius: 14px; padding: .7rem 1rem; }
   .faixa-atraso .dose-chip.atrasada { background: #fff; color: #dc2626; border-color: #fff; animation: none; }
   .so-print { display: none; }
-  .resumo-animal { font-size: .72rem; font-weight: 400; color: var(--muted); margin-top: .2rem; }
+  @media (max-width: 767px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 575px) {
-    .mapa .fixa { min-width: 140px; max-width: 150px; }
-    .mapa thead th { min-width: 58px; }
+    .mapa .fixa { min-width: 150px; max-width: 160px; }
+    .mapa thead th, .mapa td.cel { min-width: 88px; }
     .faixa-atraso .item { display: block !important; }
+    .avatar { display: none; }
   }
   @media print {
     @page { size: A4 landscape; margin: 10mm; }
@@ -78,16 +111,29 @@
 </div>
 {% endif %}
 
+{% set t_atras = linhas|sum(attribute='n_atrasadas') %}
+{% set t_pend = linhas|sum(attribute='n_pendentes') %}
+<div class="kpis mb-3 no-print">
+  <div class="kpi fazer"><span class="ic"><i class="bi bi-hourglass-split"></i></span><div><b>{{ t_pend - t_atras }}</b><small>A fazer</small></div></div>
+  <div class="kpi atras {{ 'tem' if t_atras }}"><span class="ic"><i class="bi bi-exclamation-triangle-fill"></i></span><div><b>{{ t_atras }}</b><small>Passaram do horário</small></div></div>
+  <div class="kpi feitos"><span class="ic"><i class="bi bi-check-circle-fill"></i></span><div><b>{{ linhas|sum(attribute='n_feitas') }}</b><small>Feitos</small></div></div>
+  <div class="kpi canc"><span class="ic"><i class="bi bi-x-circle"></i></span><div><b>{{ linhas|sum(attribute='n_canceladas') }}</b><small>Cancelados</small></div></div>
+</div>
+
 <div class="d-flex flex-wrap align-items-center gap-2 mb-2 no-print">{{ legenda() }}</div>
 
 {% set cores = ['#2563eb', '#16a34a', '#d97706', '#db2777', '#7c3aed', '#0891b2', '#dc2626', '#65a30d'] %}
+{% set dia_passado = dia < hoje %}
 {% if linhas %}
 <div class="mapa-wrap mb-3">
   <table class="mapa">
     <thead>
       <tr>
         <th class="fixa">Animal / prescrição</th>
-        {% for h in range(24) %}<th class="{{ 'agora-col' if h == hora_agora }}">{{ '%02d'|format(h) }}:00</th>{% endfor %}
+        {% for h in range(24) %}
+        {% set passada = dia_passado or (hora_agora is not none and h < hora_agora) %}
+        <th class="{{ 'agora-col' if h == hora_agora }} {{ 'passada' if passada }}">{{ '%02d'|format(h) }}:00{% if h == hora_agora %}<span class="tag-agora">agora</span>{% endif %}</th>
+        {% endfor %}
       </tr>
     </thead>
     <tbody>
@@ -95,33 +141,39 @@
       {% set cor = cores[loop.index0 % cores|length] %}
       <tr class="animal">
         <td class="fixa">
-          <a href="{{ url_for('internamento_ver', internacao_id=a.id) }}#prescricoes" class="text-reset d-flex align-items-center">
-            <span class="barra" style="background:{{ cor }}"></span>
-            <span><span class="animal-nome">{{ a.pet }}</span>
-              <span class="d-block animal-box">{{ ('box ' ~ a.box) if a.box else 'sem box' }}{% if not a.internado %} · {{ a.saida_rotulo }}{% endif %}</span></span>
-            {% if a.n_atrasadas %}<span class="pill pill-red ms-auto">{{ a.n_atrasadas }}<i class="bi bi-exclamation-triangle-fill"></i></span>{% endif %}
+          <a href="{{ url_for('internamento_ver', internacao_id=a.id) }}#prescricoes" class="text-reset d-flex align-items-center gap-2" title="Abrir a ficha">
+            <span class="avatar" style="background:{{ cor }}">{{ a.pet[:1]|upper }}</span>
+            <span style="min-width:0"><span class="animal-nome d-block text-truncate">{{ a.pet }}</span>
+              <span class="d-block animal-box">{{ ('box ' ~ a.box) if a.box else 'sem box' }}{% if a.especie %} · {{ a.especie }}{% endif %}{% if not a.internado %} · {{ a.saida_rotulo }}{% endif %}</span></span>
           </a>
-          <div class="resumo-animal">
-            {% if not a.prescricoes %}Sem prescrição.{% else %}{{ a.n_pendentes }} a fazer neste dia{% endif %}
-            {% if a.internado %}<a href="{{ url_for('internamento_ver', internacao_id=a.id) }}#prescricoes" class="ms-1 no-print"><i class="bi bi-plus-circle me-1"></i>Prescrever</a>{% endif %}
+          <div class="contas mt-2">
+            {% if not a.prescricoes %}<span class="text-muted small">Sem prescrição neste dia.</span>
+            {% else %}
+              {% if a.n_atrasadas %}<span class="conta r" title="Passaram do horário"><i class="bi bi-exclamation-triangle-fill"></i>{{ a.n_atrasadas }}</span>{% endif %}
+              <span class="conta" title="A fazer"><i class="bi bi-hourglass-split"></i>{{ a.n_pendentes - a.n_atrasadas }}</span>
+              <span class="conta g" title="Feitos"><i class="bi bi-check-circle-fill"></i>{{ a.n_feitas }}</span>
+              {% if a.n_canceladas %}<span class="conta" title="Cancelados"><i class="bi bi-x-circle"></i>{{ a.n_canceladas }}</span>{% endif %}
+            {% endif %}
+            {% if a.internado %}<a href="{{ url_for('internamento_ver', internacao_id=a.id) }}#prescricoes" class="conta text-reset no-print" title="Nova prescrição"><i class="bi bi-plus-lg"></i>Prescrever</a>{% endif %}
           </div>
         </td>
         <td colspan="24"></td>
       </tr>
       {% for p in a.prescricoes %}
-      <tr class="{{ 'inativa' if not p.ativa }}">
-        <td class="fixa" style="border-left:5px solid {{ cor }}">
+      <tr class="presc {{ 'inativa' if not p.ativa }}">
+        <td class="fixa" style="box-shadow: inset 4px 0 0 {{ cor }}; padding-left:.8rem">
           <div class="d-flex gap-1 align-items-start">
             <div class="flex-grow-1" style="min-width:0">
               <div class="presc-tit">{{ p.titulo }}</div>
-              <div class="presc-sub">{{ p.frequencia }}{% if not p.ativa %} · suspensa{% elif p.sem_fim %} · até suspender{% elif p.fim %} · até {{ p.fim[:5] }}{% endif %}{% if p.obs %} · {{ p.obs|truncate(40) }}{% endif %}</div>
+              <div class="presc-sub"><i class="bi bi-arrow-repeat me-1"></i>{{ p.frequencia }}{% if not p.ativa %} · <span class="text-danger">suspensa</span>{% elif p.sem_fim %} · até suspender{% elif p.fim %} · até {{ p.fim[:5] }}{% endif %}{% if p.obs %} · {{ p.obs|truncate(40) }}{% endif %}</div>
             </div>
             {% if p.ativa %}<button type="button" class="btn btn-xs btn-link text-muted p-0 susp-btn no-print" data-id="{{ p.id }}" data-titulo="{{ a.pet|title }} · {{ p.titulo }}" title="Suspender prescrição"><i class="bi bi-slash-circle"></i></button>{% endif %}
           </div>
         </td>
         {% for h in range(24) %}
-        <td class="cel {{ 'agora-col' if h == hora_agora }}">
-          {% for d in p.horas.get(h, []) %}{{ chip(d, p.titulo, a.pet|title) }}{% endfor %}
+        {% set passada = dia_passado or (hora_agora is not none and h < hora_agora) %}
+        <td class="cel {{ 'agora-col' if h == hora_agora }} {{ 'passada' if passada }}">
+          {% for d in p.horas.get(h, []) %}{{ bloco(d, p.titulo, a.pet|title) }}{% endfor %}
         </td>
         {% endfor %}
       </tr>
@@ -138,7 +190,7 @@
 <!-- ─── Versão para imprimir (detalhada) ─── -->
 <div class="so-print">
   <h2 style="font-size:15pt;margin:0 0 2mm">Mapa de execução · {{ dia.strftime('%d/%m/%Y') }}</h2>
-  <div style="font-size:9pt;color:#555;margin-bottom:5mm">Emitido em {{ emitido }} por {{ usuario }}. Horários de Brasília. Tolerância: 30 min antes ou depois do previsto.</div>
+  <div style="font-size:9pt;color:#555;margin-bottom:5mm">Emitido em {{ emitido }} por {{ usuario }}. Horários de Brasília. Tolerância: {{ tolerancia }} min antes ou depois do previsto.</div>
   {% for a in linhas if a.prescricoes %}
   <table class="det">
     <thead>

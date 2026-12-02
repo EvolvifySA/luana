@@ -828,7 +828,7 @@ def soro_acao(soro_id, acao, vet="", usuario=""):
 # a hora reais, para comparar com o previsto. Horário não se muda: só se cancela
 # (com motivo), e tudo vai para o histórico.
 
-TOLERANCIA_MIN = 30           # até 30 min antes/depois conta como "no horário"
+TOLERANCIA_MIN = 20           # até 20 min antes/depois conta como "no horário"; passou disso, atrasado
 HORIZONTE_H = 48              # prescrição sem fim: horários gerados até 48h à frente
 MAX_DIAS = 60
 TIPOS_PRESCRICAO = {
@@ -1016,6 +1016,13 @@ def _minutos_txt(seg):
     return fmt_duracao(abs(int(seg)))
 
 
+def _compacto(seg):
+    """9h16 / 45min — para caber no bloquinho do mapa."""
+    m = abs(int(seg)) // 60
+    h, m = divmod(m, 60)
+    return f"{h}h{m:02d}" if h else f"{m}min"
+
+
 def _map_dose(r):
     prev = local(r["scheduled_at"])
     agora_db = r["agora_db"]
@@ -1026,6 +1033,7 @@ def _map_dose(r):
         "previsto_iso": prev.isoformat(), "hora": prev.hour,
         "status": r["status"], "por": r.get("done_by") or "", "obs": r.get("note") or "",
         "feito_em": "", "feito_dia": "", "situacao": "", "aviso": "",
+        "por_curto": (r.get("done_by") or "").split(" ")[0], "curto": "",
     }
     if r["status"] == "feito":
         feito = local(r["done_at"])
@@ -1033,20 +1041,25 @@ def _map_dose(r):
         dif = (r["done_at"] - r["scheduled_at"]).total_seconds()
         if dif > TOLERANCIA_MIN * 60:
             d["situacao"], d["aviso"] = "feito_atraso", f"Feito com {_minutos_txt(dif)} de atraso"
+            d["curto"] = f"Feito {d['feito_em']} · +{_compacto(dif)}"
         elif dif < -TOLERANCIA_MIN * 60:
             d["situacao"], d["aviso"] = "feito_antes", f"Feito {_minutos_txt(dif)} antes do horário"
+            d["curto"] = f"Feito {d['feito_em']} · −{_compacto(dif)}"
         else:
             d["situacao"], d["aviso"] = "feito", "Feito no horário"
+            d["curto"] = f"Feito {d['feito_em']}"
     elif r["status"] == "cancelado":
         d["situacao"], d["aviso"] = "cancelado", "Cancelado" + (f": {r['note']}" if r.get("note") else "")
+        d["curto"] = "Cancelado"
     else:
         dif = (agora_db - r["scheduled_at"]).total_seconds()
         if dif > TOLERANCIA_MIN * 60:
             d["situacao"], d["aviso"] = "atrasada", f"Passou do horário ({_minutos_txt(dif)} de atraso)"
+            d["curto"] = f"Atrasado {_compacto(dif)}"
         elif dif >= -TOLERANCIA_MIN * 60:
-            d["situacao"], d["aviso"] = "agora", "Está na hora"
+            d["situacao"], d["aviso"], d["curto"] = "agora", "Está na hora", "Fazer agora"
         else:
-            d["situacao"], d["aviso"] = "futura", f"Daqui a {_minutos_txt(dif)}"
+            d["situacao"], d["aviso"], d["curto"] = "futura", f"Daqui a {_minutos_txt(dif)}", "A fazer"
     return d
 
 
@@ -1132,6 +1145,8 @@ def mapa(dia):
         todas = [d for p in i["prescricoes"] for d in p["doses_dia"]]
         i["n_atrasadas"] = sum(1 for d in todas if d["situacao"] == "atrasada")
         i["n_pendentes"] = sum(1 for d in todas if d["status"] == "pendente")
+        i["n_feitas"] = sum(1 for d in todas if d["status"] == "feito")
+        i["n_canceladas"] = sum(1 for d in todas if d["status"] == "cancelado")
         out.append(i)
     return out
 

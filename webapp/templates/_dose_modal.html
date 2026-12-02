@@ -8,10 +8,29 @@
   .dose-chip.futura { color: var(--muted); }
   .dose-chip.agora { background: #2563eb; border-color: #2563eb; color: #fff; }
   .dose-chip.atrasada { background: #dc2626; border-color: #dc2626; color: #fff; animation: pisca 1.6s ease-in-out infinite; }
-  .dose-chip.feito { background: rgba(22,163,74,.12); border-color: rgba(22,163,74,.5); color: #15803d; }
-  .dose-chip.feito_atraso { background: rgba(217,119,6,.14); border-color: rgba(217,119,6,.55); color: #b45309; }
-  .dose-chip.feito_antes { background: rgba(124,58,237,.12); border-color: rgba(124,58,237,.5); color: #6d28d9; }
-  .dose-chip.cancelado { color: var(--muted); text-decoration: line-through; background: var(--soft); }
+  .dose-chip.feito { background: #16a34a; border-color: #16a34a; color: #fff; }
+  .dose-chip.feito_atraso { background: #d97706; border-color: #d97706; color: #fff; }
+  .dose-chip.feito_antes { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+  .dose-chip.cancelado { color: var(--muted); background: var(--soft); border-style: dashed; }
+  .dose-chip .chip-extra { font-weight: 500; opacity: .9; }
+  /* Bloquinho do mapa */
+  .dose-chip.blk { display: flex; flex-direction: column; align-items: stretch; gap: 1px; width: 100%; min-width: 84px;
+    padding: .3rem .45rem; border-radius: 9px; border-width: 1px; border-left-width: 4px; text-align: left; white-space: nowrap; }
+  .blk .blk-h { display: flex; justify-content: space-between; align-items: center; font-size: .8rem; font-weight: 700; }
+  .blk .blk-h i { font-size: .78rem; }
+  .blk .blk-s { font-size: .68rem; font-weight: 600; opacity: .95; }
+  .blk .blk-p { font-size: .66rem; font-weight: 500; opacity: .8; overflow: hidden; text-overflow: ellipsis; }
+  .blk .blk-p i { margin-right: 2px; }
+  .dose-chip.blk.futura { border-color: var(--line); border-left-color: #94a3b8; color: var(--ink); }
+  .dose-chip.blk.futura .blk-s { color: var(--muted); }
+  .dose-chip.blk.agora { border-left-color: #1e40af; }
+  .dose-chip.blk.atrasada { border-left-color: #7f1d1d; }
+  .dose-chip.blk.feito { background: #16a34a; border-color: #16a34a; border-left-color: #14532d; color: #fff; }
+  .dose-chip.blk.feito_atraso { background: #d97706; border-color: #d97706; border-left-color: #7c2d12; color: #fff; }
+  .dose-chip.blk.feito_antes { background: #7c3aed; border-color: #7c3aed; border-left-color: #4c1d95; color: #fff; }
+  .dose-chip.blk.cancelado { text-decoration: none; background: repeating-linear-gradient(135deg, var(--soft), var(--soft) 6px, transparent 6px, transparent 12px);
+    border-color: var(--line); border-left-color: #64748b; border-style: solid; color: var(--muted); }
+  .dose-chip.blk.cancelado .blk-h { text-decoration: line-through; }
   @keyframes pisca { 50% { box-shadow: 0 0 0 3px rgba(220,38,38,.25); } }
   @media print { .dose-chip { animation: none; } }
   .dose-legenda { display: flex; flex-wrap: wrap; gap: .4rem .8rem; font-size: .74rem; color: var(--muted); }
@@ -105,7 +124,7 @@ document.addEventListener('click', function (ev) {
 (function () {
   var modal = document.getElementById('doseModal');
   if (!modal) return;
-  var TOL = {{ tolerancia|default(30) }} * 60 * 1000;
+  var TOL = {{ tolerancia|default(20) }} * 60 * 1000;
   var atual = null;
   function agoraLocal() {
     var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset());

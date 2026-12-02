@@ -86,6 +86,7 @@ def register_internacao_routes(app):
             presc, doses = [], []
         return render_template("internamento_ver.html", i=i, eventos=idb.eventos(internacao_id),
                                prescricoes=presc, doses=doses, tipos_presc=idb.TIPOS_PRESCRICAO,
+                               tolerancia=idb.TOLERANCIA_MIN,
                                intervalos=idb.INTERVALOS,
                                anexos=idb.listar_anexos(internacao_id),
                                tipos=idb.TIPOS_EVENTO, manuais=idb.TIPOS_MANUAIS, vias=idb.VIAS,
@@ -219,7 +220,7 @@ def register_internacao_routes(app):
                                ontem=dia - timedelta(days=1), amanha=dia + timedelta(days=1),
                                hora_agora=idb.agora().hour if dia == hoje else None,
                                agora=idb.agora().strftime("%Y-%m-%dT%H:%M"), usuario=_usuario(),
-                               emitido=idb.agora().strftime("%d/%m/%Y às %H:%M"))
+                               emitido=idb.agora().strftime("%d/%m/%Y às %H:%M"), tolerancia=idb.TOLERANCIA_MIN)
 
     @app.route("/internamento/<internacao_id>/prescricao", methods=["POST"])
     def internamento_prescrever(internacao_id):

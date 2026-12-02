@@ -6,6 +6,21 @@
         data-feito="{{ (d.feito_dia ~ ' ' ~ d.feito_em) if d.feito_em }}" data-por="{{ d.por }}" data-obs="{{ d.obs }}">
   <i class="bi {{ {'feito': 'bi-check2', 'feito_atraso': 'bi-check2', 'feito_antes': 'bi-check2', 'atrasada': 'bi-exclamation-triangle-fill',
                    'agora': 'bi-bell-fill', 'cancelado': 'bi-x-lg', 'futura': 'bi-clock'}[d.situacao] }}"></i>{{ texto or d.previsto }}
+  {%- if d.status != 'pendente' %}<span class="chip-extra">· {{ d.curto }}{% if d.por_curto %} · {{ d.por_curto }}{% endif %}</span>{% endif %}
+</button>
+{%- endmacro %}
+
+{# Bloquinho do mapa: horário previsto + o que aconteceu (feito às, cancelado, atrasado) + quem. #}
+{% macro bloco(d, titulo, pet='') -%}
+<button type="button" class="dose-chip blk {{ d.situacao }}" title="{{ d.aviso }}{% if d.por %} — {{ d.por }}{% endif %}"
+        data-id="{{ d.id }}" data-titulo="{{ titulo }}" data-pet="{{ pet }}"
+        data-previsto="{{ d.previsto_dia }} às {{ d.previsto }}" data-iso="{{ d.previsto_iso }}"
+        data-status="{{ d.status }}" data-situacao="{{ d.situacao }}" data-aviso="{{ d.aviso }}"
+        data-feito="{{ (d.feito_dia ~ ' ' ~ d.feito_em) if d.feito_em }}" data-por="{{ d.por }}" data-obs="{{ d.obs }}">
+  <span class="blk-h">{{ d.previsto }}<i class="bi {{ {'feito': 'bi-check-circle-fill', 'feito_atraso': 'bi-check-circle-fill', 'feito_antes': 'bi-check-circle-fill',
+       'atrasada': 'bi-exclamation-triangle-fill', 'agora': 'bi-bell-fill', 'cancelado': 'bi-x-circle-fill', 'futura': 'bi-circle'}[d.situacao] }}"></i></span>
+  <span class="blk-s">{{ d.curto }}</span>
+  {% if d.por_curto and d.status != 'pendente' %}<span class="blk-p"><i class="bi bi-person"></i>{{ d.por_curto }}</span>{% endif %}
 </button>
 {%- endmacro %}
 
