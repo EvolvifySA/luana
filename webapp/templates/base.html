@@ -67,8 +67,12 @@
     .topnav .brand .ponto { width: 10px; height: 10px; border-radius: 50%; background: var(--acc); display: inline-block; margin-left: 2px; }
     .brand-nome { font-weight: 600; font-size: .92rem; line-height: 1.1; color: color-mix(in srgb, var(--nav-fg) 82%, transparent); max-width: 200px;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .topnav .plat-ico { width: 32px; height: 32px; border-radius: 9px; flex: none; display: flex; align-items: center; justify-content: center;
-      background: var(--acc); color: var(--acc-fg); font-family: Sora, Inter, sans-serif; font-weight: 700; font-size: 1.05rem; }
+    /* Logo AtraVet (igual à da tela de login): "A" branco com ponto verde-limão, em caixa escura. */
+    .topnav .plat-ico { width: 34px; height: 34px; border-radius: 10px; flex: none; display: flex; align-items: center; justify-content: center;
+      background: #0b0c0e; border: 1px solid #262a31; }
+    .topnav .plat-ico .marca-a { font: 700 1.05rem Sora, Inter, sans-serif; color: #f2f3ee; position: relative; line-height: 1; }
+    .topnav .plat-ico .marca-a::after { content: ""; position: absolute; width: 6px; height: 6px; border-radius: 50%;
+      background: #bef264; right: -7px; bottom: 2px; }
     .topnav .plat-nome { font-family: Sora, Inter, sans-serif; font-weight: 700; font-size: 1.05rem; color: var(--nav-fg); letter-spacing: -.01em; white-space: nowrap; }
     .topnav .brand-sep { width: 1px; height: 22px; background: color-mix(in srgb, var(--nav-fg) 22%, transparent); margin: 0 .15rem; flex: none; }
     .topnav .brand .logo-box { width: 30px; height: 30px; border-radius: 8px; }
@@ -270,7 +274,7 @@
   {% set plataforma = PLATAFORMA or 'AtraVet' %}
   {% set personalizado = logo_sis or (APP_MARCA and APP_MARCA != plataforma) %}
   <a class="brand" href="{{ url_for('dashboard') }}" title="{{ plataforma }}{% if personalizado %} · {{ APP_MARCA }}{% endif %}">
-    <span class="plat-ico" aria-hidden="true">{{ plataforma[:1] }}</span>
+    <span class="plat-ico" aria-hidden="true"><span class="marca-a">A</span></span>
     <span class="plat-nome">{{ plataforma }}</span>
     {% if personalizado %}
     <span class="brand-sep"></span>

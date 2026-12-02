@@ -9,160 +9,216 @@
 {% block content %}
 {% set nome = cliente.nome if cliente else 'Cliente não encontrado' %}
 
-<!-- Cabeçalho -->
-<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
-  <div>
-    <div class="breadcrumb-mini mb-2">
-      <a href="{{ url_for('dashboard') }}">Início</a> ›
-      <a href="{{ url_for('clientes') }}">Clientes</a> ›
-      <span class="text-dark">{{ nome.split(' ')[:2]|join(' ') }}</span>
+<style>
+  .cli-topo { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+  .cli-nome { font-family: Sora, Inter, sans-serif; font-size: 1.45rem; font-weight: 600; line-height: 1.15; margin: 0; }
+  .cli-meta { display: flex; flex-wrap: wrap; gap: .35rem 1rem; font-size: .84rem; color: var(--muted); margin-top: .3rem; }
+  .cli-meta b { color: var(--ink); font-weight: 600; }
+  .cli-meta a { color: var(--ink); }
+  .contato { display: inline-flex; align-items: center; gap: .4rem; padding: .45rem .8rem; border-radius: 10px; font-size: .84rem;
+    font-weight: 600; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  .contato:hover { border-color: var(--acc); }
+  .contato.zap { background: #25d366; border-color: #25d366; color: #fff; }
+  .resumo { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .6rem; }
+  .resumo > div { background: var(--soft); border-radius: 12px; padding: .6rem .85rem; }
+  .resumo .k { font-size: .72rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .resumo .v { font-family: Sora, Inter, sans-serif; font-size: 1.15rem; font-weight: 600; }
+  .pet { border: 1px solid var(--line); border-radius: 14px; padding: .9rem 1rem; }
+  .pet.ativo { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc) inset; }
+  .pet-nome { font-family: Sora, Inter, sans-serif; font-weight: 600; font-size: 1.08rem; text-transform: capitalize; }
+  .pet-meta { font-size: .8rem; color: var(--muted); }
+  .pet-meta span + span::before { content: "·"; margin: 0 .35rem; }
+  .abas-pet { display: flex; flex-wrap: wrap; gap: .15rem; border-top: 1px solid var(--line); margin-top: .75rem; padding-top: .55rem; }
+  .abas-pet a { font-size: .78rem; font-weight: 600; padding: .3rem .6rem; border-radius: 8px; color: var(--muted); }
+  .abas-pet a:hover { background: var(--soft); color: var(--ink); }
+  .abas-pet a.on { background: rgba(var(--acc-rgb), .18); color: var(--primary); }
+  .tl { max-height: 560px; overflow: auto; }
+  .tl-item { display: flex; gap: .7rem; padding: .6rem 1rem; border-bottom: 1px solid var(--line); color: var(--ink); }
+  .tl-item:hover { background: var(--soft); }
+  .tl-ico { width: 32px; height: 32px; border-radius: 9px; background: var(--soft); display: flex; align-items: center; justify-content: center; flex: none; }
+  .tl-data { font-size: .72rem; color: var(--muted); white-space: nowrap; }
+</style>
+
+<div class="breadcrumb-mini mb-2">
+  <a href="{{ url_for('dashboard') }}">Início</a> › <a href="{{ url_for('clientes') }}">Clientes</a> ›
+  <span class="text-dark">{{ nome.split(' ')[:2]|join(' ') }}</span>
+</div>
+
+<!-- Cabeçalho do cliente -->
+<div class="card mb-3">
+  <div class="card-body">
+    <div class="cli-topo">
+      {{ avatar(nome, 'azul', 56) }}
+      <div class="flex-grow-1" style="min-width:240px">
+        <h4 class="cli-nome">{{ nome }}</h4>
+        {% if cliente %}
+        <div class="cli-meta">
+          {% if cliente.cpf %}<span><i class="bi bi-credit-card-2-front me-1"></i>CPF <b>{{ cliente.cpf }}</b></span>{% endif %}
+          {% if cliente.celular or cliente.telefone %}<span><i class="bi bi-telephone me-1"></i><b>{{ cliente.celular or cliente.telefone }}</b></span>{% endif %}
+          {% if cliente.email %}<span><i class="bi bi-envelope me-1"></i><a href="mailto:{{ cliente.email }}">{{ cliente.email }}</a></span>{% endif %}
+          {% if cliente.data_cadastro %}<span><i class="bi bi-calendar3 me-1"></i>Cliente desde {{ cliente.data_cadastro }}</span>{% endif %}
+        </div>
+        {% if endereco_linha %}
+        <div class="cli-meta"><span><i class="bi bi-geo-alt me-1"></i>{{ endereco_linha }}{% if cliente.cep %} · CEP {{ cliente.cep }}{% endif %}</span></div>
+        {% endif %}
+        {% endif %}
+      </div>
+      <div class="d-flex flex-wrap gap-2 align-items-center">
+        {% if zap %}<a class="contato zap" href="{{ zap }}" target="_blank"><i class="bi bi-whatsapp"></i>WhatsApp</a>{% endif %}
+        {% if tel %}<a class="contato" href="{{ tel }}"><i class="bi bi-telephone"></i>Ligar</a>{% endif %}
+        {% if mapa %}<a class="contato" href="{{ mapa }}" target="_blank"><i class="bi bi-map"></i>Mapa</a>{% endif %}
+        {% if cliente %}
+        <a href="{{ url_for('editar_cliente', id_cliente=id_cliente) }}" class="contato"><i class="bi bi-pencil"></i>Editar</a>
+        <div class="dropdown">
+          <button class="contato" data-bs-toggle="dropdown" title="Mais opções"><i class="bi bi-three-dots"></i></button>
+          <ul class="dropdown-menu dropdown-menu-end">
+            <li><a class="dropdown-item" href="{{ url_for('atendimento', acao='agendamento', q=cliente.nome) }}"><i class="bi bi-calendar-plus me-2"></i>Agendar visita</a></li>
+            <li><hr class="dropdown-divider"></li>
+            <li>
+              <form method="post" action="{{ url_for('apagar_cliente', id_cliente=id_cliente) }}" class="m-0"
+                    onsubmit="return confirm('Apagar este cliente e TODOS os seus animais e prontuários?\n\nTickets e receitas no histórico financeiro impedem a exclusão.\n\nEsta ação não pode ser desfeita.');">
+                <button type="submit" class="dropdown-item text-danger"><i class="bi bi-trash me-2"></i>Apagar cliente</button>
+              </form>
+            </li>
+          </ul>
+        </div>
+        {% endif %}
+      </div>
     </div>
-    <div class="d-flex align-items-center gap-3">
-      {{ avatar(nome, 'azul', 52) }}
-      <h4 class="fw-bold mb-0">{{ nome }}</h4>
+
+    {% if cliente %}
+    <div class="resumo mt-3">
+      <div><div class="k">Pets</div><div class="v">{{ resumo.pets }}</div></div>
+      <div><div class="k">Última visita</div><div class="v">{{ resumo.ultima or '—' }}</div></div>
+      <div><div class="k">Total pago</div><div class="v">R$ {{ brl(resumo.pago or 0) }}</div></div>
+      <div><div class="k">Em aberto</div><div class="v {{ 'text-warning' if resumo.pendente }}">R$ {{ brl(resumo.pendente or 0) }}</div></div>
+      <div><div class="k">Internações</div><div class="v">{{ resumo.internacoes }}</div></div>
     </div>
-  </div>
-  <div class="d-flex gap-2">
-    <a href="{{ url_for('novo_animal', id_cliente=id_cliente) }}" target="_blank" class="btn btn-success"><i class="bi bi-plus-lg me-1"></i>Novo Animal</a>
-    {% if cliente %}
-    <a href="{{ url_for('editar_cliente', id_cliente=id_cliente) }}" target="_blank" class="btn btn-outline-primary"><i class="bi bi-pencil me-1"></i>Editar</a>
-    {% endif %}
-    {% if cliente %}
-    <form method="post" action="{{ url_for('apagar_cliente', id_cliente=id_cliente) }}" class="d-inline"
-          onsubmit="return confirm('Apagar este cliente e TODOS os seus animais e prontuários?\n\nTickets e receitas no histórico financeiro impedem a exclusão.\n\nEsta ação não pode ser desfeita.');">
-      <button type="submit" class="btn btn-outline-danger"><i class="bi bi-trash me-1"></i>Apagar cliente</button>
-    </form>
     {% endif %}
   </div>
 </div>
 
 <div class="row g-3 mb-3">
-  <!-- Dados do cliente -->
-  <div class="col-lg-5">
-    <div class="card h-100">
-      <div class="card-header"><i class="bi bi-person-vcard me-2 text-azul"></i>Dados do cliente</div>
-      <div class="card-body py-2">
-        {% if cliente %}
-          {% if cliente.cpf %}<div class="info-row"><div class="ic"><i class="bi bi-credit-card-2-front"></i></div><div><div class="k">CPF</div><div class="v">{{ cliente.cpf }}</div></div></div>{% endif %}
-          {% if cliente.celular %}<div class="info-row"><div class="ic"><i class="bi bi-whatsapp"></i></div><div><div class="k">Celular / WhatsApp</div><div class="v">{{ cliente.celular }}</div></div></div>{% endif %}
-          {% if cliente.email %}<div class="info-row"><div class="ic"><i class="bi bi-envelope"></i></div><div><div class="k">E-mail</div><div class="v">{{ cliente.email }}</div></div></div>{% endif %}
-          {% if cliente.endereco %}<div class="info-row"><div class="ic"><i class="bi bi-geo-alt"></i></div><div><div class="k">Endereço</div><div class="v">{{ cliente.endereco }}{% if cliente.numero %}, {{ cliente.numero }}{% endif %}</div></div></div>{% endif %}
-          {% if cliente.bairro %}<div class="info-row"><div class="ic"><i class="bi bi-geo"></i></div><div><div class="k">Bairro</div><div class="v">{{ cliente.bairro }}</div></div></div>{% endif %}
-          {% if cliente.cidade %}<div class="info-row"><div class="ic"><i class="bi bi-buildings"></i></div><div><div class="k">Cidade</div><div class="v">{{ cliente.cidade }}</div></div></div>{% endif %}
-          {% if cliente.estado %}<div class="info-row"><div class="ic"><i class="bi bi-flag"></i></div><div><div class="k">Estado</div><div class="v">{{ cliente.estado }}</div></div></div>{% endif %}
-          {% if cliente.cep %}<div class="info-row"><div class="ic"><i class="bi bi-mailbox"></i></div><div><div class="k">CEP</div><div class="v">{{ cliente.cep }}</div></div></div>{% endif %}
-          <div class="info-row"><div class="ic"><i class="bi bi-calendar3"></i></div><div><div class="k">Cliente desde</div><div class="v">{{ cliente.data_cadastro or '—' }} · ID {{ id_cliente }}</div></div></div>
-        {% else %}<p class="text-muted py-3">Dados não encontrados.</p>{% endif %}
-      </div>
-    </div>
-  </div>
-
-  <!-- Animais -->
+  <!-- Pets -->
   <div class="col-lg-7">
     <div class="card h-100">
-      <div class="card-header"><i class="bi bi-heart-pulse me-2 text-azul"></i>Animais ({{ animais|length }})</div>
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-heart-pulse me-2 text-azul"></i>Pets ({{ animais|length }})</span>
+        <a href="{{ url_for('novo_animal', id_cliente=id_cliente) }}" class="btn btn-sm btn-success"><i class="bi bi-plus-lg me-1"></i>Novo pet</a>
+      </div>
       <div class="card-body">
         {% if animais %}
         <div class="d-flex flex-column gap-2">
           {% for animal in animais %}
           {% set aid = animal.get('id_animal') or animal.get('id') or '' %}
           {% set nome_a = animal.get('nome_animal') or animal.get('nome') or '?' %}
-          <div class="p-3 rounded-3 {% if aid == id_animal_ativo %}border border-primary{% else %}border{% endif %}" style="border-color:var(--line)!important">
+          {% set intern = internado_por_animal.get(aid) %}
+          <div class="pet {{ 'ativo' if aid == id_animal_ativo }}">
             <div class="d-flex align-items-start gap-3">
               {% set fv = fotos_pets.get(aid) if fotos_pets else none %}
               <form method="post" enctype="multipart/form-data" action="{{ url_for('cliente_foto_pet', id_cliente=id_cliente, id_animal=aid) }}" class="m-0 position-relative" title="{{ 'Trocar foto' if fv else 'Colocar foto' }}">
                 <label style="cursor:pointer;margin:0">
-                  {% if fv %}<img src="{{ url_for('portal_foto_pet', id_animal=aid, v=fv) }}" alt="" style="width:46px;height:46px;border-radius:50%;object-fit:cover;display:block">
-                  {% else %}<span class="avatar avatar-soft" style="width:46px;height:46px;font-size:1.2rem"><i class="bi bi-heart-pulse"></i></span>{% endif %}
-                  <span style="position:absolute;right:-4px;bottom:-4px;width:20px;height:20px;border-radius:50%;background:var(--primary);color:#fff;font-size:.65rem;display:flex;align-items:center;justify-content:center;border:2px solid #fff"><i class="bi bi-camera-fill"></i></span>
+                  {% if fv %}<img src="{{ url_for('portal_foto_pet', id_animal=aid, v=fv) }}" alt="" style="width:54px;height:54px;border-radius:50%;object-fit:cover;display:block">
+                  {% else %}<span class="avatar avatar-soft" style="width:54px;height:54px;font-size:1.3rem"><i class="bi bi-heart-pulse"></i></span>{% endif %}
+                  <span style="position:absolute;right:-3px;bottom:-3px;width:20px;height:20px;border-radius:50%;background:var(--primary);color:#fff;font-size:.65rem;display:flex;align-items:center;justify-content:center;border:2px solid var(--card)"><i class="bi bi-camera-fill"></i></span>
                   <input type="file" name="foto" accept="image/png,image/jpeg,image/webp" hidden onchange="this.form.submit()">
                 </label>
               </form>
-              <div class="flex-grow-1">
-                <div class="d-flex justify-content-between align-items-start">
+              <div class="flex-grow-1" style="min-width:0">
+                <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
                   <div>
-                    <span class="fw-bold">{{ nome_a }}</span>
-                    {% if animal.get('carteirinha') %}<span class="text-muted ms-1" style="font-size:.74rem">Carteirinha {{ animal.carteirinha }}</span>{% endif %}
+                    <span class="pet-nome">{{ nome_a|lower }}</span>
+                    {% if animal.get('especie') or animal.get('raca') %}<span class="pill pill-blue ms-1">{{ animal.get('especie','') }}{% if animal.get('especie') and animal.get('raca') %} · {% endif %}{{ animal.get('raca','') }}</span>{% endif %}
+                    {% if intern %}<a href="{{ url_for('internamento_ver', internacao_id=intern.id) }}" class="pill pill-red ms-1"><i class="bi bi-hospital"></i>Internado{% if intern.box %} · box {{ intern.box }}{% endif %}</a>{% endif %}
+                    <div class="pet-meta mt-1">
+                      {% if animal.get('sexo') %}<span>{{ animal.sexo }}</span>{% endif %}
+                      {% if animal.get('idade') %}<span>{{ animal.idade }}</span>{% endif %}
+                      {% if animal.get('nascimento') %}<span>nasc. {{ animal.nascimento | data_br }}</span>{% endif %}
+                      {% if animal.get('pelagem') %}<span>{{ animal.pelagem }}</span>{% endif %}
+                      {% if animal.get('castrado_label') %}<span>castrado: {{ animal.castrado_label|lower }}</span>{% endif %}
+                      {% if animal.get('chip') and animal.chip != 'Não informado' %}<span>chip {{ animal.chip }}</span>{% endif %}
+                    </div>
                   </div>
-                  {% if animal.get('especie') or animal.get('raca') %}
-                  <span class="pill pill-blue">{{ animal.get('especie','') }}{% if animal.get('especie') and animal.get('raca') %} · {% endif %}{{ animal.get('raca','') }}</span>
-                  {% endif %}
-                </div>
-
-                {% set tem = animal.get('sexo') or animal.get('nascimento') or animal.get('pelagem') %}
-                {% if tem %}
-                <div class="row g-1 mt-1" style="font-size:.8rem">
-                  {% if animal.get('sexo') %}<div class="col-6"><span class="text-muted">Sexo</span> <span class="fw-semibold">{{ animal.sexo }}</span></div>{% endif %}
-                  {% if animal.get('nascimento') %}<div class="col-6"><span class="text-muted">Nascimento</span> <span class="fw-semibold">{{ animal.nascimento | data_br }}</span></div>{% endif %}
-                  {% if animal.get('idade') %}<div class="col-6"><span class="text-muted">Idade</span> <span class="fw-semibold">{{ animal.idade }}</span></div>{% endif %}
-                  {% if animal.get('pelagem') %}<div class="col-6"><span class="text-muted">Pelagem</span> <span class="fw-semibold">{{ animal.pelagem }}</span></div>{% endif %}
-                  {% if animal.get('chip') and animal.chip != 'Não informado' %}<div class="col-6"><span class="text-muted">Chip</span> <span class="fw-semibold">{{ animal.chip }}</span></div>{% endif %}
-                </div>
-                {% endif %}
-
-                <div class="d-flex flex-wrap gap-1 mt-2">
-                  {% for sk, sl in secoes %}
-                  <a href="{{ url_for('cliente', id_cliente=id_cliente, animal=aid, secao=sk) }}"
-                     class="btn btn-xs {% if sk == secao_ativa and aid == id_animal_ativo %}btn-primary{% else %}btn-light-soft{% endif %}">{{ sl }}</a>
-                  {% endfor %}
-                  <a href="{{ url_for('nova_consulta', id_cliente=id_cliente, id_animal=aid) }}" target="_blank" class="btn btn-xs btn-outline-success"><i class="bi bi-clipboard2-pulse"></i> Nova Consulta</a>
-                  <a href="{{ url_for('novo_ticket', id_cliente=id_cliente, id_animal=aid) }}" target="_blank" class="btn btn-xs btn-outline-primary"><i class="bi bi-receipt"></i> Novo Ticket</a>
-                  <a href="{{ url_for('novo_orcamento', id_cliente=id_cliente, id_animal=aid) }}" target="_blank" class="btn btn-xs btn-outline-secondary"><i class="bi bi-file-earmark-text"></i> Novo Orçamento</a>
-                  {% if aid %}
-                  <a href="{{ url_for('editar_animal', id_cliente=id_cliente, id_animal=aid) }}" target="_blank" class="btn btn-xs btn-light-soft"><i class="bi bi-pencil"></i> Editar</a>
-                  {% endif %}
-                  {% if aid %}
-                  <form method="post" action="{{ url_for('apagar_animal', id_cliente=id_cliente, id_animal=aid) }}" class="d-inline"
-                        onsubmit="return confirm('Apagar o animal {{ nome_a }} e seus prontuários (consultas, vacinas, exames)?\n\nOs tickets e receitas no histórico financeiro são mantidos.\n\nEsta ação não pode ser desfeita.');">
-                    <button type="submit" class="btn btn-xs btn-outline-danger"><i class="bi bi-trash"></i> Apagar</button>
-                  </form>
-                  {% endif %}
+                  <div class="d-flex gap-1">
+                    <div class="dropdown">
+                      <button class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-plus-lg me-1"></i>Novo</button>
+                      <ul class="dropdown-menu dropdown-menu-end">
+                        <li><a class="dropdown-item" href="{{ url_for('nova_consulta', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-clipboard2-pulse me-2"></i>Consulta</a></li>
+                        <li><a class="dropdown-item" href="{{ url_for('nova_receita', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-capsule me-2"></i>Receita</a></li>
+                        <li><a class="dropdown-item" href="{{ url_for('novo_ticket', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-receipt me-2"></i>Ticket</a></li>
+                        <li><a class="dropdown-item" href="{{ url_for('novo_orcamento', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-file-earmark-text me-2"></i>Orçamento</a></li>
+                        <li><a class="dropdown-item" href="{{ url_for('novo_agendamento', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-calendar-plus me-2"></i>Agendamento</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        {% if intern %}
+                        <li><a class="dropdown-item" href="{{ url_for('internamento_ver', internacao_id=intern.id) }}"><i class="bi bi-hospital me-2"></i>Ver internação</a></li>
+                        {% else %}
+                        <li><a class="dropdown-item" href="{{ url_for('internamento_novo', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-hospital me-2"></i>Internar</a></li>
+                        {% endif %}
+                        {% if petshop_liberado %}
+                        <li><a class="dropdown-item" href="{{ url_for('petshop_servico_novo', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-droplet-half me-2"></i>Banho e tosa</a></li>
+                        {% endif %}
+                      </ul>
+                    </div>
+                    <div class="dropdown">
+                      <button class="btn btn-sm btn-light-soft" data-bs-toggle="dropdown" title="Mais"><i class="bi bi-three-dots"></i></button>
+                      <ul class="dropdown-menu dropdown-menu-end">
+                        <li><a class="dropdown-item" href="{{ url_for('editar_animal', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-pencil me-2"></i>Editar pet</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                          <form method="post" action="{{ url_for('apagar_animal', id_cliente=id_cliente, id_animal=aid) }}" class="m-0"
+                                onsubmit='return confirm({{ ("Apagar o animal " ~ nome_a ~ " e seus prontuários (consultas, vacinas, exames)?\n\nOs tickets e receitas no histórico financeiro são mantidos.\n\nEsta ação não pode ser desfeita.")|tojson }});'>
+                            <button type="submit" class="dropdown-item text-danger"><i class="bi bi-trash me-2"></i>Apagar pet</button>
+                          </form>
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
                 </div>
               </div>
+            </div>
+            <div class="abas-pet">
+              {% for sk, sl in secoes %}
+              <a href="{{ url_for('cliente', id_cliente=id_cliente, animal=aid, secao=sk) }}#historico" class="{{ 'on' if sk == secao_ativa and aid == id_animal_ativo }}">{{ sl }}</a>
+              {% endfor %}
             </div>
           </div>
           {% endfor %}
         </div>
         {% else %}
         <div class="empty-state py-4">
-          <i class="bi bi-heart-pulse"></i>Nenhum animal cadastrado.
-          <div class="mt-2"><a href="{{ url_for('novo_animal', id_cliente=id_cliente) }}" class="btn btn-sm btn-success"><i class="bi bi-plus"></i> Adicionar Animal</a></div>
+          <i class="bi bi-heart-pulse"></i>Nenhum pet cadastrado.
+          <div class="mt-2"><a href="{{ url_for('novo_animal', id_cliente=id_cliente) }}" class="btn btn-sm btn-success"><i class="bi bi-plus"></i> Adicionar pet</a></div>
         </div>
         {% endif %}
       </div>
     </div>
   </div>
-</div>
 
-<!-- Visitas -->
-{% if visitas %}
-<div class="card mb-3">
-  <div class="card-header"><i class="bi bi-house-heart me-2 text-azul"></i>Visitas ({{ visitas|length }})</div>
-  <div class="card-body p-0">
-    <div class="table-responsive">
-      <table class="table mb-0 align-middle">
-        <thead><tr><th>Data</th><th>Hora</th><th>Animal</th><th>Tipo</th><th>Status</th><th>Observações</th></tr></thead>
-        <tbody>
-          {% for v in visitas %}
-          <tr>
-            <td class="fw-semibold">{{ v.appointment_date | data_br }}</td>
-            <td class="text-muted">{{ v.start_time.strftime('%H:%M') if v.start_time else '—' }}</td>
-            <td>{{ v.animal_name or '—' }}</td>
-            <td>{{ v.agenda_type or '—' }}</td>
-            <td>
-              {% if v.status in ('attended', 'done') %}<span class="pill pill-green">Realizada</span>
-              {% elif v.status == 'cancelled' %}<span class="pill pill-amber">Cancelada</span>
-              {% else %}<span class="pill pill-blue">Agendada</span>{% endif %}
-            </td>
-            <td class="text-muted" style="white-space:pre-line;font-size:.8rem">{{ v.notes or '—' }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+  <!-- Linha do tempo -->
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi bi-clock-history me-2 text-azul"></i>Linha do tempo</div>
+      <div class="card-body p-0 tl">
+        {% for x in linha_tempo %}
+        {% if x.url %}<a class="tl-item" href="{{ x.url }}" {{ 'target="_blank"' if 'pdf' in x.url }}>{% else %}<div class="tl-item">{% endif %}
+          <div class="tl-ico"><i class="bi {{ x.icone }}"></i></div>
+          <div class="flex-grow-1" style="min-width:0">
+            <div class="d-flex justify-content-between gap-2">
+              <span class="pill {{ x.classe }}">{{ x.rotulo }}</span>
+              <span class="tl-data">{{ x.data_txt }}{% if x.hora %} · {{ x.hora }}{% endif %}</span>
+            </div>
+            <div class="small fw-semibold mt-1 text-truncate">{{ x.titulo }}</div>
+            <div class="text-muted" style="font-size:.75rem">{% if x.animal %}<span class="text-capitalize">{{ x.animal|lower }}</span>{% endif %}{% if x.animal and x.detalhe %} · {% endif %}{{ x.detalhe|truncate(90) }}</div>
+          </div>
+        {% if x.url %}</a>{% else %}</div>{% endif %}
+        {% else %}
+        <div class="empty-state py-4"><i class="bi bi-clock-history"></i>Nada registrado ainda.</div>
+        {% endfor %}
+      </div>
     </div>
   </div>
 </div>
-{% endif %}
+<div id="historico"></div>
 
 <!-- Portal do Tutor -->
 {% if cliente and portal_cfg %}

@@ -81,6 +81,131 @@ ACAO_DESTINO = {
 }
 
 
+def _valor_brl(txt):
+    """'1.234,56' / 'R$ 80,00' / 80.0 -> float (0 se não der)."""
+    if isinstance(txt, (int, float)):
+        return float(txt)
+    t = str(txt or "").replace("R$", "").replace(" ", "")
+    if "," in t:
+        t = t.replace(".", "").replace(",", ".")
+    try:
+        return float(t)
+    except ValueError:
+        return 0.0
+
+
+def _cliente_extras(id_cliente, cliente, animais, visitas, tickets_novos):
+    """Dados do cabeçalho novo do cliente: contatos, resumo, internados e linha do tempo."""
+    import re as _re
+    from datetime import date as _date
+    from urllib.parse import quote
+
+    extras = {"zap": "", "tel": "", "mapa": "", "endereco_linha": "", "resumo": {},
+              "internado_por_animal": {}, "linha_tempo": []}
+    if not cliente:
+        return extras
+
+    # Contatos
+    fone = cliente.get("celular") or cliente.get("telefone") or ""
+    dig = _re.sub(r"\D", "", fone)
+    if len(dig) in (10, 11):
+        dig = "55" + dig
+    if len(dig) >= 12:
+        extras["zap"] = f"https://wa.me/{dig}"
+        extras["tel"] = "tel:+" + dig
+    partes = [p for p in [
+        (cliente.get("endereco") or "") + (f", {cliente['numero']}" if cliente.get("numero") else ""),
+        cliente.get("bairro"),
+        " - ".join(p for p in [cliente.get("cidade"), cliente.get("estado")] if p),
+    ] if p]
+    extras["endereco_linha"] = " · ".join(partes)
+    if cliente.get("endereco"):
+        extras["mapa"] = "https://www.google.com/maps/search/?api=1&query=" + quote(", ".join(partes + [cliente.get("cep") or ""]))
+
+    linha = []
+    hoje = _date.today()
+
+    # Visitas / agenda
+    ultima = None
+    for v in visitas or []:
+        d = v.get("appointment_date")
+        if not d:
+            continue
+        if hasattr(d, "date") and not isinstance(d, _date):
+            d = d.date()
+        realizada = v.get("status") in ("attended", "done")
+        cancelada = v.get("status") == "cancelled"
+        if d <= hoje and not cancelada and (ultima is None or d > ultima):
+            ultima = d
+        hora_v = v["start_time"].strftime("%H:%M") if v.get("start_time") else ""
+        linha.append({"data": d, "hora": "" if hora_v == "00:00" else hora_v,
+                      "icone": "bi-calendar-check", "classe": "pill-green" if realizada else "pill-amber" if cancelada else "pill-blue",
+                      "rotulo": "Visita realizada" if realizada else "Visita cancelada" if cancelada else "Visita agendada",
+                      "titulo": v.get("agenda_type") or "Visita", "animal": v.get("animal_name") or "",
+                      "detalhe": v.get("notes") or "", "url": ""})
+
+    # Tickets (financeiro)
+    pago = pendente = 0.0
+    for t in tickets_novos or []:
+        valor = _valor_brl(t.get("total_liquido"))
+        if t.get("pago"):
+            pago += valor
+        else:
+            pendente += valor
+        d = db._parse_date(t.get("data"))
+        if d:
+            linha.append({"data": d, "hora": "", "icone": "bi-receipt",
+                          "classe": "pill-green" if t.get("pago") else "pill-amber",
+                          "rotulo": "Ticket pago" if t.get("pago") else "Ticket pendente",
+                          "titulo": f"Ticket #{t.get('numero') or t.get('id')} · R$ {t.get('total_liquido') or '0,00'}",
+                          "animal": t.get("nome_animal") or t.get("animal") or "", "detalhe": "",
+                          "url": url_for("ticket_pdf", ticket_id=t["id"]) if t.get("id") else ""})
+
+    # Internações
+    n_intern = 0
+    try:
+        from . import internacao_db as idb
+        for i in idb.internacoes_cliente(id_cliente):
+            n_intern += 1
+            if i["internado"] and i["id_animal"]:
+                extras["internado_por_animal"][i["id_animal"]] = i
+            d = db._parse_date(i["entrada"][:10])
+            linha.append({"data": d, "hora": i["entrada"][-5:], "icone": "bi-hospital",
+                          "classe": "pill-red" if i["internado"] else "pill-gray",
+                          "rotulo": "Internado agora" if i["internado"] else f"Internação · {i['saida_rotulo']}",
+                          "titulo": (f"Box {i['box']} · " if i["box"] else "") + (i["motivo"] or "Internação"),
+                          "animal": i["pet"], "detalhe": f"{i['tempo']} de internação",
+                          "url": url_for("internamento_ver", internacao_id=i["id"])})
+    except Exception:
+        log.exception("cliente: internações indisponíveis")
+
+    # Banho e tosa (Acesso Pet)
+    try:
+        client_row = db._resolve_client_pg(id_cliente)
+        if client_row and config.MODULO_PETSHOP:
+            for s in db._pg_fetchall(
+                    """select service_date, start_time, pet_name, services, price, status
+                         from public.petshop_services where client_id = %s and status <> 'cancelado'
+                        order by service_date desc limit 20""", (client_row["id"],)):
+                linha.append({"data": s["service_date"], "hora": s["start_time"].strftime("%H:%M") if s.get("start_time") else "",
+                              "icone": "bi-droplet-half", "classe": "pill-soft", "rotulo": "Banho e tosa",
+                              "titulo": ", ".join(s.get("services") or []) or "Banho e tosa",
+                              "animal": s.get("pet_name") or "", "detalhe": "",
+                              "url": url_for("petshop_servicos", dia=s["service_date"].isoformat())})
+    except Exception:
+        pass   # tabela do pet shop ainda não existe
+
+    linha = [x for x in linha if x["data"]]
+    linha.sort(key=lambda x: (x["data"], x["hora"]), reverse=True)
+    for x in linha:
+        x["data_txt"] = x["data"].strftime("%d/%m/%Y")
+        x["futuro"] = x["data"] > hoje
+    extras["linha_tempo"] = linha[:40]
+    extras["resumo"] = {"pets": len(animais or []), "ultima": ultima.strftime("%d/%m/%Y") if ultima else "",
+                        "pago": pago, "pendente": pendente, "internacoes": n_intern}
+    return extras
+
+
 def _acao_fluxo():
     acao = (request.values.get("acao") or "").strip()
     return acao if acao in ACAO_DESTINO else ""
@@ -813,9 +938,12 @@ def register_routes(app):
             session.pop("portal_convite", None)
         else:
             portal_convite = None
-        return render_template("cliente.html",
+        cliente_d = db.get_cliente(id_cliente)
+        visitas = db.get_visitas_cliente(id_cliente)
+        extras = _cliente_extras(id_cliente, cliente_d, animais, visitas, tickets_novos)
+        return render_template("cliente.html", **extras,
                                portal_cfg=portal_cfg, portal_convite=portal_convite, anexos=anexos, portal_secoes=portal_db.SECOES_OPCIONAIS,
-                               cliente=db.get_cliente(id_cliente),
+                               cliente=cliente_d,
                                id_cliente=id_cliente,
                                animais=animais, fotos_pets=fotos_pets,
                                secoes=SECOES, secao_ativa=secao,
@@ -823,7 +951,7 @@ def register_routes(app):
                                receitas_criadas=receitas_criadas,
                                tickets_imp=tickets_imp, tickets_novos=tickets_novos,
                                orcamentos=db.get_orcamentos_cliente(id_cliente),
-                               visitas=db.get_visitas_cliente(id_cliente))
+                               visitas=visitas)
 
     @app.route("/clientes/<id_cliente>/apagar", methods=["POST"])
     def apagar_cliente(id_cliente):

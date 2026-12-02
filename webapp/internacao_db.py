@@ -339,6 +339,22 @@ def get_internacao(internacao_id):
     return i
 
 
+def internacoes_cliente(id_cliente):
+    """Internações de todos os pets do cliente (mais recente primeiro)."""
+    _init()
+    client = db._resolve_client_pg(id_cliente) if id_cliente else None
+    if not client:
+        return []
+    rows = db._pg_fetchall("select * from public.hospitalizations where client_id = %s order by admitted_at desc",
+                           (client["id"],))
+    out = []
+    for r in rows:
+        m = _map_internacao(r)
+        m["entrada_iso"] = r["admitted_at"].isoformat()
+        out.append(m)
+    return out
+
+
 def internacoes_do_animal(id_animal):
     _init()
     animal = db._resolve_animal_pg(id_animal) if id_animal else None
