@@ -3,8 +3,9 @@ webapp/internacao_routes.py — Telas do Internamento (menu Atendimento).
 """
 
 import logging
+from io import BytesIO
 
-from flask import flash, redirect, render_template, request, session, url_for
+from flask import abort, flash, redirect, send_file, render_template, request, session, url_for
 
 from . import db, internacao_db as idb, petshop_db as pdb
 
@@ -78,6 +79,7 @@ def register_internacao_routes(app):
         except Exception:
             estoque = []
         return render_template("internamento_ver.html", i=i, eventos=idb.eventos(internacao_id),
+                               anexos=idb.listar_anexos(internacao_id),
                                tipos=idb.TIPOS_EVENTO, manuais=idb.TIPOS_MANUAIS, vias=idb.VIAS,
                                fluidos=idb.FLUIDOS, saidas=idb.SAIDAS, estoque=estoque,
                                vets=idb.vets_usados(), usuario=_usuario(),
@@ -97,13 +99,37 @@ def register_internacao_routes(app):
     @app.route("/internamento/<internacao_id>/ocorrencia", methods=["POST"])
     def internamento_evento(internacao_id):
         try:
-            idb.registrar_evento(internacao_id, request.form, _usuario())
+            idb.registrar_evento(internacao_id, request.form, _usuario(), request.files.getlist("anexos"))
             flash(f"{idb.TIPOS_EVENTO[request.form.get('tipo')][0]} registrada.", "success")
         except ValueError as e:
             flash(str(e), "warning")
         except Exception:
             _erro("falha ao registrar ocorrência")
         return _ver(internacao_id, "ocorrencias")
+
+    # ─── Anexos ───────────────────────────────────────────────────────────────
+    @app.route("/internamento/<internacao_id>/anexar", methods=["POST"])
+    def internamento_anexar(internacao_id):
+        try:
+            n = idb.anexar(internacao_id, request.files.getlist("anexos"), request.form.get("legenda"),
+                           request.form.get("vet"), _usuario())
+            flash(f"{n} arquivo{'s anexados' if n > 1 else ' anexado'}.", "success")
+        except ValueError as e:
+            flash(str(e), "warning")
+        except Exception:
+            _erro("falha ao anexar")
+        return _ver(internacao_id, "ocorrencias")
+
+    @app.route("/internamento/anexo/<anexo_id>")
+    def internamento_anexo(anexo_id):
+        a = idb.get_anexo(anexo_id)
+        if not a:
+            abort(404)
+        resp = send_file(BytesIO(bytes(a["data"])), mimetype=a["mime_type"],
+                         as_attachment=request.args.get("baixar") == "1", download_name=a["file_name"])
+        resp.headers["Cache-Control"] = "private, max-age=3600"
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        return resp
 
     @app.route("/internamento/ocorrencia/<evento_id>/apagar", methods=["POST"])
     def internamento_evento_apagar(evento_id):

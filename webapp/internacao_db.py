@@ -29,11 +29,15 @@ TIPOS_EVENTO = {
     "procedimento": ("Procedimento",    "bi-bandaid",            "pill-amber"),
     "ocorrencia":   ("Ocorrência",      "bi-chat-left-text",     "pill-soft"),
     "soro":         ("Soro",            "bi-droplet",            "pill-blue"),
+    "anexo":        ("Anexo",           "bi-paperclip",          "pill-gray"),
     "admissao":     ("Internação",      "bi-hospital",           "pill-gray"),
     "alta":         ("Saída",           "bi-door-open",          "pill-gray"),
 }
 # Tipos que o veterinário lança à mão (os outros o sistema registra sozinho).
 TIPOS_MANUAIS = ["medicacao", "sinais", "alimentacao", "procedimento", "ocorrencia"]
+APAGAVEIS = set(TIPOS_MANUAIS) | {"anexo"}
+ANEXO_MAX = 10 * 1024 * 1024
+ANEXOS_POR_VEZ = 6
 VIAS = ["Oral (VO)", "Intravenosa (IV)", "Subcutânea (SC)", "Intramuscular (IM)", "Tópica", "Oftálmica",
         "Otológica", "Retal", "Inalatória"]
 SAIDAS = {
@@ -111,6 +115,21 @@ def _init():
                     created_at timestamptz not null default now()
                 )
             """)
+            cur.execute("""
+                create table if not exists public.hospitalization_attachments (
+                    id uuid primary key default gen_random_uuid(),
+                    hospitalization_id uuid not null references public.hospitalizations(id) on delete cascade,
+                    event_id uuid references public.hospitalization_events(id) on delete cascade,
+                    file_name text not null,
+                    mime_type text not null,
+                    data bytea not null,
+                    created_by text,
+                    created_at timestamptz not null default now()
+                )
+            """)
+            cur.execute("create index if not exists idx_hosp_attach on public.hospitalization_attachments "
+                        "(hospitalization_id)")
+            cur.execute("alter table public.hospitalization_attachments enable row level security")
             cur.execute("create index if not exists idx_hosp_status on public.hospitalizations (status, admitted_at)")
             cur.execute("create index if not exists idx_hosp_animal on public.hospitalizations (animal_id)")
             cur.execute("create index if not exists idx_hosp_events on public.hospitalization_events "
@@ -414,7 +433,8 @@ def _map_evento(r):
         "descricao": r.get("description") or "",
         "estoque": (f"{str(Decimal(r['product_qty']).normalize()).replace('.', ',')} {r.get('product_unit') or ''} "
                     f"baixado(s) do estoque") if r.get("product_qty") else "",
-        "manual": r["kind"] in TIPOS_MANUAIS,
+        "manual": r["kind"] in APAGAVEIS,
+        "anexos": [],
     }
 
 
@@ -425,11 +445,96 @@ def eventos(internacao_id):
              left join public.petshop_products p on p.id = e.product_id
             where e.hospitalization_id = %s::uuid order by e.happened_at desc, e.created_at desc""",
         (internacao_id,))
-    return [_map_evento(r) for r in rows]
+    lista = [_map_evento(r) for r in rows]
+    por_evento = {}
+    for a in listar_anexos(internacao_id):
+        por_evento.setdefault(a["evento_id"], []).append(a)
+    for e in lista:
+        e["anexos"] = por_evento.get(e["id"], [])
+    return lista
 
 
-def registrar_evento(internacao_id, dados, usuario=""):
-    """Lança uma ocorrência. Se vier um item do estoque da clínica, dá baixa (uso)."""
+# ─── Anexos (receita, exame, foto…) ──────────────────────────────────────────
+
+def _ler_arquivos(arquivos):
+    """Valida os arquivos enviados -> [(nome, mime, bytes)]. Sem arquivo -> []."""
+    from .portal_db import _tipo_anexo
+    arquivos = [a for a in (arquivos or []) if a and a.filename]
+    if len(arquivos) > ANEXOS_POR_VEZ:
+        raise ValueError(f"Envie no máximo {ANEXOS_POR_VEZ} arquivos por vez.")
+    lidos = []
+    for a in arquivos:
+        dados = a.read(ANEXO_MAX + 1)
+        if len(dados) > ANEXO_MAX:
+            raise ValueError(f"“{a.filename}” é muito grande (máximo 10 MB).")
+        mime = _tipo_anexo(dados, a.filename)
+        if not mime:
+            raise ValueError(f"“{a.filename}”: envie PDF ou foto (JPG, PNG, WEBP).")
+        lidos.append((a.filename[:200], mime, dados))
+    return lidos
+
+
+def _gravar_anexos(cur, internacao_id, evento_id, lidos, usuario=""):
+    for nome, mime, dados in lidos:
+        cur.execute(
+            """insert into public.hospitalization_attachments
+                 (hospitalization_id, event_id, file_name, mime_type, data, created_by)
+               values (%s::uuid, %s, %s, %s, %s, %s)""",
+            (internacao_id, evento_id, nome, mime, db.psycopg2.Binary(dados), usuario or None))
+
+
+def _tamanho(n):
+    return f"{n / 1024 / 1024:.1f} MB".replace(".", ",") if n > 1024 * 1024 else f"{max(1, n // 1024)} KB"
+
+
+def listar_anexos(internacao_id):
+    _init()
+    rows = db._pg_fetchall(
+        """select id, event_id, file_name, mime_type, created_at, length(data) as tamanho
+             from public.hospitalization_attachments where hospitalization_id = %s::uuid
+            order by created_at desc""",
+        (internacao_id,))
+    return [{
+        "id": str(r["id"]), "evento_id": str(r["event_id"]) if r.get("event_id") else "",
+        "nome": r["file_name"], "pdf": r["mime_type"] == "application/pdf",
+        "quando": fmt_dh(r["created_at"]), "tamanho": _tamanho(r["tamanho"]),
+    } for r in rows]
+
+
+def get_anexo(anexo_id):
+    _init()
+    if not db._uuid_or_none(anexo_id):
+        return None
+    return db._pg_fetchone(
+        "select hospitalization_id, file_name, mime_type, data from public.hospitalization_attachments "
+        "where id = %s::uuid", (anexo_id,))
+
+
+def anexar(internacao_id, arquivos, legenda="", vet="", usuario=""):
+    """Anexo avulso: entra na linha do tempo como uma ocorrência 'Anexo'."""
+    _init()
+    if not get_internacao(internacao_id):
+        raise ValueError("Internação não encontrada.")
+    lidos = _ler_arquivos(arquivos)
+    if not lidos:
+        raise ValueError("Escolha pelo menos um arquivo.")
+    legenda = (legenda or "").strip()[:300]
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """insert into public.hospitalization_events
+                     (hospitalization_id, kind, veterinarian, description, created_by)
+                   values (%s::uuid, 'anexo', %s, %s, %s) returning id""",
+                (internacao_id, vet or usuario or None, legenda or None, usuario or None))
+            evento_id = cur.fetchone()[0]
+            _gravar_anexos(cur, internacao_id, evento_id, lidos, usuario)
+        conn.commit()
+    return len(lidos)
+
+
+def registrar_evento(internacao_id, dados, usuario="", arquivos=None):
+    """Lança uma ocorrência (com anexos, se vierem). Se vier um item do estoque da
+    clínica, dá baixa (uso)."""
     _init()
     from . import petshop_db as pdb
     i = get_internacao(internacao_id)
@@ -438,6 +543,7 @@ def registrar_evento(internacao_id, dados, usuario=""):
     tipo = dados.get("tipo")
     if tipo not in TIPOS_MANUAIS:
         raise ValueError("Escolha o tipo da ocorrência.")
+    lidos = _ler_arquivos(arquivos)
     quando = _quando(dados.get("quando"))
     vet = _txt(dados, "vet", 120) or usuario or None
     med, dose, via = _txt(dados, "medicamento", 160), _txt(dados, "dose", 80), _txt(dados, "via", 60)
@@ -458,7 +564,7 @@ def registrar_evento(internacao_id, dados, usuario=""):
     elif tipo == "sinais":
         if temp is None and fc is None and fr is None and not desc:
             raise ValueError("Informe ao menos um sinal vital ou uma observação.")
-    elif not desc:
+    elif not desc and not lidos:
         raise ValueError("Descreva a ocorrência.")
 
     if produto_id:
@@ -471,19 +577,20 @@ def registrar_evento(internacao_id, dados, usuario=""):
                 """insert into public.hospitalization_events
                      (hospitalization_id, kind, happened_at, veterinarian, medication, dose, route,
                       temperature, heart_rate, resp_rate, description, product_id, product_qty, created_by)
-                   values (%s::uuid, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                   values (%s::uuid, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id""",
                 (internacao_id, tipo, quando, vet, med if tipo == "medicacao" else None,
                  dose if tipo == "medicacao" else None, via if tipo == "medicacao" else None,
                  temp, fc, fr, desc, produto_id, qtd, usuario or None))
+            _gravar_anexos(cur, internacao_id, cur.fetchone()[0], lidos, usuario)
         conn.commit()
 
 
 def apagar_evento(evento_id):
-    """Apaga uma ocorrência lançada à mão. A baixa de estoque é devolvida."""
+    """Apaga uma ocorrência lançada à mão (e os anexos dela). A baixa de estoque é devolvida."""
     _init()
     from . import petshop_db as pdb
     r = db._pg_fetchone("select * from public.hospitalization_events where id = %s::uuid", (evento_id,))
-    if not r or r["kind"] not in TIPOS_MANUAIS:
+    if not r or r["kind"] not in APAGAVEIS:
         raise ValueError("Esta ocorrência não pode ser apagada.")
     if r.get("product_id") and r.get("product_qty"):
         pdb.movimentar(str(r["product_id"]), "entrada", str(r["product_qty"]),

@@ -22,6 +22,11 @@
   .ev .apagar { opacity: 0; transition: opacity .15s; }
   .ev:hover .apagar { opacity: 1; }
   .dia-sep { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: .6rem 0 .2rem -1.6rem; }
+  .anexo { display: inline-flex; align-items: center; gap: .5rem; border: 1px solid var(--line); border-radius: 10px;
+    padding: .3rem .55rem .3rem .3rem; background: var(--card); color: var(--ink); font-size: .78rem; max-width: 260px; min-width: 0; }
+  .anexo:hover { border-color: var(--acc); }
+  .anexo img, .anexo .anexo-ico { width: 38px; height: 38px; border-radius: 7px; object-fit: cover; flex-shrink: 0; }
+  .anexo .anexo-ico { display: flex; align-items: center; justify-content: center; background: rgba(220,38,38,.1); color: #dc2626; font-size: 1.2rem; }
   .soro-box { border: 1px solid var(--line); border-radius: 14px; padding: .8rem .9rem; margin-bottom: .7rem; }
   .soro-box.rodando { border-color: #16a34a; background: rgba(22,163,74,.06); }
   .soro-box.pausado { border-color: #d97706; background: rgba(217,119,6,.06); }
@@ -82,7 +87,7 @@
     </div>
 
     {% if i.internado %}
-    <form method="post" action="{{ url_for('internamento_evento', internacao_id=i.id) }}" class="card mb-3" id="novaOcorrencia">
+    <form method="post" action="{{ url_for('internamento_evento', internacao_id=i.id) }}" class="card mb-3" id="novaOcorrencia" enctype="multipart/form-data">
       <div class="card-header"><i class="bi bi-plus-circle me-2 text-azul"></i>Registrar ocorrência</div>
       <div class="card-body">
         <div class="tipos d-flex flex-wrap gap-2 mb-3">
@@ -119,6 +124,8 @@
             <textarea name="descricao" class="form-control" rows="2" maxlength="2000" id="desc"></textarea></div>
           <div class="col-md-6"><label class="form-label">Horário</label><input type="datetime-local" name="quando" class="form-control" value="{{ agora }}"></div>
           <div class="col-md-6"><label class="form-label">Veterinário(a)</label><input name="vet" class="form-control" maxlength="120" list="vets" value="{{ usuario }}"></div>
+          <div class="col-12"><label class="form-label"><i class="bi bi-paperclip me-1"></i>Anexar <span class="text-muted fw-normal">(receita, exame, foto — PDF ou imagem, até 10 MB; opcional)</span></label>
+            <input type="file" name="anexos" class="form-control" multiple accept="application/pdf,image/jpeg,image/png,image/webp"></div>
         </div>
       </div>
       <div class="card-footer py-3"><button class="btn btn-primary"><i class="bi bi-check2 me-1"></i>Registrar</button></div>
@@ -148,6 +155,17 @@
             {% if e.sinais %}<div class="mt-1 fw-semibold">{{ e.sinais }}</div>{% endif %}
             {% if e.descricao %}<div class="mt-1 small" style="white-space:pre-line">{{ e.descricao }}</div>{% endif %}
             {% if e.estoque %}<div class="text-muted mt-1" style="font-size:.74rem"><i class="bi bi-box-seam me-1"></i>{{ e.estoque }}</div>{% endif %}
+            {% if e.anexos %}
+            <div class="d-flex flex-wrap gap-2 mt-2">
+              {% for a in e.anexos %}
+              <a href="{{ url_for('internamento_anexo', anexo_id=a.id) }}" target="_blank" class="anexo">
+                {% if a.pdf %}<span class="anexo-ico"><i class="bi bi-file-earmark-pdf"></i></span>
+                {% else %}<img src="{{ url_for('internamento_anexo', anexo_id=a.id) }}" alt="" loading="lazy">{% endif %}
+                <span class="text-truncate">{{ a.nome }}<small class="d-block text-muted">{{ a.tamanho }}</small></span>
+              </a>
+              {% endfor %}
+            </div>
+            {% endif %}
           </div>
           {% else %}
           <div class="text-muted small">Nenhuma ocorrência ainda.</div>
@@ -203,6 +221,35 @@
           <button class="btn btn-success mt-2 w-100"><i class="bi bi-play-fill me-1"></i>Iniciar — começa a contar agora</button>
         </form>
         {% endif %}
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-paperclip me-2 text-azul"></i>Anexos <span class="text-muted fw-normal">({{ anexos|length }})</span></div>
+      <div class="card-body">
+        {% if anexos %}
+        <div class="d-flex flex-column gap-2 mb-3">
+          {% for a in anexos %}
+          <div class="d-flex align-items-center gap-2">
+            <a href="{{ url_for('internamento_anexo', anexo_id=a.id) }}" target="_blank" class="anexo flex-grow-1" style="max-width:none">
+              {% if a.pdf %}<span class="anexo-ico"><i class="bi bi-file-earmark-pdf"></i></span>
+              {% else %}<img src="{{ url_for('internamento_anexo', anexo_id=a.id) }}" alt="" loading="lazy">{% endif %}
+              <span class="text-truncate">{{ a.nome }}<small class="d-block text-muted">{{ a.quando }} · {{ a.tamanho }}</small></span>
+            </a>
+            <a href="{{ url_for('internamento_anexo', anexo_id=a.id, baixar=1) }}" class="btn btn-xs btn-light-soft" title="Baixar"><i class="bi bi-download"></i></a>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="text-muted small mb-3">Nenhum arquivo anexado.</div>
+        {% endif %}
+        <form method="post" action="{{ url_for('internamento_anexar', internacao_id=i.id) }}" enctype="multipart/form-data" class="pt-2" style="border-top:1px solid var(--line)">
+          <div class="fw-semibold small mb-2">Anexar arquivo</div>
+          <input type="file" name="anexos" class="form-control mb-2" multiple required accept="application/pdf,image/jpeg,image/png,image/webp">
+          <input name="legenda" class="form-control mb-2" maxlength="300" placeholder="Descrição (ex.: receita da alta, hemograma de hoje)">
+          <button class="btn btn-light-soft w-100"><i class="bi bi-upload me-1"></i>Anexar</button>
+          <div class="text-muted mt-1" style="font-size:.72rem">PDF ou foto (JPG, PNG, WEBP), até 10 MB cada.</div>
+        </form>
       </div>
     </div>
 
