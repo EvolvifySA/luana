@@ -69,7 +69,15 @@
           {% set nome_a = animal.get('nome_animal') or animal.get('nome') or '?' %}
           <div class="p-3 rounded-3 {% if aid == id_animal_ativo %}border border-primary{% else %}border{% endif %}" style="border-color:var(--line)!important">
             <div class="d-flex align-items-start gap-3">
-              <span class="avatar avatar-soft" style="width:46px;height:46px;font-size:1.2rem"><i class="bi bi-heart-pulse"></i></span>
+              {% set fv = fotos_pets.get(aid) if fotos_pets else none %}
+              <form method="post" enctype="multipart/form-data" action="{{ url_for('cliente_foto_pet', id_cliente=id_cliente, id_animal=aid) }}" class="m-0 position-relative" title="{{ 'Trocar foto' if fv else 'Colocar foto' }}">
+                <label style="cursor:pointer;margin:0">
+                  {% if fv %}<img src="{{ url_for('portal_foto_pet', id_animal=aid, v=fv) }}" alt="" style="width:46px;height:46px;border-radius:50%;object-fit:cover;display:block">
+                  {% else %}<span class="avatar avatar-soft" style="width:46px;height:46px;font-size:1.2rem"><i class="bi bi-heart-pulse"></i></span>{% endif %}
+                  <span style="position:absolute;right:-4px;bottom:-4px;width:20px;height:20px;border-radius:50%;background:var(--primary);color:#fff;font-size:.65rem;display:flex;align-items:center;justify-content:center;border:2px solid #fff"><i class="bi bi-camera-fill"></i></span>
+                  <input type="file" name="foto" accept="image/png,image/jpeg,image/webp" hidden onchange="this.form.submit()">
+                </label>
+              </form>
               <div class="flex-grow-1">
                 <div class="d-flex justify-content-between align-items-start">
                   <div>
@@ -156,6 +164,76 @@
 </div>
 {% endif %}
 
+<!-- Portal do Tutor -->
+{% if cliente and portal_cfg %}
+{% set pc = portal_cfg %}
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2"
+       role="button" data-bs-toggle="collapse" data-bs-target="#portal-tutor" aria-expanded="false">
+    <span><i class="bi bi-phone me-2 text-azul"></i>Portal do Tutor</span>
+    <span class="d-flex align-items-center gap-2">
+      {% if not pc.email %}<span class="pill pill-gray">Ainda não ativou</span>
+      {% elif pc.bloqueado %}<span class="pill pill-red">Acesso bloqueado</span>
+      {% elif not pc.global.ativo %}<span class="pill pill-gray">Portal desligado</span>
+      {% else %}<span class="pill pill-green">Pode entrar</span>{% endif %}
+      <i class="bi bi-chevron-down text-muted"></i>
+    </span>
+  </div>
+  <div class="collapse {% if portal_convite %}show{% endif %}" id="portal-tutor">
+    <div class="card-body pb-0">
+      {% if portal_convite %}
+      <div class="alert alert-success py-2 mb-3" style="font-size:.85rem">
+        <div class="fw-semibold mb-2"><i class="bi bi-check-circle me-1"></i>Convite gerado. Ele vale uma vez só, por 7 dias.</div>
+        <div class="input-group input-group-sm mb-2">
+          <input type="text" class="form-control" id="link-convite" value="{{ portal_convite.link }}" readonly>
+          <button class="btn btn-outline-secondary" type="button"
+                  onclick="navigator.clipboard.writeText(document.getElementById('link-convite').value);this.textContent='Copiado'">Copiar</button>
+        </div>
+        <a class="btn btn-sm btn-success" href="{{ portal_convite.whatsapp }}" target="_blank">
+          <i class="bi bi-whatsapp me-1"></i>Abrir no WhatsApp{% if not portal_convite.tem_fone %} (escolher contato){% endif %}</a>
+      </div>
+      {% endif %}
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div class="text-muted" style="font-size:.82rem">
+          {% if pc.email %}Já entra com <b>{{ pc.email }}</b>.{% else %}No primeiro acesso, o tutor confirma o CPF e cadastra o e-mail.{% endif %}
+        </div>
+        <form method="post" action="{{ url_for('cliente_portal_convite', id_cliente=id_cliente) }}" class="m-0">
+          <button class="btn btn-sm btn-success" type="submit" {% if pc.bloqueado or not pc.global.ativo %}disabled{% endif %}>
+            <i class="bi bi-whatsapp me-1"></i>{% if portal_convite %}Gerar outro convite{% else %}Convidar pelo WhatsApp{% endif %}</button>
+        </form>
+      </div>
+      <hr class="my-0">
+    </div>
+    <form method="post" action="{{ url_for('cliente_portal', id_cliente=id_cliente) }}" class="card-body">
+      <p class="text-muted mb-3" style="font-size:.82rem">
+        O que este cliente vê. Vacinas aparecem sempre; anotações nunca.
+        <a href="{{ url_for('config_portal') }}">Ver padrão geral</a>
+      </p>
+      <div class="row g-2 mb-3">
+        {% for k, label, icone in portal_secoes %}
+        {% set atual = 'mostrar' if pc.excecoes.get(k) == true else ('ocultar' if pc.excecoes.get(k) == false else 'padrao') %}
+        <div class="col-sm-6 col-lg-4">
+          <label class="form-label mb-1" for="ps_{{ k }}" style="font-size:.82rem">{{ label }}</label>
+          <select class="form-select form-select-sm" id="ps_{{ k }}" name="secao_{{ k }}">
+            <option value="padrao" {% if atual == 'padrao' %}selected{% endif %}>Padrão ({{ 'mostra' if pc.global.secoes[k] else 'oculta' }})</option>
+            <option value="mostrar" {% if atual == 'mostrar' %}selected{% endif %}>Mostrar</option>
+            <option value="ocultar" {% if atual == 'ocultar' %}selected{% endif %}>Ocultar</option>
+          </select>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" role="switch" id="portal-bloq" name="bloqueado" value="1" {% if pc.bloqueado %}checked{% endif %}>
+          <label class="form-check-label" for="portal-bloq">Bloquear acesso deste cliente</label>
+        </div>
+        <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-check-lg me-1"></i>Salvar</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
 <!-- Tickets -->
 {% if tickets_imp or tickets_novos %}
 {% set total_cli = (tickets_novos|map(attribute='total_liquido')|map('default','0')|list) %}
@@ -216,6 +294,7 @@
               <div class="d-flex gap-1 justify-content-end">
                 <a href="{{ url_for('ticket_pdf', ticket_id=t.id) }}" target="_blank" class="btn btn-xs btn-light-soft"><i class="bi bi-printer"></i> PDF</a>
                 {% if t.id %}
+                <a href="{{ url_for('editar_ticket', ticket_id=t.id) }}" class="btn btn-xs btn-light-soft" title="Editar ticket"><i class="bi bi-pencil"></i></a>
                 <form method="post" action="{{ url_for('apagar_ticket', ticket_id=t.id) }}"
                       onsubmit="return confirm('Apagar este ticket? Essa ação não pode ser desfeita.')">
                   <button class="btn btn-xs btn-outline-danger" type="submit" title="Apagar ticket"><i class="bi bi-trash"></i></button>
@@ -318,7 +397,47 @@
 {% endif %}
 
 <!-- Histórico da seção selecionada -->
-{% if secao_ativa and id_animal_ativo and secao_ativa != 'receituario' %}
+{% if secao_ativa == 'anexos' and id_animal_ativo %}
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-paperclip me-2 text-azul"></i>Anexos do pet</span>
+    <span class="text-muted small">Fotos e PDFs. O tutor vê no portal (se a seção Anexos estiver liberada).</span>
+  </div>
+  <form method="post" enctype="multipart/form-data" action="{{ url_for('cliente_anexar', id_cliente=id_cliente, id_animal=id_animal_ativo) }}"
+        class="card-body row g-2 align-items-end" style="border-bottom:1px solid var(--line)">
+    <div class="col-md-5"><label class="form-label">Arquivo (PDF ou foto, até 10 MB)</label>
+      <input type="file" name="arquivo" class="form-control" accept="application/pdf,image/png,image/jpeg,image/webp" required></div>
+    <div class="col-md-5"><label class="form-label">Descrição <span class="text-muted fw-normal">(opcional)</span></label>
+      <input name="legenda" class="form-control" placeholder="Ex.: Resultado do hemograma, raio-x da pata"></div>
+    <div class="col-md-2"><button class="btn btn-success w-100"><i class="bi bi-upload me-1"></i>Anexar</button></div>
+  </form>
+  <div class="card-body p-0">
+    {% if anexos %}
+    <div class="list-group list-group-flush">
+      {% for a in anexos %}
+      <div class="list-group-item d-flex align-items-center gap-3 flex-wrap">
+        <i class="bi {{ 'bi-file-earmark-pdf text-danger' if a.pdf else 'bi-image text-azul' }} fs-4"></i>
+        <div class="flex-grow-1" style="min-width:0">
+          <a href="{{ url_for('portal_anexo', anexo_id=a.id) }}" target="_blank" class="fw-semibold text-reset">{{ a.legenda or a.nome }}</a>
+          <div class="text-muted small">{{ a.nome }} · {{ a.tamanho }} · {{ a.data }}</div>
+        </div>
+        {% if a.visivel %}<span class="pill pill-green"><i class="bi bi-eye"></i>Tutor vê</span>
+        {% else %}<span class="pill pill-gray"><i class="bi bi-eye-slash"></i>Escondido</span>{% endif %}
+        <form method="post" action="{{ url_for('cliente_anexo_acao', anexo_id=a.id, acao='alternar') }}" class="m-0">
+          <button class="btn btn-xs btn-light-soft">{{ 'Esconder do tutor' if a.visivel else 'Mostrar ao tutor' }}</button></form>
+        <form method="post" action="{{ url_for('cliente_anexo_acao', anexo_id=a.id, acao='apagar') }}" class="m-0" onsubmit="return confirm('Apagar este anexo?')">
+          <button class="btn btn-xs btn-outline-danger" title="Apagar"><i class="bi bi-trash"></i></button></form>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state py-4"><i class="bi bi-paperclip"></i>Nenhum anexo para este pet.</div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% if secao_ativa and id_animal_ativo and secao_ativa not in ('receituario', 'anexos') %}
 {% set secao_label = dict(secoes).get(secao_ativa, secao_ativa) %}
 {% set cols_ignorar = ('id','id_cliente','id_animal','nome_cliente','nome_animal','caminho_pdf','url_pdf') %}
 <div class="card">
@@ -347,7 +466,7 @@
             {% if secao_ativa == 'exames' %}
             <td>
               {% set pdf = reg.get('caminho_pdf','') %}
-              {% if pdf and pdf != 'requer_navegador' %}<a href="{{ url_for('ver_pdf', f=pdf) }}" target="_blank" class="btn btn-xs btn-light-soft"><i class="bi bi-file-earmark-pdf text-danger"></i> PDF</a>
+              {% if pdf and pdf != 'requer_navegador' %}<a href="{{ pdf if pdf.startswith('http') else url_for('ver_pdf', f=pdf) }}" target="_blank" class="btn btn-xs btn-light-soft"><i class="bi bi-file-earmark-pdf text-danger"></i> Arquivo</a>
               {% elif pdf == 'requer_navegador' %}<span class="text-muted" style="font-size:.72rem"><i class="bi bi-x-circle"></i> Indisponível</span>
               {% else %}<span class="text-muted">—</span>{% endif %}
             </td>

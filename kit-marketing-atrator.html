@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kit de Marketing Atrator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@500&family=Sora:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0B0C0E;--fg:#F2F3EE;--card:#15171B;--line:#262A31;--mut:#8A8F98;--acc:#BEF264;--accfg:#0B0C0E;--bad:#ef6b62}
+@media (prefers-color-scheme:light){:root{--bg:#F2F3EE;--fg:#0B0C0E;--card:#fff;--line:#D9DBD3;--mut:#4A4F57;--acc:#3F6212;--accfg:#fff;--bad:#b3261e}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 Inter,system-ui,sans-serif}
+.wrap{max-width:1000px;margin:0 auto;padding:0 16px}
+h1,h2,h3,.big{font-family:Sora,Inter,sans-serif;font-weight:600;line-height:1.1;margin:0}
+.mono{font:500 12px 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--acc)}
+section{padding:64px 0;border-top:1px solid var(--line)}
+section h2{font-size:clamp(26px,4.5vw,38px);margin:8px 0 28px}
+.hero{padding:56px 0 48px}
+.hero img{height:40px;display:block;margin-bottom:48px}
+.hero h1{font-size:clamp(34px,7vw,68px);max-width:760px}
+.hero h1 em{font-style:normal;color:var(--acc)}
+.hero p{color:var(--mut);font-size:18px;max-width:520px;margin:20px 0 0}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:32px}
+nav a{font:500 12px 'JetBrains Mono',monospace;color:var(--fg);text-decoration:none;border:1px solid var(--line);padding:7px 12px;border-radius:99px}
+nav a:hover{border-color:var(--acc);color:var(--acc)}
+.grid{display:grid;gap:12px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.card .k{font:500 11px 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--mut);margin-bottom:10px}
+.big{font-size:clamp(22px,3.4vw,30px)}
+.num{font:600 clamp(40px,7vw,64px)/1 Sora,sans-serif;color:var(--acc)}
+.sub{color:var(--mut);font-size:14px;margin-top:6px}
+svg.i{width:28px;height:28px;stroke:var(--acc);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;margin-bottom:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:7px 14px;font-size:14px}
+.chip.no{border-color:var(--bad);color:var(--bad);text-decoration:line-through}
+.chip.acc{border-color:var(--acc);color:var(--acc)}
+/* flow */
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;counter-reset:s}
+.flow .card{position:relative}
+.flow .card::before{counter-increment:s;content:counter(s);position:absolute;top:14px;right:16px;font:600 28px Sora;color:var(--line)}
+/* price */
+.price b{display:block;font:600 34px Sora;color:var(--fg)}
+.price .m{color:var(--acc);font:500 14px 'JetBrains Mono'}
+.price.hl{border-color:var(--acc)}
+.tag{font:500 10px 'JetBrains Mono';letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--acc);color:var(--acc);border-radius:5px;padding:2px 6px;vertical-align:middle;margin-left:6px}
+/* logos */
+.logos{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.logos figure{margin:0;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.logos .a{height:120px;display:flex;align-items:center;justify-content:center;padding:18px}
+.logos img{max-width:100%;max-height:100%}
+.logos figcaption{padding:8px 14px;font-size:13px;color:var(--mut);background:var(--card);border-top:1px solid var(--line)}
+.d{background:#0B0C0E}.l{background:#F2F3EE}
+/* colors */
+.bar{display:flex;height:72px;border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+.bar div{display:flex;align-items:flex-end;padding:8px 10px;font:500 11px 'JetBrains Mono';color:var(--fg)}
+.sw{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px}
+.sw div{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card)}
+.sw i{display:block;height:64px}
+.sw p{margin:0;padding:10px 12px;font-size:14px}.sw small{display:block;color:var(--mut);font:500 12px 'JetBrains Mono'}
+.type{font-size:clamp(30px,5vw,44px)}
+/* voice */
+.w{font:600 clamp(26px,5vw,40px) Sora;margin:0}
+.say{border-left:3px solid var(--acc);padding-left:14px}
+.say.no{border-color:var(--bad)}
+/* formats */
+.fm{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-end}
+.fm figure{margin:0;text-align:center;font-size:12px;color:var(--mut)}
+.fm .r{border:1.5px solid var(--acc);border-radius:8px;background:color-mix(in srgb,var(--acc) 8%,transparent);display:flex;align-items:center;justify-content:center;font:500 11px 'JetBrains Mono';color:var(--acc);margin:0 auto 8px}
+.fm b{display:block;color:var(--fg);font-size:13px;font-weight:500}
+/* sitemap */
+.map{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.map .home{grid-column:1/-1;text-align:center;background:var(--acc);color:var(--accfg);border-radius:14px;padding:16px;font:600 20px Sora}
+.map .p{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:14px;text-align:center;font-size:14px}
+.map .p b{display:block;font:500 11px 'JetBrains Mono';color:var(--acc);margin-bottom:4px}
+.todo{display:grid;gap:8px}
+.todo div{display:flex;gap:12px;align-items:center;border:1px dashed var(--line);border-radius:12px;padding:12px 14px}
+.todo i{width:18px;height:18px;border:2px solid var(--acc);border-radius:5px;flex:none}
+.ct{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.ct .card b{display:block;font-size:16px;word-break:break-word}
+footer{padding:32px 0 64px;border-top:1px solid var(--line);color:var(--mut);font-size:13px}
+@media print{section{break-inside:avoid}nav{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <picture><source media="(prefers-color-scheme: light)" srcset="logo/atrator-logo-horizontal-fundo-claro.png"><img src="logo/atrator-logo-horizontal-fundo-escuro.png" alt="Atrator"></picture>
+  <div class="mono">Kit de marketing · v1 · nov 2026</div>
+  <h1>Complexidade <em>encontra direção.</em></h1>
+  <p>Tudo para criar as mídias e o site da Atrator, num olhar só.</p>
+  <nav><a href="#essencia">Essência</a><a href="#publico">Público</a><a href="#oferta">Oferta</a><a href="#marca">Marca</a><a href="#voz">Voz</a><a href="#midias">Mídias</a><a href="#site">Site</a><a href="#provas">Provas</a><a href="#aberto">Em aberto</a></nav>
+</header>
+
+<section id="essencia">
+  <div class="mono">01 · Essência</div>
+  <h2>Quem somos</h2>
+  <div class="card" style="margin-bottom:12px"><div class="k">Em uma frase</div><div class="big">Automação com IA e software sob medida que organizam o dia a dia de pequenas empresas.</div></div>
+  <div class="grid g3">
+    <div class="card"><div class="k">Propósito</div><div class="big">Bagunça vira sistema que funciona sozinho.</div></div>
+    <div class="card"><div class="k">Nome</div><div class="big">Atrator: para onde o caos tende a se organizar.</div></div>
+    <div class="card"><div class="k">Diferencial</div><div class="big">"Eu monto e cuido."</div><div class="sub">Rápido, com gente de verdade e sem sistema novo para aprender.</div></div>
+  </div>
+  <h3 style="margin:32px 0 12px;font-size:18px">3 linhas de serviço</h3>
+  <div class="grid g3">
+    <div class="card"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><b>Sistemas</b><div class="sub">Apps sob medida</div></div>
+    <div class="card"><svg class="i" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><b>Automação &amp; IA</b><div class="sub">Atendimento, agenda, cobrança</div></div>
+    <div class="card"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><b>Web</b><div class="sub">Sites e landing pages</div></div>
+  </div>
+</section>
+
+<section id="publico">
+  <div class="mono">02 · Público</div>
+  <h2>Para quem falamos</h2>
+  <div class="grid g2">
+    <div class="card">
+      <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+      <div class="big">Dono de pequeno negócio que faz tudo sozinho.</div>
+      <div class="sub">MEI e micro. Decide sozinho. Não é técnico e não quer ser.</div>
+    </div>
+    <div class="card">
+      <div class="k">Nicho de entrada</div>
+      <div class="chips"><span class="chip acc">Clínicas</span><span class="chip acc">Salões</span><span class="chip acc">Estúdios</span><span class="chip acc">Profissionais liberais</span></div>
+      <div class="k" style="margin-top:20px">Fora do alvo</div>
+      <div class="chips"><span class="chip">Sem WhatsApp</span><span class="chip">Quer ERP</span><span class="chip">Só site bonito</span></div>
+    </div>
+  </div>
+  <div class="grid g2" style="margin-top:12px">
+    <div class="card"><div class="k">O que faz comprar</div><div class="chips"><span class="chip">Cliente faltou</span><span class="chip">Mensagem sem resposta à noite</span><span class="chip">Cobrança esquecida</span><span class="chip">Agenda em caderno</span></div></div>
+    <div class="card"><div class="k">O que ele pensa</div><div class="chips"><span class="chip">"É caro"</span><span class="chip">"Não entendo de tecnologia"</span><span class="chip">"E se der problema?"</span><span class="chip">"Prefere falar com gente"</span></div></div>
+  </div>
+</section>
+
+<section id="oferta">
+  <div class="mono">03 · Oferta de entrada</div>
+  <h2>Agenda no WhatsApp</h2>
+  <div class="flow">
+    <div class="card"><svg class="i" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-12 7l-5 1 1-5a8 8 0 1 1 16-3z"/></svg><b>Atende</b><div class="sub">Responde as perguntas frequentes</div></div>
+    <div class="card"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><b>Agenda</b><div class="sub">Marca o horário sozinho</div></div>
+    <div class="card"><svg class="i" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4"/></svg><b>Lembra</b><div class="sub">Menos falta, mais faturamento</div></div>
+    <div class="card"><svg class="i" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 11h20"/></svg><b>Cobra</b><div class="sub">Link ou Pix na mensagem</div></div>
+  </div>
+  <div class="grid g3" style="margin-top:12px">
+    <div class="card"><div class="num">7</div><div class="sub">dias para entregar, contados do material completo</div></div>
+    <div class="card"><div class="num">30</div><div class="sub">dias de garantia para corrigir falha</div></div>
+    <div class="card"><div class="num">2</div><div class="sub">ajustes por mês na mensalidade</div></div>
+  </div>
+  <h3 style="margin:32px 0 12px;font-size:18px">Preços <span class="tag">uso interno</span></h3>
+  <div class="grid g3">
+    <div class="card price"><div class="k">Simples · 1 profissional</div><b>R$ 600</b><span class="m">+ R$ 150/mês</span></div>
+    <div class="card price hl"><div class="k">Padrão · 2 a 3 profissionais</div><b>R$ 900</b><span class="m">+ R$ 200/mês</span></div>
+    <div class="card price"><div class="k">Ampla · 4+ profissionais</div><b>R$ 1.500</b><span class="m">+ R$ 300/mês</span></div>
+  </div>
+  <div class="sub" style="margin-top:12px">Custos de terceiros (hospedagem, domínio, Meta) à parte, no custo. Fora do escopo: ERP, site, 2º número, atendimento humano, relatórios.</div>
+</section>
+
+<section id="marca">
+  <div class="mono">04 · Marca</div>
+  <h2>Logo, cores e fontes</h2>
+  <div class="logos">
+    <figure><div class="a d"><img src="logo/atrator-logo-horizontal-fundo-escuro.png" alt=""></div><figcaption>Principal, fundo escuro</figcaption></figure>
+    <figure><div class="a l"><img src="logo/atrator-logo-horizontal-fundo-claro.png" alt=""></div><figcaption>Fundo claro</figcaption></figure>
+    <figure><div class="a d"><img src="logo/atrator-logo-vertical-fundo-escuro.png" alt=""></div><figcaption>Vertical (posts, capas)</figcaption></figure>
+    <figure><div class="a d"><img src="logo/atrator-simbolo-fundo-escuro.png" alt=""></div><figcaption>Símbolo (perfil)</figcaption></figure>
+    <figure><div class="a d"><img src="logo/atrator-icone-app.png" alt=""></div><figcaption>Ícone de app</figcaption></figure>
+    <figure><div class="a d"><img src="logo/atrator-favicon.png" alt=""></div><figcaption>Favicon</figcaption></figure>
+  </div>
+  <div class="chips" style="margin-top:14px"><span class="chip no">Girar</span><span class="chip no">Deformar</span><span class="chip no">Recolorir</span><span class="chip no">Sombra ou degradê</span><span class="chip">Respiro: 4x o ponto verde</span><span class="chip">Mínimo: 120 px (símbolo 24 px)</span></div>
+
+  <h3 style="margin:40px 0 12px;font-size:18px">Cores: a regra 70 / 25 / 5</h3>
+  <div class="bar">
+    <div style="flex:70;background:#0B0C0E;color:#F2F3EE">70% Vácuo e Grafite</div>
+    <div style="flex:25;background:#F2F3EE;color:#0B0C0E">25% Luz e Névoa</div>
+    <div style="flex:5;background:#BEF264;color:#0B0C0E">5%</div>
+  </div>
+  <div class="sw">
+    <div><i style="background:#0B0C0E"></i><p>Vácuo<small>#0B0C0E</small></p></div>
+    <div><i style="background:#1A1C20"></i><p>Grafite<small>#1A1C20</small></p></div>
+    <div><i style="background:#8A8F98"></i><p>Névoa<small>#8A8F98</small></p></div>
+    <div><i style="background:#F2F3EE"></i><p>Luz<small>#F2F3EE</small></p></div>
+    <div><i style="background:#BEF264"></i><p>Sinal<small>#BEF264</small></p></div>
+    <div><i style="background:#3F6212"></i><p>Sinal escuro<small>#3F6212 (fundo claro)</small></p></div>
+  </div>
+
+  <h3 style="margin:40px 0 12px;font-size:18px">Fontes (gratuitas, Google Fonts)</h3>
+  <div class="grid g3">
+    <div class="card"><div class="k">Sora 600 · títulos</div><div class="type" style="font-family:Sora">Aa Atrator</div></div>
+    <div class="card"><div class="k">Inter · texto</div><div class="type" style="font-family:Inter">Aa Atrator</div></div>
+    <div class="card"><div class="k">JetBrains Mono · dados</div><div class="type" style="font:500 clamp(26px,4vw,38px) 'JetBrains Mono'">Aa 98%</div></div>
+  </div>
+</section>
+
+<section id="voz">
+  <div class="mono">05 · Voz</div>
+  <h2>Como a gente fala</h2>
+  <div class="grid g4">
+    <div class="card"><p class="w">Direta</p><div class="sub">Vai ao ponto na 1ª frase</div></div>
+    <div class="card"><p class="w">Calma</p><div class="sub">Passa segurança</div></div>
+    <div class="card"><p class="w">Precisa</p><div class="sub">Número, prazo, resultado</div></div>
+    <div class="card"><p class="w">Próxima</p><div class="sub">"A gente" e "você"</div></div>
+  </div>
+  <div class="grid g2" style="margin-top:12px">
+    <div class="card say"><div class="k">Assim</div>"A gente junta seu atendimento num sistema só. Você para de perder pedido no WhatsApp."</div>
+    <div class="card say no"><div class="k">Assim não</div>"Somos uma empresa disruptiva que alavanca IA de ponta..."</div>
+  </div>
+  <div class="card" style="margin-top:12px"><div class="k">Nunca usar</div>
+    <div class="chips"><span class="chip no">disruptivo</span><span class="chip no">revolucionário</span><span class="chip no">solução 360°</span><span class="chip no">sinergia</span><span class="chip no">alavancar</span><span class="chip no">de ponta</span><span class="chip no">garantia de 100%</span><span class="chip no">travessão</span><span class="chip no">"robô"</span><span class="chip no">sigla sem explicar</span></div>
+  </div>
+  <div class="grid g4" style="margin-top:12px">
+    <div class="card"><div class="k">Instagram</div>Leve e didático</div>
+    <div class="card"><div class="k">WhatsApp</div>Curto e humano</div>
+    <div class="card"><div class="k">Proposta</div>Objetivo, com números</div>
+    <div class="card"><div class="k">Suporte</div>Calmo, passo a passo</div>
+  </div>
+  <h3 style="margin:32px 0 12px;font-size:18px">Mensagens-chave <span class="tag">sugestão</span></h3>
+  <div class="grid g2">
+    <div class="card big">Pare de perder cliente por não responder a tempo.</div>
+    <div class="card big">Seu WhatsApp atende, agenda e lembra por você.</div>
+    <div class="card big">Pronto em 7 dias, com gente de verdade cuidando.</div>
+    <div class="card big">Sem sistema novo: continua no seu WhatsApp.</div>
+  </div>
+</section>
+
+<section id="midias">
+  <div class="mono">06 · Mídias</div>
+  <h2>Formatos das peças</h2>
+  <div class="fm">
+    <figure><div class="r" style="width:108px;height:135px">4:5</div><b>Post e carrossel</b>1080 x 1350</figure>
+    <figure><div class="r" style="width:90px;height:160px">9:16</div><b>Stories e Reels</b>1080 x 1920</figure>
+    <figure><div class="r" style="width:100px;height:100px;border-radius:50%">1:1</div><b>Perfil</b>1080 x 1080</figure>
+    <figure><div class="r" style="width:178px;height:100px">16:9</div><b>Miniatura</b>1280 x 720</figure>
+    <figure><div class="r" style="width:178px;height:100px">16:9</div><b>Banner YouTube</b>2560 x 1440</figure>
+    <figure><div class="r" style="width:240px;height:60px">LinkedIn</div><b>LinkedIn pessoal</b>1584 x 396</figure>
+    <figure><div class="r" style="width:240px;height:40px">LinkedIn</div><b>LinkedIn empresa</b>1512 x 256</figure>
+  </div>
+  <div class="sub" style="margin-top:8px">Post: 80 px de margem lateral. Stories: livre 150 px no topo e 250 na base. Fundo de reunião 1920 x 1080 com a marca só nos cantos.</div>
+
+  <h3 style="margin:36px 0 12px;font-size:18px">Legenda em 3 passos</h3>
+  <div class="flow" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
+    <div class="card"><b>Gancho</b><div class="sub">A dor ou pergunta do dono</div></div>
+    <div class="card"><b>Corpo</b><div class="sub">2 a 4 frases curtas</div></div>
+    <div class="card"><b>Uma chamada</b><div class="sub">"Chama no WhatsApp"</div></div>
+  </div>
+  <div class="chips" style="margin-top:14px"><span class="chip acc">#atrator</span><span class="chip">#pequenasempresas</span><span class="chip">#automacao</span><span class="chip">#inteligenciaartificial</span><span class="chip">+ 1 local</span><span class="chip">máx. 5</span></div>
+
+  <h3 style="margin:36px 0 12px;font-size:18px">4 pilares de conteúdo <span class="tag">sugestão</span></h3>
+  <div class="grid g4">
+    <div class="card"><b>Dor do dono</b><div class="sub">Identificação</div></div>
+    <div class="card"><b>Funcionando</b><div class="sub">Vídeo do atendimento no WhatsApp</div></div>
+    <div class="card"><b>Bastidores</b><div class="sub">Cases e antes e depois</div></div>
+    <div class="card"><b>Educação</b><div class="sub">O que automatizar primeiro</div></div>
+  </div>
+</section>
+
+<section id="site">
+  <div class="mono">07 · Site</div>
+  <h2>Mapa do site atrator.tech</h2>
+  <div class="map">
+    <div class="home">Home: hero · 3 serviços · como funciona · clientes · chamada final</div>
+    <div class="p"><b>02</b>Soluções</div>
+    <div class="p"><b>03</b>Como funciona</div>
+    <div class="p"><b>04</b>Clientes</div>
+    <div class="p"><b>05</b>Sobre</div>
+    <div class="p"><b>06</b>Contato</div>
+    <div class="p"><b>07</b>404</div>
+  </div>
+  <div class="grid g2" style="margin-top:12px">
+    <div class="card"><div class="k">Objetivo</div><div class="big">Dono de PME vira conversa no WhatsApp.</div><div class="sub">Uma chamada principal por tela. Botão de WhatsApp sempre à vista.</div></div>
+    <div class="card"><div class="k">Visual</div><div class="chips"><span class="chip">Escuro por padrão</span><span class="chip">Sinal só nos botões</span><span class="chip">Formas da marca (A, órbita, ponto)</span><span class="chip no">Foto de banco</span><span class="chip no">Brilho e sombra</span></div></div>
+  </div>
+  <div class="card" style="margin-top:12px"><div class="k">Direção técnica <span class="tag">a confirmar</span></div><div class="chips"><span class="chip">Astro + Tailwind</span><span class="chip">Formspree ou Resend</span><span class="chip">Cloudflare Pages ou Vercel</span><span class="chip">Plausible</span></div></div>
+  <div class="card" style="margin-top:12px"><div class="k">Textos que faltam</div><div class="chips"><span class="chip acc">Hero</span><span class="chip acc">3 serviços</span><span class="chip acc">Como funciona</span><span class="chip acc">Bio dos fundadores</span><span class="chip acc">SEO por página</span><span class="chip acc">Página de case</span></div></div>
+</section>
+
+<section id="provas">
+  <div class="mono">08 · Provas</div>
+  <h2>Cases</h2>
+  <div class="grid g2">
+    <div class="card"><div class="k">Case 1</div><div class="big">Site da Livianny</div><div class="sub">Primeiro serviço, em troca de divulgação. Em construção. Falta registrar a autorização de uso.</div></div>
+    <div class="card"><div class="k">Case 2</div><div class="big">Bot de clínica no WhatsApp</div><div class="sub">Em produção. Vídeo de demonstração previsto. Esconder dados de pacientes.</div></div>
+  </div>
+  <div class="chips" style="margin-top:14px"><span class="chip no">Depoimento fictício</span><span class="chip no">Resultado não medido</span><span class="chip no">Dado de cliente final</span><span class="chip acc">Só com autorização registrada</span></div>
+</section>
+
+<section id="aberto">
+  <div class="mono">09 · Em aberto</div>
+  <h2>Decidir juntos</h2>
+  <div class="todo">
+    <div><i></i>Preço aparece no site e nos posts?</div>
+    <div><i></i>Domínio atrator.tech: registrado? Em nome de quem?</div>
+    <div><i></i>Quem aparece nas fotos dos fundadores?</div>
+    <div><i></i>Quem fala por qual canal (Lucas e Leonardo)?</div>
+    <div><i></i>Mascote: decidir (ligado à assinatura dos sites de clientes)</div>
+    <div><i></i>Blog no site: agora ou depois?</div>
+    <div><i></i>Refinar o símbolo com designer antes do INPI</div>
+  </div>
+  <h3 style="margin:36px 0 12px;font-size:18px">Contatos</h3>
+  <div class="ct">
+    <div class="card"><div class="k">Instagram</div><b>@atrator.tech</b></div>
+    <div class="card"><div class="k">WhatsApp</div><b>+55 83 92003-7703</b></div>
+    <div class="card"><div class="k">E-mail</div><b>contato@atrator.tech</b></div>
+    <div class="card"><div class="k">Base</div><b>João Pessoa (PB), 100% remoto</b></div>
+  </div>
+</section>
+
+<footer>Atrator · kit v1 (rascunho) · Antes de publicar: marca respeitada, sem palavra proibida, sem dado de cliente, autorização registrada e revisão do Lucas.</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,102 @@
+{# Identidade Atrator nas telas de acesso (login, esqueci e redefinir senha).
+   Vem depois do CSS original de cada tela e só sobrescreve cores, fontes e o painel da direita. #}
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Sora:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #f2f3ee; --subtle: #8a8f98; --blue: #bef264; --blue-soft: rgba(190,242,100,.12);
+    --orange: #bef264; --orange-soft: rgba(190,242,100,.12); --border: #262a31; --panel: #15171b; --bg: #0b0c0e;
+  }
+  html, body { background: #050608 !important; color: #f2f3ee; font-family: Inter, system-ui, sans-serif !important; }
+  /* ── Galáxia: preto profundo clareando em nebulosas + estrelas ── */
+  body::before, body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+  body::before {
+    background:
+      radial-gradient(ellipse 60% 45% at 78% 85%, rgba(190,242,100,.13), transparent 70%),
+      radial-gradient(ellipse 45% 40% at 12% 18%, rgba(124,92,255,.14), transparent 70%),
+      radial-gradient(ellipse 55% 35% at 50% 50%, rgba(34,211,238,.06), transparent 70%),
+      radial-gradient(ellipse 120% 80% at 50% 110%, #141a12 0%, transparent 60%),
+      linear-gradient(180deg, #030405 0%, #07080b 55%, #0d1110 100%);
+  }
+  body::after {
+    background-image:
+      radial-gradient(1px 1px at 10% 20%, rgba(255,255,255,.85), transparent 60%),
+      radial-gradient(1px 1px at 30% 70%, rgba(255,255,255,.6), transparent 60%),
+      radial-gradient(1.5px 1.5px at 55% 15%, rgba(255,255,255,.9), transparent 60%),
+      radial-gradient(1px 1px at 70% 45%, rgba(255,255,255,.55), transparent 60%),
+      radial-gradient(1px 1px at 85% 25%, rgba(255,255,255,.7), transparent 60%),
+      radial-gradient(1.5px 1.5px at 92% 78%, rgba(217,249,157,.9), transparent 60%),
+      radial-gradient(1px 1px at 40% 40%, rgba(255,255,255,.5), transparent 60%),
+      radial-gradient(1px 1px at 18% 88%, rgba(255,255,255,.65), transparent 60%),
+      radial-gradient(1px 1px at 63% 90%, rgba(255,255,255,.5), transparent 60%),
+      radial-gradient(1.5px 1.5px at 5% 55%, rgba(196,181,253,.8), transparent 60%);
+    background-size: 420px 420px;
+    animation: brilho 6s ease-in-out infinite alternate;
+  }
+  @keyframes brilho { from { opacity: .55; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { body::after { animation: none; } }
+  .shell { position: relative; z-index: 1; }
+  /* Preenchimento automático do navegador: mantém o campo escuro */
+  input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:focus {
+    -webkit-text-fill-color: #f2f3ee !important; caret-color: #f2f3ee;
+    -webkit-box-shadow: 0 0 0 1000px #0b0c0e inset !important; box-shadow: 0 0 0 1000px #0b0c0e inset !important;
+    transition: background-color 9999s ease-out 0s;
+  }
+  body * { font-family: Inter, system-ui, sans-serif; }
+  .bi { font-family: bootstrap-icons !important; }
+  .heading, .brand .name strong, .title { font-family: Sora, Inter, sans-serif !important; }
+  .shell { background: rgba(14,16,19,.55) !important; border: 1px solid rgba(255,255,255,.08) !important;
+    box-shadow: 0 30px 90px rgba(0,0,0,.6) !important; backdrop-filter: blur(6px); }
+  .left { background: rgba(17,19,23,.88) !important; color: #f2f3ee; border-right: 1px solid rgba(255,255,255,.06) !important; }
+  .heading { color: #f2f3ee !important; letter-spacing: -.02em !important; }
+  .title { color: #bef264 !important; font: 500 12px 'JetBrains Mono', monospace !important; letter-spacing: .12em; text-transform: uppercase; }
+  .sub, .side-note, .label, .options label, .brand .name span { color: #8a8f98 !important; }
+  .side-note strong, .brand .name strong { color: #f2f3ee !important; }
+  .brand .box { background: #0b0c0e !important; border: 1px solid #262a31 !important; box-shadow: none !important; }
+  .brand .box .marca-a { font: 700 1.35rem Sora, sans-serif; color: #f2f3ee; position: relative; }
+  .brand .box .marca-a::after { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #bef264; right: -8px; bottom: 4px; }
+  .input-wrap input { background: #0b0c0e !important; border-color: #262a31 !important; color: #f2f3ee !important; }
+  .input-wrap input::placeholder { color: #5b6068 !important; }
+  .input-wrap input:focus { border-color: #bef264 !important; box-shadow: 0 0 0 3px rgba(190,242,100,.18) !important; }
+  .input-wrap .icon, .input-wrap .toggle { color: #8a8f98 !important; }
+  .options a { color: #bef264 !important; }
+  .btn-login { background: #bef264 !important; color: #0b0c0e !important; box-shadow: none !important; border: none !important; }
+  .btn-login:hover { background: #a7d558 !important; }
+  .btn-outline-orange { background: transparent !important; color: #f2f3ee !important; border: 1px solid #262a31 !important; }
+  .btn-outline-orange:hover { border-color: #bef264 !important; color: #bef264 !important; }
+  .or-row, .or-row::after { color: #5b6068 !important; background-color: transparent; }
+  .alerta { background: rgba(190,242,100,.1) !important; color: #d9f99d !important; border-color: rgba(190,242,100,.25) !important; }
+  .alerta.err { background: rgba(248,113,113,.12) !important; color: #fca5a5 !important; border-color: rgba(248,113,113,.3) !important; }
+  .mobile-hero { display: none !important; }
+  /* Painel da direita: marca no lugar da ilustração */
+  .right { position: relative; overflow: hidden; display: flex; align-items: flex-end; border-left: none !important;
+    background:
+      radial-gradient(ellipse 70% 55% at 30% 95%, rgba(190,242,100,.16), transparent 65%),
+      radial-gradient(ellipse 50% 45% at 85% 10%, rgba(124,92,255,.18), transparent 70%),
+      radial-gradient(ellipse 40% 30% at 60% 55%, rgba(34,211,238,.07), transparent 70%),
+      linear-gradient(200deg, rgba(3,4,5,.2) 0%, rgba(10,14,12,.55) 100%) !important; }
+  .right::before { display: none !important; }
+  .right > * { display: none !important; }
+  .right > .orbita, .right > .ponto-sinal { display: block !important; }
+  /* Cartão sempre no meio da tela (computador) */
+  @media (min-width: 961px) {
+    html, body { min-height: 100vh; }
+    body { display: flex !important; align-items: center; justify-content: center; margin: 0 !important; padding: 1.5rem 0; box-sizing: border-box; }
+    .shell { margin: auto !important; max-height: calc(100vh - 3rem); }
+  }
+  /* Centralização: formulário no meio da coluna; texto no meio do painel */
+  .left .title { margin-top: auto !important; }
+  .left .side-note { margin-top: auto !important; padding-top: 1.2rem; }
+  .right { align-items: center !important; justify-content: center !important; }
+  .right .painel-atrator { max-width: 520px; }
+  .right .painel-atrator { display: block !important; position: relative; z-index: 1; padding: 3rem; color: #f2f3ee; }
+  .painel-atrator .mono { font: 500 12px 'JetBrains Mono', monospace; letter-spacing: .12em; text-transform: uppercase; color: #bef264; }
+  .painel-atrator h2 { font: 600 clamp(28px, 3.4vw, 46px)/1.08 Sora, sans-serif; margin: .7rem 0 0; max-width: 460px; }
+  .painel-atrator h2 em { font-style: normal; color: #bef264; }
+  .painel-atrator p { color: #8a8f98; margin: 1rem 0 0; max-width: 380px; }
+  .orbita { position: absolute; border: 1px solid #262a31; border-radius: 50%; }
+  .orbita.o1 { width: 520px; height: 520px; right: -140px; top: -120px; }
+  .orbita.o2 { width: 340px; height: 340px; right: -50px; top: -30px; }
+  .orbita.o3 { width: 170px; height: 170px; right: 35px; top: 55px; border-color: #3f6212; }
+  .ponto-sinal { position: absolute; width: 16px; height: 16px; border-radius: 50%; background: #bef264; right: 112px; top: 132px;
+    box-shadow: 0 0 0 8px rgba(190,242,100,.12); }
+</style>

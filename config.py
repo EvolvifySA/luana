@@ -42,6 +42,8 @@ LIMIT = int(_get("SCRAPER_LIMIT", "500"))
 
 # ─── Web app (Evolvify) ───────────────────────────────────────
 SECRET_KEY = _get("SECRET_KEY", "dev-secret-trocar")
+# Depois de quantas horas o login da equipe expira e pede a senha de novo.
+SESSAO_EQUIPE_HORAS = float(_get("SESSAO_EQUIPE_HORAS", "10"))
 FLASK_PORT = int(_get("FLASK_PORT", "5001"))
 DATABASE_URL = _get("DATABASE_URL", "")
 # Máximo de conexões no pool por processo (gunicorn worker). Como cada
@@ -52,8 +54,24 @@ SUPABASE_SERVICE_ROLE_KEY = _get("SUPABASE_SERVICE_ROLE_KEY", "")
 SUPABASE_STORAGE_BUCKET = _get("SUPABASE_STORAGE_BUCKET", "")
 DEFAULT_ADMIN_EMAIL = _get("DEFAULT_ADMIN_EMAIL", "")
 
+# ─── E-mail transacional (SMTP — caixa da Hostinger) ──────────
+# Usado pelo Portal do Tutor para mandar o código de acesso. O remetente é da
+# plataforma, não da clínica — o nome da clínica vai no texto.
+SMTP_HOST = _get("SMTP_HOST", "smtp.hostinger.com")
+SMTP_PORT = int(_get("SMTP_PORT", "465"))      # 465 = SSL; 587 = STARTTLS
+SMTP_USUARIO = _get("SMTP_USUARIO", "")         # o e-mail completo da caixa
+SMTP_SENHA = _get("SMTP_SENHA", "")
+EMAIL_REMETENTE_NOME = _get("EMAIL_REMETENTE_NOME", "Evolvify")
+
+# ─── Avisos automáticos no WhatsApp (uazapi) ──────────────────
+# Quando configurado, a clínica recebe no WhatsApp um aviso a cada
+# pré-cadastro respondido ou consulta pedida pelo portal.
+UAZAPI_URL = _get("UAZAPI_URL", "")          # ex.: https://suaempresa.uazapi.com
+UAZAPI_TOKEN = _get("UAZAPI_TOKEN", "")      # token da instância que envia
+WHATSAPP_AVISOS = _get("WHATSAPP_AVISOS", "")  # número que recebe; vazio = CLINICA_TEL
+
 APP_NOME  = "Sistema Vet"
-APP_MARCA = "Evolvify Vet"
+APP_MARCA = _get("PLATAFORMA_NOME", "AtraVet")   # marca da plataforma (login, rodapé do portal)
 
 CLINICA = {
     "nome":     _get("CLINICA_NOME", "Luana Feitosa — Atendimento Domiciliar"),

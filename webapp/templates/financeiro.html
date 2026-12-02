@@ -65,17 +65,64 @@
 </div>
 
 <div class="row g-3 mb-3">
+  <div class="col-md-3 col-6">
+    <a href="#contas" class="text-decoration-none text-reset"><div class="stat">
+      <div class="top">
+        <div><div class="lbl">Despesas do período</div><div class="num text-danger">R$ {{ brl(fin.despesas) }}</div></div>
+        <div class="ico ico-amber"><i class="bi bi-receipt-cutoff"></i></div>
+      </div>
+      <div class="foot text-muted">R$ {{ brl(fin.despesas_pagas) }} já pagos</div>
+    </div></a>
+  </div>
+  <div class="col-md-3 col-6">
+    <div class="stat" style="background:{{ 'var(--green-bg)' if fin.lucro >= 0 else 'var(--red-bg)' }}">
+      <div class="top">
+        <div><div class="lbl">Lucro do período</div><div class="num {{ 'text-success' if fin.lucro >= 0 else 'text-danger' }}">{{ '-' if fin.lucro < 0 }}R$ {{ brl(fin.lucro|abs) }}</div></div>
+        <div class="ico ico-verde"><i class="bi bi-piggy-bank"></i></div>
+      </div>
+      <div class="foot text-muted">recebido − despesas</div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6">
+    <div class="stat">
+      <div class="top">
+        <div><div class="lbl">Lucro previsto</div><div class="num {{ 'text-azul' if fin.lucro_previsto >= 0 else 'text-danger' }}">{{ '-' if fin.lucro_previsto < 0 }}R$ {{ brl(fin.lucro_previsto|abs) }}</div></div>
+        <div class="ico ico-azul"><i class="bi bi-graph-up"></i></div>
+      </div>
+      <div class="foot text-muted">se tudo a receber for pago</div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6">
+    <a href="#contas" class="text-decoration-none text-reset"><div class="stat">
+      <div class="top">
+        <div><div class="lbl">Contas vencidas</div><div class="num {{ 'text-danger' if tot_contas and tot_contas.qtd_vencidas else 'text-muted' }}">R$ {{ brl(tot_contas.vencido if tot_contas else 0) }}</div></div>
+        <div class="ico ico-amber"><i class="bi bi-exclamation-triangle"></i></div>
+      </div>
+      <div class="foot text-muted">{{ tot_contas.qtd_vencidas if tot_contas else 0 }} em atraso · {{ tot_contas.qtd_abertas if tot_contas else 0 }} em aberto</div>
+    </div></a>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
   <div class="col-lg-8">
     <div class="card h-100">
-      <div class="card-header"><i class="bi bi-bar-chart-fill me-2 text-azul"></i>Faturamento — últimos 12 meses</div>
+      <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span><i class="bi bi-bar-chart-fill me-2 text-azul"></i>Faturamento x despesas — últimos 12 meses</span>
+        <span class="small text-muted">
+          <i class="bi bi-square-fill" style="color:var(--primary)"></i> Recebido
+          <i class="bi bi-square-fill ms-2" style="color:#f87171"></i> Despesas
+          <span class="ms-2">· número = lucro</span>
+        </span>
+      </div>
       <div class="card-body">
         <div class="chart">
           {% for m in fin.fluxo %}
-          <div class="col">
-            <div class="cv">{% if m.valor > 0 %}{{ (m.valor/1000)|round(1) }}k{% endif %}</div>
-            <div class="bar {% if loop.last %}now{% endif %}"
-                 style="height: {{ (m.valor / fin.fluxo_max * 100) if fin.fluxo_max else 0 }}%"
-                 title="R$ {{ brl(m.valor) }}"></div>
+          <div class="col" title="{{ m.label }} — Recebido R$ {{ brl(m.valor) }} · Despesas R$ {{ brl(m.despesa) }} · Lucro R$ {{ brl(m.lucro) }}">
+            <div class="cv {{ 'text-danger' if m.lucro < 0 else 'text-success' }}">{% if m.valor or m.despesa %}{{ '-' if m.lucro < 0 }}{{ ((m.lucro|abs)/1000)|round(1) }}k{% endif %}</div>
+            <div class="d-flex align-items-end justify-content-center gap-1 w-100" style="height:calc(100% - 40px)">
+              <div class="bar {% if loop.last %}now{% endif %}" style="width:42%;height: {{ (m.valor / fin.fluxo_max * 100) }}%"></div>
+              <div class="bar" style="width:42%;background:linear-gradient(180deg,#fca5a5,#ef4444);height: {{ (m.despesa / fin.fluxo_max * 100) }}%"></div>
+            </div>
             <div class="cl">{{ m.label }}</div>
           </div>
           {% endfor %}
@@ -112,6 +159,109 @@
         </div>
       </div>
     </div>
+  </div>
+</div>
+
+<div class="card mb-3" id="contas">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-receipt-cutoff me-2 text-azul"></i>Contas a pagar</span>
+    <button class="btn btn-sm btn-success" type="button" data-bs-toggle="collapse" data-bs-target="#nova-conta">
+      <i class="bi bi-plus-lg me-1"></i>Adicionar conta</button>
+  </div>
+
+  <div class="collapse {% if not contas %}show{% endif %}" id="nova-conta">
+    <form method="post" action="{{ url_for('conta_nova') }}" class="card-body row g-2 align-items-end" style="border-bottom:1px solid var(--line)">
+      <input type="hidden" name="voltar" value="{{ request.full_path }}">
+      <div class="col-md-4"><label class="form-label">Descrição <span class="text-danger">*</span></label>
+        <input class="form-control" name="descricao" required placeholder="Ex.: Vacinas V10 — fornecedor"></div>
+      <div class="col-md-3"><label class="form-label">Categoria</label>
+        <input class="form-control" name="categoria" list="cat-despesa" placeholder="Escolha ou digite">
+        <datalist id="cat-despesa">{% for c in cat_despesa %}<option value="{{ c }}">{% endfor %}</datalist></div>
+      <div class="col-6 col-md-2"><label class="form-label">Valor (R$) <span class="text-danger">*</span></label>
+        <input class="form-control" name="valor" required inputmode="decimal" placeholder="0,00"></div>
+      <div class="col-6 col-md-3"><label class="form-label">Vencimento <span class="text-danger">*</span></label>
+        <input class="form-control" type="date" name="vencimento" required value="{{ hoje }}"></div>
+      <div class="col-md-4"><label class="form-label">Fornecedor <span class="text-muted fw-normal">(opcional)</span></label>
+        <input class="form-control" name="fornecedor"></div>
+      <div class="col-6 col-md-3"><label class="form-label">Repetir todo mês</label>
+        <select class="form-select" name="repetir">
+          <option value="1">Não repetir</option>
+          {% for n in [2, 3, 6, 12, 24] %}<option value="{{ n }}">Por {{ n }} meses</option>{% endfor %}
+        </select></div>
+      <div class="col-6 col-md-3">
+        <div class="form-check mb-1">
+          <input class="form-check-input" type="checkbox" name="ja_paga" value="1" id="ja_paga"
+                 onchange="document.getElementById('forma-nova').disabled=!this.checked">
+          <label class="form-check-label" for="ja_paga">Já está paga</label>
+        </div>
+        <select class="form-select form-select-sm" name="forma" id="forma-nova" disabled>
+          {% for f in formas_pag %}<option>{{ f }}</option>{% endfor %}
+        </select></div>
+      <div class="col-md-2"><button class="btn btn-success w-100" type="submit"><i class="bi bi-check-lg me-1"></i>Salvar</button></div>
+      <div class="col-12"><input class="form-control form-control-sm" name="obs" placeholder="Observação (opcional)"></div>
+    </form>
+  </div>
+
+  {% if tot_contas %}
+  <div class="d-flex flex-wrap gap-3 px-3 py-2 small" style="border-bottom:1px solid var(--line)">
+    <span>A pagar: <strong class="text-danger">R$ {{ brl(tot_contas.a_pagar) }}</strong></span>
+    <span>Pago: <strong class="text-success">R$ {{ brl(tot_contas.pago) }}</strong></span>
+    {% if tot_contas.qtd_vencidas %}<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> {{ tot_contas.qtd_vencidas }} vencida{{ 's' if tot_contas.qtd_vencidas != 1 }} (R$ {{ brl(tot_contas.vencido) }})</span>{% endif %}
+    {% if categorias %}
+    <span class="ms-auto text-muted">
+      {% for c in categorias[:4] %}{{ c.categoria }}: R$ {{ brl(c.total) }}{% if not loop.last %} · {% endif %}{% endfor %}
+    </span>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="card-body p-0">
+    {% if contas %}
+    <div class="table-responsive">
+      <table class="table mb-0 align-middle">
+        <thead><tr><th>Vencimento</th><th>Descrição</th><th>Categoria</th><th class="text-end">Valor</th><th>Situação</th><th></th></tr></thead>
+        <tbody>
+          {% for c in contas %}
+          <tr>
+            <td class="{{ 'text-danger fw-semibold' if c.vencida else 'text-muted' }}">{{ c.vencimento }}</td>
+            <td><div class="fw-semibold">{{ c.descricao }}</div>
+              {% if c.fornecedor or c.obs %}<div class="text-muted" style="font-size:.75rem">{{ c.fornecedor }}{% if c.fornecedor and c.obs %} · {% endif %}{{ c.obs }}</div>{% endif %}</td>
+            <td class="text-muted">{{ c.categoria or '—' }}</td>
+            <td class="text-end fw-bold">R$ {{ brl(c.valor) }}</td>
+            <td>
+              {% if c.paga %}<span class="pill pill-green"><i class="bi bi-check"></i>Paga {{ c.pago_em }}{% if c.forma %} · {{ c.forma }}{% endif %}</span>
+              {% elif c.vencida %}<span class="pill pill-red"><i class="bi bi-exclamation-triangle"></i>Vencida</span>
+              {% elif c.vence_hoje %}<span class="pill pill-amber"><i class="bi bi-clock"></i>Vence hoje</span>
+              {% else %}<span class="pill pill-gray">Em aberto</span>{% endif %}
+            </td>
+            <td class="text-end text-nowrap">
+              {% if c.paga %}
+              <form method="post" action="{{ url_for('conta_reabrir', conta_id=c.id) }}" class="d-inline">
+                <input type="hidden" name="voltar" value="{{ request.full_path }}">
+                <button class="btn btn-xs btn-light-soft" title="Desfazer pagamento"><i class="bi bi-arrow-counterclockwise"></i></button>
+              </form>
+              {% else %}
+              <form method="post" action="{{ url_for('conta_pagar', conta_id=c.id) }}" class="d-inline-flex gap-1 align-items-center">
+                <input type="hidden" name="voltar" value="{{ request.full_path }}">
+                <select name="forma" class="form-select form-select-sm" style="width:auto">
+                  {% for f in formas_pag %}<option>{{ f }}</option>{% endfor %}
+                </select>
+                <button class="btn btn-xs btn-success" title="Marcar como paga hoje"><i class="bi bi-check2 me-1"></i>Pagar</button>
+              </form>
+              {% endif %}
+              <form method="post" action="{{ url_for('conta_apagar', conta_id=c.id) }}" class="d-inline" onsubmit="return confirm('Apagar esta conta?')">
+                <input type="hidden" name="voltar" value="{{ request.full_path }}">
+                <button class="btn btn-xs btn-outline-danger" title="Apagar"><i class="bi bi-trash"></i></button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state py-4"><i class="bi bi-receipt-cutoff"></i>Nenhuma conta a pagar neste período.</div>
+    {% endif %}
   </div>
 </div>
 
@@ -174,6 +324,7 @@
             </td>
             <td onclick="event.stopPropagation()">
               {% if t.id %}
+              <a href="{{ url_for('editar_ticket', ticket_id=t.id) }}" class="btn btn-xs btn-light-soft" title="Editar ticket"><i class="bi bi-pencil"></i></a>
               <form method="post" action="{{ url_for('apagar_ticket', ticket_id=t.id) }}" class="d-inline"
                     onsubmit="return confirm('Apagar este ticket? Essa ação não pode ser desfeita.')">
                 <button class="btn btn-xs btn-outline-danger" type="submit" title="Apagar ticket"><i class="bi bi-trash"></i></button>

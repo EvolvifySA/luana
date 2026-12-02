@@ -1,0 +1,21 @@
+{% extends "portal_base.html" %}
+{% block title %}Consulta solicitada{% endblock %}
+
+{% block topo_acao %}<a href="{{ url_for('portal_inicio') }}"><i class="bi bi-arrow-left"></i> Meus animais</a>{% endblock %}
+{% block cabecalho %}<h1>Pedido enviado</h1>{% endblock %}
+
+{% block conteudo %}
+<div class="card" style="text-align:center;padding:1.6rem 1.2rem">
+  <i class="bi bi-check-circle-fill" style="font-size:3rem;color:var(--green)"></i>
+  <h2 style="justify-content:center;font-size:1.25rem;margin:.6rem 0 .4rem">Já foi solicitado à veterinária!</h2>
+  <p class="muted" style="margin:0">Em breve ela entrará em contato com você para confirmar o horário da consulta do(a)
+    <b>{{ animal.nome|title }}</b> em <b>{{ quando }}</b>.</p>
+  {% if link_whatsapp %}
+  <p style="margin:1.2rem 0 0">Para agilizar, confirme também pelo WhatsApp:</p>
+  <a class="btn" id="ir-zap" href="{{ link_whatsapp }}" style="background:#25d366 !important">
+    <i class="bi bi-whatsapp"></i> Confirmar no WhatsApp</a>
+  <script>setTimeout(function () { window.location.href = document.getElementById('ir-zap').href; }, 2500);</script>
+  {% endif %}
+  <a href="{{ url_for('portal_inicio') }}" style="display:inline-block;margin-top:1rem">Voltar para meus animais</a>
+</div>
+{% endblock %}

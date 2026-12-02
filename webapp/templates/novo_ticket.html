@@ -1,6 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Novo Ticket{% endblock %}
-{% block topbar_title %}Registrar Ticket{% endblock %}
+{% block title %}{{ 'Editar Ticket' if edicao else 'Novo Ticket' }}{% endblock %}
 
 {% block content %}
 {% set nome_animal = animal.get('nome_animal') or animal.get('nome') or '' %}
@@ -11,7 +10,7 @@
     <i class="bi bi-arrow-left"></i>
   </a>
   <h4 class="fw-bold mb-0">
-    Registrar Ticket
+    {{ 'Editar Ticket' if edicao else 'Registrar Ticket' }}
     <small class="text-muted fw-normal">
       — {{ cliente.nome if cliente else '' }} / {{ nome_animal }}
     </small>
@@ -20,7 +19,7 @@
 
 <form method="post" id="ticketForm">
 
-  {% if tickets_anteriores %}
+  {% if tickets_anteriores and not edicao %}
   <div class="card mb-3 border-primary">
     <div class="card-body py-3">
       <label class="form-label fw-semibold mb-1">
@@ -93,7 +92,7 @@
             <div class="col-md-6">
               <label class="form-label">Serviço feito por</label>
               <input type="text" name="veterinario" class="form-control"
-                     value="Luana Maria Feitosa Barroso">
+                     value="{{ edicao.veterinario if edicao else 'Luana Maria Feitosa Barroso' }}">
             </div>
             <div class="col-md-6">
               <label class="form-label">Data do Ticket</label>
@@ -103,23 +102,25 @@
             <div class="col-md-6">
               <label class="form-label">Status de pagamento</label>
               <select name="status_pagamento" id="statusPagamento" class="form-select">
-                <option value="pending" selected>Pendente</option>
-                <option value="paid">Pago</option>
+                <option value="pending" {% if not edicao or not edicao.pago %}selected{% endif %}>Pendente</option>
+                <option value="paid" {% if edicao and edicao.pago %}selected{% endif %}>Pago</option>
               </select>
             </div>
-            <div class="col-md-6" id="formaPagamentoWrap" style="display:none">
+            <div class="col-md-6" id="formaPagamentoWrap" style="{% if not (edicao and edicao.pago) %}display:none{% endif %}">
               <label class="form-label">Forma de pagamento</label>
               <select name="forma_pagamento" class="form-select">
-                <option value="" disabled selected>Selecione...</option>
-                <option value="Dinheiro">Dinheiro</option>
-                <option value="Pix">Pix</option>
-                <option value="Cartão de débito">Cartão de débito</option>
-                <option value="Crédito à vista">Crédito à vista</option>
-                <option value="Crédito 2x">Crédito 2x</option>
-                <option value="Crédito 3x">Crédito 3x</option>
-                <option value="Crédito 4x">Crédito 4x</option>
-                <option value="Crédito 5x">Crédito 5x</option>
-                <option value="Crédito 6x">Crédito 6x</option>
+                <option value="" disabled {% if not (edicao and edicao.forma_pagamento) %}selected{% endif %}>Selecione...</option>
+                {% if edicao and edicao.forma_pagamento and edicao.forma_pagamento not in ['Dinheiro','Pix','Cartão de débito','Crédito à vista','Crédito 2x','Crédito 3x','Crédito 4x','Crédito 5x','Crédito 6x'] %}
+                <option value="{{ edicao.forma_pagamento }}" selected>{{ edicao.forma_pagamento }}</option>{% endif %}
+                <option value="Dinheiro" {% if edicao and edicao.forma_pagamento == 'Dinheiro' %}selected{% endif %}>Dinheiro</option>
+                <option value="Pix" {% if edicao and edicao.forma_pagamento == 'Pix' %}selected{% endif %}>Pix</option>
+                <option value="Cartão de débito" {% if edicao and edicao.forma_pagamento == 'Cartão de débito' %}selected{% endif %}>Cartão de débito</option>
+                <option value="Crédito à vista" {% if edicao and edicao.forma_pagamento == 'Crédito à vista' %}selected{% endif %}>Crédito à vista</option>
+                <option value="Crédito 2x" {% if edicao and edicao.forma_pagamento == 'Crédito 2x' %}selected{% endif %}>Crédito 2x</option>
+                <option value="Crédito 3x" {% if edicao and edicao.forma_pagamento == 'Crédito 3x' %}selected{% endif %}>Crédito 3x</option>
+                <option value="Crédito 4x" {% if edicao and edicao.forma_pagamento == 'Crédito 4x' %}selected{% endif %}>Crédito 4x</option>
+                <option value="Crédito 5x" {% if edicao and edicao.forma_pagamento == 'Crédito 5x' %}selected{% endif %}>Crédito 5x</option>
+                <option value="Crédito 6x" {% if edicao and edicao.forma_pagamento == 'Crédito 6x' %}selected{% endif %}>Crédito 6x</option>
               </select>
             </div>
           </div>
@@ -138,7 +139,7 @@
 
   <div class="mt-3 d-flex gap-2">
     <button type="submit" class="btn btn-primary px-4">
-      <i class="bi bi-printer me-1"></i>Gerar e Imprimir Ticket
+      {% if edicao %}<i class="bi bi-check-lg me-1"></i>Salvar alterações{% else %}<i class="bi bi-printer me-1"></i>Gerar e Imprimir Ticket{% endif %}
     </button>
     <a href="{{ url_for('cliente', id_cliente=id_cliente, animal=id_animal) }}"
        class="btn btn-outline-secondary">Cancelar</a>
@@ -247,8 +248,17 @@ document.getElementById('dataTicket').value =
   String(hoje.getMonth()+1).padStart(2,'0') + '/' +
   hoje.getFullYear();
 
-// Começa com uma linha
-addLinha();
+// Começa com uma linha (ou com os itens do ticket, se for edição)
+const EDICAO = {{ (edicao or none) | tojson }};
+if (EDICAO) {
+  document.getElementById('dataTicket').value = EDICAO.data || document.getElementById('dataTicket').value;
+  (EDICAO.itens || []).forEach(it =>
+    addLinha(it.descricao || '', it.valor || '', it.tipo || 'clinica', it.qtd || 1, it.desconto || '0'));
+  if (!(EDICAO.itens || []).length) addLinha();
+  calcular();
+} else {
+  addLinha();
+}
 
 // Só pede a forma de pagamento quando marca "Pago" — senão fica pendente
 // (era o bug: todo ticket saía "pago" sozinho, sem perguntar nada).

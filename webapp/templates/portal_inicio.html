@@ -1,0 +1,51 @@
+{% extends "portal_base.html" %}
+{% block title %}Meus animais{% endblock %}
+
+{% block topo_acao %}<a href="{{ url_for('portal_sair') }}"><i class="bi bi-box-arrow-right"></i> Sair</a>{% endblock %}
+
+{% block cabecalho %}
+  <h1><i class="bi bi-heart"></i> Meus animais</h1>
+  <p>Olá{% if nome_tutor %}, {{ nome_tutor|title }}{% endif %}! Toque no pet para ver tudo sobre ele.</p>
+{% endblock %}
+
+{% block conteudo %}
+{% set foto_capa = url_marca('foto_portal') %}
+{% if animais %}
+<a class="btn" href="{{ url_for('portal_agendar') }}" style="margin:0 0 .9rem"><i class="bi bi-calendar-plus"></i> Agendar consulta</a>
+{% endif %}
+{% for a in animais %}
+<div class="card pet-card">
+  <a class="pet-link" href="{{ url_for('portal_animal', id_animal=a.id_animal) }}">
+    <div class="pet-capa" {% if foto_capa %}style="background-image:url('{{ foto_capa }}')"{% endif %}></div>
+    <div class="pet-foto">
+      {% if a.foto_v %}<img src="{{ url_for('portal_foto_pet', id_animal=a.id_animal, v=a.foto_v) }}" alt="Foto de {{ a.nome }}">
+      {% else %}{{ pata() }}{% endif %}
+    </div>
+    <div class="pet-nome">
+      <h2>{{ a.nome|title }}</h2>
+      <div class="s">{{ a.raca or a.especie or '' }}</div>
+      {% if a.idade %}<div class="s">{{ a.idade }}</div>{% endif %}
+    </div>
+  </a>
+  <div class="pet-linha">
+    <span><i class="bi bi-droplet"></i>Vacinas</span>
+    {% set pv = a.resumo.proxima_vacina %}
+    {% if not pv %}<span class="pill pill-cinza">Sem programação</span>
+    {% elif pv.status == 'atrasada' %}<span class="pill pill-atrasada">{{ pv.vacina }} · atrasada</span>
+    {% elif pv.status == 'logo' %}<span class="pill pill-logo">{{ pv.data }}</span>
+    {% else %}<span class="pill pill-ok">{{ pv.data }}</span>{% endif %}
+  </div>
+  <div class="pet-linha">
+    <span><i class="bi bi-calendar3"></i>Última visita</span>
+    {% if a.resumo.ultima_visita %}<span class="pill pill-logo">{{ a.resumo.ultima_visita }}</span>
+    {% else %}<span class="pill pill-cinza">—</span>{% endif %}
+  </div>
+  <div class="pet-rodape">
+    {{ NOME_CLINICA }}
+    {% if clinica.tel1 %}<br><a href="tel:{{ clinica.tel1|replace(' ','')|replace('(','')|replace(')','')|replace('-','') }}">{{ clinica.tel1 }}</a>{% endif %}
+  </div>
+</div>
+{% else %}
+<div class="card"><div class="vazio">Nenhum pet no seu cadastro ainda.</div></div>
+{% endfor %}
+{% endblock %}

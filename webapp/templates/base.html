@@ -1,369 +1,341 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-bs-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ APP_NOME }}{% endblock %} — {{ APP_MARCA }}</title>
-
+  <script>
+    // Aplica o modo (claro/escuro) antes de pintar a tela, sem "piscar".
+    (function () {
+      try { var m = localStorage.getItem('atrator-modo'); } catch (e) { var m = null; }
+      document.documentElement.setAttribute('data-bs-theme', m === 'dark' ? 'dark' : 'light');
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
   <link href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}" rel="stylesheet">
   <link href="{{ url_for('static', filename='vendor/bootstrap-icons.min.css') }}" rel="stylesheet">
-
+  {% set ts = tema.sistema if tema else none %}
   <style>
+    /* ───── Tokens (identidade Atrator; cores vêm de Aparência) ───── */
     :root {
-      --nav-1: #0a2240; --nav-2: #102f57;
-      --primary: #2563eb; --primary-d: #1d4ed8;
-      --azul: #2f6eb5; --azul-d: #1e5bb8;
-      --dourado: #e0a93c; --dourado-l: #f9b76a;
-      --bg: #eef2f7; --ink: #1e293b; --muted: #64748b;
-      --line: #e8edf3;
-      --green: #16a34a; --green-bg: #dcfce7;
-      --amber: #d97706; --amber-bg: #fef3c7;
-      --red: #dc2626; --red-bg: #fee2e2;
+      --acc: {{ ts.primaria if ts else '#bef264' }};
+      --acc-d: {{ ts.primaria_d if ts else '#a7d558' }};
+      --acc-fg: {{ ts.primaria_fg if ts else '#0b0c0e' }};
+      --acc-rgb: {{ ts.primaria_rgb if ts else '190, 242, 100' }};
+      --nav-bg: {{ ts.menu_1 if ts else '#0b0c0e' }};
+      --nav-fg: {{ ts.menu_fg if ts else '#ffffff' }};
+      --green: #16a34a; --amber: #d97706; --red: #dc2626; --blue: #2563eb; --cyan: #0891b2; --violet: #7c3aed;
+      --dourado: #e0a93c;
     }
-    * { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    [data-bs-theme="light"] {
+      --bg: {{ ts.fundo if ts else '#f2f3ee' }};
+      --card: #ffffff; --soft: #f6f7f3; --line: #e2e4dc; --ink: #0b0c0e; --muted: #5b6068;
+      --primary: {{ ts.texto_claro if ts else '#3f6212' }};
+      --green-bg: #dcfce7; --amber-bg: #fef3c7; --red-bg: #fee2e2; --blue-bg: #e0ecff; --cyan-bg: #dff4fb; --violet-bg: #efe7ff;
+      --shadow: 0 1px 2px rgba(11,12,14,.05), 0 4px 16px rgba(11,12,14,.05);
+      --bs-body-bg: var(--bg); --bs-body-color: var(--ink); --bs-border-color: var(--line);
+      --bs-secondary-color: var(--muted); --bs-tertiary-bg: var(--soft);
+    }
+    [data-bs-theme="dark"] {
+      --bg: {{ ts.fundo_escuro if ts else '#0b0c0e' }};
+      --card: {{ ts.card_escuro if ts else '#15171b' }}; --soft: #1c1f24;
+      --line: {{ ts.linha_escuro if ts else '#262a31' }}; --ink: #f2f3ee; --muted: #8a8f98;
+      --primary: {{ ts.texto_escuro if ts else '#bef264' }};
+      --green: #4ade80; --amber: #fbbf24; --red: #f87171; --blue: #60a5fa; --cyan: #22d3ee; --violet: #a78bfa;
+      --green-bg: rgba(74,222,128,.13); --amber-bg: rgba(251,191,36,.13); --red-bg: rgba(248,113,113,.14);
+      --blue-bg: rgba(96,165,250,.13); --cyan-bg: rgba(34,211,238,.12); --violet-bg: rgba(167,139,250,.14);
+      --shadow: 0 1px 2px rgba(0,0,0,.3);
+      --bs-body-bg: var(--bg); --bs-body-color: var(--ink); --bs-border-color: var(--line);
+      --bs-secondary-color: var(--muted); --bs-tertiary-bg: var(--soft);
+    }
+    * { font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+    .bi, [class^="bi-"], [class*=" bi-"] { font-family: bootstrap-icons !important; }
     body { background: var(--bg); color: var(--ink); font-size: .9rem; }
-    a { text-decoration: none; }
+    h1, h2, h3, h4, h5, .pg-tit, .stat .num, .card-header, .brand-nome { font-family: Sora, Inter, sans-serif; }
+    a { text-decoration: none; color: var(--primary); }
+    .text-muted { color: var(--muted) !important; }
+    .text-dark { color: var(--ink) !important; }
+    .bg-white { background: var(--card) !important; }
 
-    /* ───── Sidebar ───── */
-    .sidebar {
-      width: 256px; min-height: 100vh; position: fixed; top: 0; left: 0; z-index: 100;
-      background: linear-gradient(180deg, #0a2240 0%, #0d2c52 100%);
-      display: flex; flex-direction: column; color: #c7d6ec;
-      box-shadow: 2px 0 16px rgba(10,34,64,.12);
-    }
-    .sidebar .brand {
-      display: flex; align-items: center; gap: .65rem;
-      padding: 1.15rem 1.2rem; border-bottom: 1px solid rgba(255,255,255,.07);
-    }
-    .sidebar .brand .logo-box {
-      width: 44px; height: 44px; border-radius: 11px; background: #fff;
-      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-      box-shadow: 0 2px 8px rgba(0,0,0,.18); overflow: hidden;
-    }
-    .sidebar .brand .logo-box img { width: 90%; height: 90%; object-fit: contain; }
-    .sidebar .brand .logo-box .lf { font-weight: 800; color: var(--primary); font-size: 1.1rem; }
-    .sidebar .brand .txt .nome { color: #fff; font-weight: 700; font-size: 1.1rem; line-height: 1.1; }
-    .sidebar .brand .txt .sub { color: #6f8fb8; font-size: .58rem; letter-spacing: .14em; text-transform: uppercase; font-weight: 600; }
-
-    .sidebar .menu-label {
-      font-size: .64rem; text-transform: uppercase; letter-spacing: .1em;
-      color: #5f7ea8; padding: 1.1rem 1.35rem .4rem; font-weight: 700;
-    }
-    .sidebar .nav-link {
-      color: #b6c8e2; padding: .62rem .85rem; margin: .12rem .7rem; border-radius: 10px;
-      display: flex; align-items: center; gap: .7rem; font-weight: 500; font-size: .9rem;
-      transition: all .15s;
-    }
-    .sidebar .nav-link i { font-size: 1.08rem; width: 20px; text-align: center; }
-    .sidebar .nav-link .badge-num {
-      margin-left: auto; background: rgba(255,255,255,.16); color: #fff;
-      font-size: .68rem; font-weight: 700; min-width: 20px; height: 20px;
-      border-radius: 10px; display: flex; align-items: center; justify-content: center; padding: 0 6px;
-    }
-    .sidebar .nav-link:hover { background: rgba(255,255,255,.06); color: #fff; }
-    .sidebar .nav-link.active {
-      background: linear-gradient(135deg, var(--primary), var(--azul-d));
-      color: #fff; box-shadow: 0 4px 12px rgba(37,99,235,.35);
-    }
-    .sidebar .nav-link.active .badge-num { background: rgba(255,255,255,.25); }
-
-    .sidebar .side-foot {
-      margin-top: auto; padding: .9rem 1rem; border-top: 1px solid rgba(255,255,255,.08);
-      display: flex; align-items: center; gap: .65rem;
-    }
-    .sidebar .side-foot .info { line-height: 1.15; flex: 1; min-width: 0; }
-    .sidebar .side-foot .info .n { color: #fff; font-weight: 600; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .sidebar .side-foot .info .c { color: #7e9bc2; font-size: .72rem; }
-    .sidebar .side-foot a.sair { color: #7e9bc2; font-size: 1.15rem; }
-    .sidebar .side-foot a.sair:hover { color: #fff; }
-
-    /* ───── Topbar ───── */
-    .topbar {
-      margin-left: 256px; background: #fff; border-bottom: 1px solid var(--line);
-      padding: .7rem 1.7rem; position: sticky; top: 0; z-index: 99;
-      display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-    }
-    .topbar .pg-tit { font-weight: 700; font-size: 1.08rem; color: var(--ink); line-height: 1.15; }
-    .topbar .pg-sub { font-size: .76rem; color: var(--muted); }
-    .topbar .search {
-      position: relative; flex: 0 1 360px;
-    }
-    .topbar .search input {
-      background: #f1f5f9; border: 1px solid transparent; border-radius: 10px;
-      padding: .5rem .9rem .5rem 2.3rem; width: 100%; font-size: .85rem;
-    }
-    .topbar .search input:focus { background: #fff; border-color: var(--primary); outline: none; box-shadow: 0 0 0 3px rgba(37,99,235,.1); }
-    .topbar .search i { position: absolute; left: .8rem; top: 50%; transform: translateY(-50%); color: #94a3b8; }
-    .topbar .tb-icon {
-      width: 38px; height: 38px; border-radius: 10px; background: #f1f5f9; border: none;
-      color: #475569; display: inline-flex; align-items: center; justify-content: center; position: relative;
-    }
-    .topbar .tb-icon:hover { background: #e2e8f0; }
-    .topbar .tb-icon .dot { position: absolute; top: 8px; right: 9px; width: 7px; height: 7px; background: var(--red); border-radius: 50%; }
-
-    .notif-menu { width: 340px; max-height: 420px; overflow-y: auto; padding: .4rem; border: 1px solid #e2e8f0; box-shadow: 0 12px 28px rgba(15,23,42,.12); border-radius: 12px; }
-    .notif-tit { font-size: .72rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: .04em; padding: .4rem .6rem; }
-    .notif-item { display: flex; align-items: flex-start; gap: .6rem; padding: .55rem .6rem; border-radius: 8px; color: inherit; text-decoration: none; }
-    .notif-item:hover { background: #f1f5f9; }
+    /* ───── Menu do topo ───── */
+    .topnav { background: var(--nav-bg); position: sticky; top: 0; z-index: 1030; padding: .55rem 1.2rem; }
+    .topnav .brand { display: flex; align-items: center; gap: .6rem; color: var(--nav-fg); margin-right: 1rem; }
+    .topnav .brand .logo-box { width: 36px; height: 36px; border-radius: 10px; background: #fff; overflow: hidden;
+      display: flex; align-items: center; justify-content: center; flex: none; }
+    .topnav .brand .logo-box img { width: 90%; height: 90%; object-fit: contain; }
+    .topnav .brand .ponto { width: 10px; height: 10px; border-radius: 50%; background: var(--acc); display: inline-block; margin-left: 2px; }
+    .brand-nome { font-weight: 600; font-size: 1.02rem; line-height: 1.1; color: var(--nav-fg); max-width: 220px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .topnav .nav-link { color: color-mix(in srgb, var(--nav-fg) 72%, transparent); font-weight: 500; font-size: .86rem;
+      padding: .5rem .75rem !important; border-radius: 9px; display: flex; align-items: center; gap: .4rem; }
+    .topnav .nav-link:hover, .topnav .nav-link:focus { color: var(--nav-fg); background: color-mix(in srgb, var(--nav-fg) 8%, transparent); }
+    .topnav .nav-link.active { color: var(--acc); }
+    .topnav .nav-link.active::after { content: none; }
+    .topnav .dropdown-menu { border-radius: 12px; border: 1px solid var(--line); box-shadow: 0 12px 30px rgba(0,0,0,.18);
+      padding: .4rem; background: var(--card); min-width: 230px; }
+    .topnav .dropdown-item { border-radius: 8px; padding: .5rem .7rem; font-size: .86rem; display: flex; gap: .55rem; align-items: center; color: var(--ink); }
+    .topnav .dropdown-item i { color: var(--muted); width: 18px; text-align: center; }
+    .topnav .dropdown-item:hover { background: var(--soft); }
+    .topnav .dropdown-item.active { background: rgba(var(--acc-rgb), .16); color: var(--ink); }
+    .topnav .dropdown-item.active i { color: var(--primary); }
+    .topnav .tb-icon { width: 38px; height: 38px; border-radius: 10px; border: none; background: color-mix(in srgb, var(--nav-fg) 9%, transparent);
+      color: var(--nav-fg); display: inline-flex; align-items: center; justify-content: center; position: relative; flex: none; }
+    .topnav .tb-icon:hover { background: color-mix(in srgb, var(--nav-fg) 16%, transparent); }
+    .topnav .tb-icon .dot { position: absolute; top: 8px; right: 9px; width: 7px; height: 7px; background: var(--acc); border-radius: 50%; }
+    .topnav .search { position: relative; }
+    .topnav .search input { background: color-mix(in srgb, var(--nav-fg) 9%, transparent); border: 1px solid transparent; color: var(--nav-fg);
+      border-radius: 10px; padding: .45rem .8rem .45rem 2.1rem; width: 220px; font-size: .84rem; }
+    .topnav .search input::placeholder { color: color-mix(in srgb, var(--nav-fg) 55%, transparent); }
+    .topnav .search input:focus { outline: none; border-color: var(--acc); }
+    .topnav .search i { position: absolute; left: .7rem; top: 50%; transform: translateY(-50%); color: color-mix(in srgb, var(--nav-fg) 60%, transparent); }
+    .topnav .cta { background: var(--acc); color: var(--acc-fg); border: none; font-weight: 600; border-radius: 10px; padding: .45rem .9rem;
+      font-size: .84rem; white-space: nowrap; }
+    .topnav .cta:hover { background: var(--acc-d); color: var(--acc-fg); }
+    .topnav .user { display: flex; align-items: center; gap: .5rem; color: var(--nav-fg); font-size: .8rem; line-height: 1.15; }
+    .topnav .user .av { width: 34px; height: 34px; border-radius: 50%; background: var(--acc); color: var(--acc-fg); display: flex;
+      align-items: center; justify-content: center; font-weight: 700; font-family: Sora, sans-serif; }
+    .topnav .navbar-toggler { border: none; color: var(--nav-fg); font-size: 1.5rem; padding: .2rem .4rem; }
+    .topnav .navbar-toggler:focus { box-shadow: none; }
+    .notif-menu { width: 340px; max-height: 420px; overflow-y: auto; }
+    .notif-tit { font-size: .72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding: .4rem .6rem; }
+    .notif-item { display: flex; align-items: flex-start; gap: .6rem; padding: .55rem .6rem; border-radius: 8px; color: inherit; }
+    .notif-item:hover { background: var(--soft); }
     .notif-item i { margin-top: 2px; color: var(--primary); }
     .notif-item.is-late i { color: var(--red); }
-    .notif-item .ti { font-size: .82rem; font-weight: 600; color: #1e293b; }
-    .notif-item .de { font-size: .75rem; color: #64748b; }
-    .notif-vazio { padding: 1rem .6rem; font-size: .82rem; color: #94a3b8; text-align: center; }
+    .notif-item .ti { font-size: .82rem; font-weight: 600; color: var(--ink); }
+    .notif-item .de { font-size: .75rem; color: var(--muted); }
+    .notif-vazio { padding: 1rem .6rem; font-size: .82rem; color: var(--muted); text-align: center; }
 
-    .main { margin-left: 256px; padding: 1.6rem 1.7rem; }
+    /* ───── Título da página ───── */
+    .main { max-width: 1440px; margin: 0 auto; padding: 1.5rem 1.6rem 3rem; }
+    .pg-head { margin-bottom: 1.2rem; }
+    .pg-tit { font-size: 1.55rem; font-weight: 600; color: var(--ink); line-height: 1.15; margin: 0; }
+    .pg-sub { font-size: .85rem; color: var(--muted); margin-top: .2rem; }
 
     /* ───── Avatares ───── */
-    .avatar {
-      display: inline-flex; align-items: center; justify-content: center;
-      border-radius: 50%; color: #fff; font-weight: 700; flex-shrink: 0;
-    }
-    .avatar-azul    { background: linear-gradient(135deg, #2f6eb5, #1e5bb8); }
+    .avatar { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: #fff; font-weight: 700; flex-shrink: 0; }
+    .avatar-azul    { background: var(--acc); color: var(--acc-fg); }
     .avatar-dourado { background: linear-gradient(135deg, #f0a93c, #e0922d); }
     .avatar-verde   { background: linear-gradient(135deg, #22c55e, #16a34a); }
     .avatar-roxo    { background: linear-gradient(135deg, #8b5cf6, #7c3aed); }
-    .avatar-soft    { background: #e8f1fd; color: #1e5bb8; }
+    .avatar-soft    { background: rgba(var(--acc-rgb), .18); color: var(--primary); }
 
     /* ───── Cards ───── */
-    .card { border: none; border-radius: 16px; box-shadow: 0 1px 3px rgba(15,34,64,.06), 0 1px 2px rgba(15,34,64,.04); }
-    .card-header { background: #fff; border-bottom: 1px solid var(--line); border-radius: 16px 16px 0 0 !important; font-weight: 600; padding: .95rem 1.25rem; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); color: var(--ink); }
+    .card-header { background: transparent; border-bottom: 1px solid var(--line); border-radius: 16px 16px 0 0 !important;
+      font-weight: 600; padding: .95rem 1.25rem; font-size: .95rem; }
+    .card-footer { border-top: 1px solid var(--line); }
+    .list-group-item { background: transparent; border-color: var(--line); color: var(--ink); }
+    .list-group-item-action:hover { background: var(--soft); }
 
-    .stat {
-      background: #fff; border-radius: 16px; padding: 1.15rem 1.25rem;
-      box-shadow: 0 1px 3px rgba(15,34,64,.06); height: 100%;
-    }
+    /* Cartões de número (estilo vivo: número grande colorido e mancha de cor no canto) */
+    .stat { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 1.15rem 1.25rem; box-shadow: var(--shadow);
+      height: 100%; position: relative; overflow: hidden; }
+    .stat::after { content: ""; position: absolute; width: 150px; height: 150px; right: -48px; bottom: -62px; border-radius: 46% 54% 40% 60%;
+      background: var(--blob, rgba(var(--acc-rgb), .16)); pointer-events: none; }
+    .stat::before { content: ""; position: absolute; width: 90px; height: 90px; right: 34px; bottom: -58px; border-radius: 50%;
+      background: var(--blob, rgba(var(--acc-rgb), .16)); opacity: .6; pointer-events: none; }
+    .stat > * { position: relative; z-index: 1; }
     .stat .top { display: flex; justify-content: space-between; align-items: flex-start; }
-    .stat .lbl { color: var(--muted); font-size: .82rem; font-weight: 500; }
-    .stat .num { font-size: 1.85rem; font-weight: 800; line-height: 1.1; margin-top: .15rem; letter-spacing: -.02em; }
+    .stat .lbl { color: var(--ink); font-size: .86rem; font-weight: 600; }
+    .stat .num { font-size: 2rem; font-weight: 600; line-height: 1.1; margin-top: .3rem; letter-spacing: -.02em; }
     .stat .ico { width: 40px; height: 40px; border-radius: 11px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; }
-    .stat .foot { font-size: .75rem; margin-top: .55rem; display: flex; align-items: center; gap: .3rem; }
-    .ico-azul    { background: #e8f1fd; color: #2563eb; }
-    .ico-ciano   { background: #e0f2fe; color: #0891b2; }
+    .stat .foot { font-size: .76rem; margin-top: .55rem; display: flex; align-items: center; gap: .3rem; color: var(--muted); }
+    .stat:has(.ico-azul)    { --blob: var(--blue-bg); }
+    .stat:has(.ico-ciano)   { --blob: var(--cyan-bg); }
+    .stat:has(.ico-verde)   { --blob: var(--green-bg); }
+    .stat:has(.ico-amber)   { --blob: var(--amber-bg); }
+    .stat:has(.ico-red)     { --blob: var(--red-bg); }
+    .stat:has(.ico-dourado) { --blob: var(--amber-bg); }
+    .ico-azul    { background: var(--blue-bg); color: var(--blue); }
+    .ico-ciano   { background: var(--cyan-bg); color: var(--cyan); }
     .ico-verde   { background: var(--green-bg); color: var(--green); }
     .ico-amber   { background: var(--amber-bg); color: var(--amber); }
     .ico-red     { background: var(--red-bg); color: var(--red); }
-    .ico-dourado { background: #fdf0d5; color: var(--dourado); }
+    .ico-dourado { background: var(--amber-bg); color: var(--dourado); }
+    .text-success { color: var(--green) !important; }
+    .text-danger  { color: var(--red) !important; }
+    .text-warning { color: var(--amber) !important; }
 
     /* ───── Botões ───── */
     .btn { border-radius: 10px; font-weight: 600; font-size: .85rem; padding: .5rem .95rem; }
-    .btn-primary { background: var(--primary); border-color: var(--primary); }
-    .btn-primary:hover { background: var(--primary-d); border-color: var(--primary-d); }
-    .btn-success { background: var(--green); border-color: var(--green); }
-    .btn-success:hover { background: #15803d; border-color: #15803d; }
-    .btn-outline-primary { color: var(--primary); border-color: #cdd9ee; }
-    .btn-outline-primary:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
-    .btn-light-soft { background: #fff; border: 1px solid var(--line); color: #475569; }
-    .btn-light-soft:hover { background: #f8fafc; border-color: #cbd5e1; }
+    .btn-primary, .btn-success { background: var(--acc); border-color: var(--acc); color: var(--acc-fg); }
+    .btn-primary:hover, .btn-primary:focus, .btn-success:hover, .btn-success:focus,
+    .btn-primary:active, .btn-success:active { background: var(--acc-d) !important; border-color: var(--acc-d) !important; color: var(--acc-fg) !important; }
+    .btn-outline-primary, .btn-outline-success { color: var(--primary); border-color: var(--line); background: transparent; }
+    .btn-outline-primary:hover, .btn-outline-success:hover { background: var(--acc); border-color: var(--acc); color: var(--acc-fg); }
+    .btn-light-soft { background: var(--card); border: 1px solid var(--line); color: var(--ink); }
+    .btn-light-soft:hover { background: var(--soft); border-color: var(--muted); color: var(--ink); }
     .btn-sm { padding: .35rem .7rem; font-size: .8rem; border-radius: 9px; }
     .btn-xs { padding: .2rem .55rem; font-size: .74rem; border-radius: 8px; font-weight: 600; }
-
+    .badge.bg-primary { background: var(--acc) !important; color: var(--acc-fg); }
+    .progress { background: var(--soft); }
     .text-azul { color: var(--primary) !important; }
     .text-dourado { color: var(--dourado) !important; }
 
     /* ───── Badges ───── */
     .pill { font-size: .72rem; font-weight: 600; padding: .25rem .6rem; border-radius: 20px; display: inline-flex; align-items: center; gap: .25rem; }
-    .pill-green { background: var(--green-bg); color: #15803d; }
-    .pill-amber { background: var(--amber-bg); color: #b45309; }
+    .pill-green { background: var(--green-bg); color: var(--green); }
+    .pill-amber { background: var(--amber-bg); color: var(--amber); }
     .pill-red   { background: var(--red-bg); color: var(--red); }
-    .pill-blue  { background: #e8f1fd; color: #1e5bb8; }
-    .pill-gray  { background: #f1f5f9; color: #64748b; }
-    .pill-soft  { background: #eef2f7; color: #64748b; }
+    .pill-blue  { background: var(--blue-bg); color: var(--blue); }
+    .pill-gray  { background: var(--soft); color: var(--muted); }
+    .pill-soft  { background: rgba(var(--acc-rgb), .16); color: var(--primary); }
 
     /* ───── Tabelas ───── */
-    .table { font-size: .86rem; }
-    .table th { background: #f8fafc; font-weight: 600; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: #94a3b8; border-bottom: 1px solid var(--line); padding: .7rem 1rem; }
+    .table { font-size: .86rem; --bs-table-bg: transparent; --bs-table-color: var(--ink); --bs-table-hover-bg: var(--soft); }
+    .table th { background: var(--soft); font-weight: 600; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em;
+      color: var(--muted); border-bottom: 1px solid var(--line); padding: .7rem 1rem; }
     .table td { padding: .75rem 1rem; vertical-align: middle; border-color: var(--line); }
-    .table tbody tr:hover { background: #f8fafc; }
-
-    .empty-state { text-align: center; padding: 3rem 1rem; color: #94a3b8; }
+    .table tbody tr:hover > * { background: var(--soft); }
+    .empty-state { text-align: center; padding: 3rem 1rem; color: var(--muted); }
     .empty-state i { font-size: 2.8rem; display: block; margin-bottom: .6rem; opacity: .5; }
 
     /* ───── Gráfico de barras ───── */
     .chart { display: flex; align-items: flex-end; gap: 8px; height: 200px; padding-top: 12px; }
     .chart .col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
-    .chart .bar { width: 64%; background: linear-gradient(180deg, #4f8fdb, #2563eb); border-radius: 6px 6px 0 0; min-height: 3px; transition: opacity .15s; }
+    .chart .bar { width: 64%; background: var(--acc); border-radius: 6px 6px 0 0; min-height: 3px; transition: opacity .15s; }
+    [data-bs-theme="light"] .chart .bar { background: var(--primary); }
     .chart .bar:hover { opacity: .8; }
-    .chart .bar.now { background: linear-gradient(180deg, #f5b860, #e0a93c); }
-    .chart .cl { font-size: .66rem; color: #94a3b8; }
-    .chart .cv { font-size: .62rem; color: #64748b; font-weight: 700; height: 14px; }
+    .chart .bar.now { background: var(--dourado) !important; }
+    .chart .cl { font-size: .66rem; color: var(--muted); }
+    .chart .cv { font-size: .62rem; color: var(--muted); font-weight: 700; height: 14px; font-family: 'JetBrains Mono', monospace; }
 
     /* ───── Linha de info (perfil) ───── */
     .info-row { display: flex; align-items: center; gap: .8rem; padding: .6rem 0; }
     .info-row:not(:last-child) { border-bottom: 1px solid var(--line); }
-    .info-row .ic { width: 36px; height: 36px; border-radius: 9px; background: #f1f5f9; color: #64748b; display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0; }
+    .info-row .ic { width: 36px; height: 36px; border-radius: 9px; background: var(--soft); color: var(--muted); display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0; }
     .info-row .k { font-size: .72rem; color: var(--muted); }
     .info-row .v { font-weight: 600; font-size: .9rem; }
-
     .breadcrumb-mini { font-size: .76rem; color: var(--muted); }
     .breadcrumb-mini a { color: var(--muted); }
     .breadcrumb-mini a:hover { color: var(--primary); }
 
     /* ───── Forms ───── */
-    .form-label { font-size: .8rem; font-weight: 600; color: #475569; margin-bottom: .3rem; }
-    .form-control, .form-select { border-radius: 10px; border-color: #dbe3ec; padding: .55rem .8rem; font-size: .88rem; }
-    .form-control:focus, .form-select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,.1); }
+    .form-label { font-size: .8rem; font-weight: 600; color: var(--muted); margin-bottom: .3rem; }
+    .form-control, .form-select { border-radius: 10px; border-color: var(--line); padding: .55rem .8rem; font-size: .88rem; background-color: var(--card); color: var(--ink); }
+    .form-control:focus, .form-select:focus { border-color: var(--acc); box-shadow: 0 0 0 3px rgba(var(--acc-rgb), .22); background-color: var(--card); color: var(--ink); }
+    .form-check-input:checked { background-color: var(--acc); border-color: var(--acc); }
+    .form-switch .form-check-input:checked { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%230b0c0e'/%3e%3c/svg%3e"); }
     .input-ico { position: relative; }
-    .input-ico i { position: absolute; left: .85rem; top: 50%; transform: translateY(-50%); color: #94a3b8; }
+    .input-ico i { position: absolute; left: .85rem; top: 50%; transform: translateY(-50%); color: var(--muted); }
     .input-ico .form-control { padding-left: 2.4rem; }
-    .sec-label { font-size: .72rem; text-transform: uppercase; letter-spacing: .07em; color: #94a3b8; font-weight: 700; display: flex; align-items: center; gap: .45rem; margin-bottom: .9rem; }
+    .sec-label { font-size: .72rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 700; display: flex; align-items: center; gap: .45rem; margin-bottom: .9rem; }
     .sec-label::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+    .alert { border-radius: 12px; border: none; }
 
-    /* ───── Botão hambúrguer (só mobile) ───── */
-    .menu-toggle {
-      display: none; width: 38px; height: 38px; border-radius: 10px; background: #f1f5f9;
-      border: none; color: #475569; align-items: center; justify-content: center; font-size: 1.3rem; flex-shrink: 0;
+    /* ───── Responsivo ───── */
+    @media (max-width: 1199.98px) {
+      .topnav .navbar-collapse { margin-top: .6rem; padding-top: .6rem; border-top: 1px solid color-mix(in srgb, var(--nav-fg) 12%, transparent); }
+      .topnav .search input { width: 100%; }
+      .topnav .acoes { flex-wrap: wrap; margin-top: .5rem; }
     }
-    .menu-toggle:hover { background: #e2e8f0; }
-    .sidebar-backdrop {
-      display: none; position: fixed; inset: 0; background: rgba(10,34,64,.45);
-      z-index: 109; opacity: 0; transition: opacity .2s;
-    }
-
-    /* ───── Responsivo (celular / tablet) ───── */
     @media (max-width: 768px) {
-      .sidebar {
-        transform: translateX(-100%);
-        transition: transform .25s ease;
-        z-index: 110; width: 260px;
-      }
-      .sidebar.open { transform: translateX(0); box-shadow: 4px 0 24px rgba(10,34,64,.35); }
-      .sidebar-backdrop.show { display: block; opacity: 1; }
-
-      .topbar { margin-left: 0; padding: .6rem .9rem; }
-      .main   { margin-left: 0; padding: 1rem .9rem; }
-      .menu-toggle { display: inline-flex; }
-
-      .topbar .search { flex: 1 1 auto; min-width: 0; }
-      .topbar .pg-tit { font-size: .98rem; }
-      .topbar .pg-sub { display: none; }
-
+      .main { padding: 1rem .9rem 2.5rem; }
+      .pg-tit { font-size: 1.25rem; }
       .table { font-size: .8rem; }
       .table th, .table td { padding: .55rem .6rem; }
-      .stat .num { font-size: 1.5rem; }
-    }
-
-    /* telas bem pequenas: mantém a busca visível, escondendo o título pra dar espaço */
-    @media (max-width: 480px) {
-      .topbar .pg-tit { display: none; }
-      .topbar .search { flex: 1 1 auto; }
+      .stat .num { font-size: 1.55rem; }
+      .brand-nome { max-width: 150px; }
     }
   </style>
   {% block head %}{% endblock %}
 </head>
 <body>
 
-<nav class="sidebar">
-  <div class="brand">
-    <div class="logo-box">
-      <img src="{{ url_for('static', filename='logo.svg') }}" alt=""
-           onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
-      <span class="lf" style="display:none">E</span>
-    </div>
-    <div class="txt">
-      <div class="nome">{{ APP_MARCA }}</div>
-      <div class="sub">Gestão Veterinária</div>
+{% set ep = request.endpoint %}
+{% set acao = request.args.get('acao') %}
+<nav class="topnav navbar navbar-expand-xl" data-bs-theme="dark">
+  <a class="brand" href="{{ url_for('dashboard') }}">
+    {% set logo_sis = url_marca('logo_sistema') if url_marca is defined else none %}
+    {% if logo_sis %}<span class="logo-box"><img src="{{ logo_sis }}" alt=""></span>{% endif %}
+    <span class="brand-nome">{{ APP_MARCA }}{% if not logo_sis %}<span class="ponto"></span>{% endif %}</span>
+  </a>
+  <button class="navbar-toggler ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#menuTopo" aria-label="Menu">
+    <i class="bi bi-list"></i>
+  </button>
+  <div class="collapse navbar-collapse" id="menuTopo">
+    <ul class="navbar-nav me-auto">
+      <li class="nav-item"><a class="nav-link {% if ep=='dashboard' %}active{% endif %}" href="{{ url_for('dashboard') }}"><i class="bi bi-grid-1x2"></i>Início</a></li>
+      <li class="nav-item"><a class="nav-link {% if ep in ('agendamentos','novo_agendamento') or acao=='agendamento' %}active{% endif %}" href="{{ url_for('agendamentos') }}"><i class="bi bi-calendar-week"></i>Agenda</a></li>
+      <li class="nav-item"><a class="nav-link {% if ep in ('clientes','cliente','novo_cliente','editar_cliente') %}active{% endif %}" href="{{ url_for('clientes') }}"><i class="bi bi-people"></i>Clientes</a></li>
+      <li class="nav-item dropdown">
+        <a class="nav-link dropdown-toggle {% if (ep=='atendimento' and acao!='agendamento') or ep in ('receitas_personalizadas','pre_cadastros') %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-clipboard2-pulse"></i>Atendimento</a>
+        <ul class="dropdown-menu">
+          <li><a class="dropdown-item {% if ep=='atendimento' and acao in (none,'ticket') %}active{% endif %}" href="{{ url_for('atendimento', acao='ticket') }}"><i class="bi bi-receipt"></i>Emitir ticket</a></li>
+          <li><a class="dropdown-item {% if ep=='atendimento' and acao=='consulta' %}active{% endif %}" href="{{ url_for('atendimento', acao='consulta') }}"><i class="bi bi-clipboard2-pulse"></i>Emitir consulta</a></li>
+          <li><a class="dropdown-item {% if ep=='atendimento' and acao=='receita' %}active{% endif %}" href="{{ url_for('atendimento', acao='receita') }}"><i class="bi bi-capsule"></i>Emitir receita</a></li>
+          <li><a class="dropdown-item {% if ep=='atendimento' and acao=='orcamento' %}active{% endif %}" href="{{ url_for('atendimento', acao='orcamento') }}"><i class="bi bi-file-earmark-text"></i>Registrar orçamento</a></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item {% if ep=='receitas_personalizadas' %}active{% endif %}" href="{{ url_for('receitas_personalizadas') }}"><i class="bi bi-star"></i>Receitas personalizadas</a></li>
+          <li><a class="dropdown-item {% if ep=='pre_cadastros' %}active{% endif %}" href="{{ url_for('pre_cadastros') }}"><i class="bi bi-link-45deg"></i>Pré-cadastro</a></li>
+        </ul>
+      </li>
+      <li class="nav-item"><a class="nav-link {% if ep=='financeiro' %}active{% endif %}" href="{{ url_for('financeiro') }}"><i class="bi bi-wallet2"></i>Financeiro</a></li>
+      <li class="nav-item dropdown">
+        <a class="nav-link dropdown-toggle {% if ep in ('config_portal','config_aparencia','conta') %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-sliders"></i>Ajustes</a>
+        <ul class="dropdown-menu">
+          <li><a class="dropdown-item {% if ep=='config_portal' %}active{% endif %}" href="{{ url_for('config_portal') }}"><i class="bi bi-phone"></i>Portal do tutor</a></li>
+          <li><a class="dropdown-item {% if ep=='config_aparencia' %}active{% endif %}" href="{{ url_for('config_aparencia') }}"><i class="bi bi-palette"></i>Aparência</a></li>
+          <li><a class="dropdown-item {% if ep=='conta' %}active{% endif %}" href="{{ url_for('conta') }}"><i class="bi bi-person-gear"></i>Minha conta</a></li>
+        </ul>
+      </li>
+    </ul>
+    <div class="acoes d-flex align-items-center gap-2">
+      <form class="search" action="{{ url_for('clientes') }}" method="get">
+        <i class="bi bi-search"></i>
+        <input name="q" placeholder="Buscar cliente ou pet…" value="{{ request.args.get('q','') if ep=='clientes' else '' }}">
+      </form>
+      <a class="cta" href="{{ url_for('atendimento', acao='agendamento') }}"><i class="bi bi-plus-lg me-1"></i>Agendar</a>
+      <button class="tb-icon" type="button" id="trocaModo" title="Modo claro / escuro"><i class="bi bi-moon-stars"></i></button>
+      <div class="dropdown">
+        <button class="tb-icon" type="button" title="Pendências" data-bs-toggle="dropdown" aria-expanded="false">
+          <i class="bi bi-bell"></i>{% if notificacoes %}<span class="dot"></span>{% endif %}
+        </button>
+        <div class="dropdown-menu dropdown-menu-end notif-menu" data-bs-theme="{{ 'dark' }}">
+          <div class="notif-tit">Pendências</div>
+          {% if notificacoes %}
+            {% for n in notificacoes %}
+            <a class="notif-item {{ 'is-late' if n.atrasado else '' }}"
+               href="{{ url_for(n.url[0], **n.url[1]) if n.url else url_for('cliente', id_cliente=n.id_cliente) }}">
+              <i class="bi {{ n.icone }}"></i>
+              <div><div class="ti">{{ n.titulo }}</div><div class="de">{{ n.detalhe }}</div></div>
+            </a>
+            {% endfor %}
+          {% else %}
+            <div class="notif-vazio">Nenhuma pendência no momento.</div>
+          {% endif %}
+        </div>
+      </div>
+      {% if usuario_logado %}
+      {% set nome_u = usuario_logado.nome or usuario_logado.username %}
+      <div class="dropdown">
+        <button class="tb-icon" style="width:auto;padding:0 .3rem 0 0;background:transparent" type="button" data-bs-toggle="dropdown" title="{{ nome_u }}">
+          <span class="user"><span class="av">{{ nome_u[:1]|upper }}</span></span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li><div class="px-2 py-1 small text-muted">{{ nome_u }}</div></li>
+          <li><a class="dropdown-item" href="{{ url_for('conta') }}"><i class="bi bi-person-gear"></i>Minha conta</a></li>
+          <li><a class="dropdown-item" href="{{ url_for('logout') }}"><i class="bi bi-box-arrow-right"></i>Sair</a></li>
+        </ul>
+      </div>
+      {% endif %}
     </div>
   </div>
-
-  <div class="menu-label">Principal</div>
-  <ul class="nav flex-column">
-    <li><a class="nav-link {% if request.endpoint=='dashboard' %}active{% endif %}" href="{{ url_for('dashboard') }}">
-      <i class="bi bi-grid-1x2-fill"></i> Dashboard</a></li>
-    <li><a class="nav-link {% if request.endpoint=='financeiro' %}active{% endif %}" href="{{ url_for('financeiro') }}">
-      <i class="bi bi-wallet2"></i> Financeiro</a></li>
-  </ul>
-
-  <div class="menu-label">Atendimento</div>
-  <ul class="nav flex-column">
-    <li><a class="nav-link {% if request.endpoint=='atendimento' and request.args.get('acao') not in ('receita', 'consulta') %}active{% endif %}"
-           href="{{ url_for('atendimento', acao='ticket') }}">
-      <i class="bi bi-receipt"></i> Emitir Ticket</a></li>
-    <li><a class="nav-link {% if request.endpoint=='atendimento' and request.args.get('acao')=='receita' %}active{% endif %}"
-           href="{{ url_for('atendimento', acao='receita') }}">
-      <i class="bi bi-capsule"></i> Emitir Receita</a></li>
-    <li><a class="nav-link {% if request.endpoint=='atendimento' and request.args.get('acao')=='orcamento' %}active{% endif %}"
-           href="{{ url_for('atendimento', acao='orcamento') }}">
-      <i class="bi bi-file-earmark-text"></i> Registrar Orçamento</a></li>
-    <li><a class="nav-link {% if request.endpoint=='atendimento' and request.args.get('acao')=='consulta' %}active{% endif %}"
-           href="{{ url_for('atendimento', acao='consulta') }}">
-      <i class="bi bi-clipboard2-pulse"></i> Emitir Consulta</a></li>
-    <li><a class="nav-link {% if request.endpoint=='receitas_personalizadas' %}active{% endif %}"
-           href="{{ url_for('receitas_personalizadas') }}">
-      <i class="bi bi-star"></i> Receitas Personalizadas</a></li>
-    <li><a class="nav-link {% if request.endpoint=='pre_cadastros' %}active{% endif %}"
-           href="{{ url_for('pre_cadastros') }}">
-      <i class="bi bi-link-45deg"></i> Pré-cadastro</a></li>
-  </ul>
-
-  <div class="menu-label">Cadastros</div>
-  <ul class="nav flex-column">
-    <li><a class="nav-link {% if request.endpoint in ('clientes','cliente') %}active{% endif %}" href="{{ url_for('clientes') }}">
-      <i class="bi bi-people-fill"></i> Clientes</a></li>
-    <li><a class="nav-link {% if request.endpoint=='novo_cliente' %}active{% endif %}" href="{{ url_for('novo_cliente') }}">
-      <i class="bi bi-person-plus-fill"></i> Novo Cliente</a></li>
-  </ul>
-
-  {% if usuario_logado %}
-  <div class="side-foot">
-    <span style="width:40px;height:40px;border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.18)">
-      <img src="{{ url_for('static', filename='Logooluana.png') }}" alt="Logo"
-           style="width:92%;height:92%;object-fit:contain;">
-    </span>
-    <div class="info">
-      <div class="n">{{ usuario_logado.nome or usuario_logado.username }}</div>
-      <div class="c">Veterinária</div>
-    </div>
-    <a class="sair" href="{{ url_for('logout') }}" title="Sair"><i class="bi bi-box-arrow-right"></i></a>
-  </div>
-  {% endif %}
 </nav>
 
-<div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleSidebar(false)"></div>
-
-<div class="topbar">
-  <div class="d-flex align-items-center gap-2">
-    <button class="menu-toggle" type="button" title="Menu" onclick="toggleSidebar()"><i class="bi bi-list"></i></button>
-    <div>
-      <div class="pg-tit">{% block topbar_title %}{% endblock %}</div>
-      <div class="pg-sub">{% block topbar_sub %}{% endblock %}</div>
-    </div>
-  </div>
-  <div class="d-flex align-items-center gap-2">
-    <form class="search" action="{{ url_for('clientes') }}" method="get">
-      <i class="bi bi-search"></i>
-      <input name="q" placeholder="Buscar cliente, animal ou CPF..."
-             value="{{ request.args.get('q','') if request.endpoint=='clientes' else '' }}">
-    </form>
-    <div class="dropdown">
-      <button class="tb-icon" type="button" title="Notificações" data-bs-toggle="dropdown" aria-expanded="false">
-        <i class="bi bi-bell"></i>{% if notificacoes %}<span class="dot"></span>{% endif %}
-      </button>
-      <div class="dropdown-menu dropdown-menu-end notif-menu">
-        <div class="notif-tit">Pendências</div>
-        {% if notificacoes %}
-          {% for n in notificacoes %}
-          <a class="notif-item {{ 'is-late' if n.atrasado else '' }}"
-             href="{{ url_for(n.url[0], **n.url[1]) if n.url else url_for('cliente', id_cliente=n.id_cliente) }}">
-            <i class="bi {{ n.icone }}"></i>
-            <div>
-              <div class="ti">{{ n.titulo }}</div>
-              <div class="de">{{ n.detalhe }}</div>
-            </div>
-          </a>
-          {% endfor %}
-        {% else %}
-          <div class="notif-vazio">Nenhuma pendência no momento.</div>
-        {% endif %}
-      </div>
-    </div>
-    <a class="tb-icon" href="{{ url_for('conta') }}" title="Conta"><i class="bi bi-gear"></i></a>
-  </div>
-</div>
-
 <div class="main">
+  {% set _tit = self.topbar_title() %}
+  {% if _tit|trim %}
+  <div class="pg-head">
+    <h1 class="pg-tit">{% block topbar_title %}{% endblock %}</h1>
+    <div class="pg-sub">{% block topbar_sub %}{% endblock %}</div>
+  </div>
+  {% endif %}
   {% with msgs = get_flashed_messages(with_categories=true) %}
     {% for cat, msg in msgs %}
-      <div class="alert alert-{{ cat }} alert-dismissible fade show" role="alert" style="border-radius:12px;border:none">
+      <div class="alert alert-{{ cat }} alert-dismissible fade show" role="alert">
         {{ msg }}
         <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
       </div>
@@ -375,22 +347,27 @@
 <script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
 <script src="{{ url_for('static', filename='datas-br.js') }}"></script>
 <script>
-  function toggleSidebar(force) {
-    const sb = document.querySelector('.sidebar');
-    const bd = document.getElementById('sidebarBackdrop');
-    const open = (typeof force === 'boolean') ? force : !sb.classList.contains('open');
-    sb.classList.toggle('open', open);
-    bd.classList.toggle('show', open);
-  }
-  // fecha o menu ao clicar num link (no celular)
-  document.querySelectorAll('.sidebar .nav-link, .sidebar .side-foot a').forEach(function (a) {
-    a.addEventListener('click', function () {
-      if (window.matchMedia('(max-width: 768px)').matches) toggleSidebar(false);
+  (function () {
+    var btn = document.getElementById('trocaModo');
+    function icone() {
+      var escuro = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+      btn.innerHTML = escuro ? '<i class="bi bi-sun"></i>' : '<i class="bi bi-moon-stars"></i>';
+      btn.title = escuro ? 'Mudar para o modo claro' : 'Mudar para o modo escuro';
+    }
+    btn.addEventListener('click', function () {
+      var novo = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-bs-theme', novo);
+      try { localStorage.setItem('atrator-modo', novo); } catch (e) {}
+      icone();
     });
-  });
+    icone();
+  })();
+  // Compatibilidade: telas antigas chamavam toggleSidebar().
+  function toggleSidebar() {}
 </script>
 {% block scripts %}{% endblock %}
 {% set suporte_modo = 'app' %}
 {% include "_suporte.html" %}
+{% include "_cookies.html" %}
 </body>
 </html>

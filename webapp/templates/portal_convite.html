@@ -1,0 +1,85 @@
+{% extends "portal_base.html" %}
+{% block title %}Primeiro acesso{% endblock %}
+
+{% block cabecalho %}
+  {% if etapa == 'invalido' %}
+  <h1>Link indisponível</h1>
+  {% else %}
+  <h1>Olá{% if primeiro_nome %}, {{ primeiro_nome|title }}{% endif %}!</h1>
+  <p>{% if etapa == 'cpf' %}Antes de tudo, confirme que é você.{% else %}Confira seus dados para ativar seu acesso.{% endif %}</p>
+  {% endif %}
+{% endblock %}
+
+{% block conteudo %}
+<div class="card">
+{% if etapa == 'invalido' %}
+  <p style="margin:0">Esse link já foi usado, expirou ou foi substituído por um novo.</p>
+  <p class="muted small">Se você já ativou seu acesso, entre com seu e-mail. Se não, peça um novo link pelo WhatsApp.</p>
+  <a class="btn" href="{{ url_for('portal_entrar') }}">Entrar com e-mail</a>
+
+{% elif etapa == 'cpf' %}
+  <form method="post" id="form" autocomplete="off">
+    <input type="hidden" name="etapa" value="cpf">
+    <label for="cpf4">Os 4 primeiros números do seu CPF</label>
+    <input id="cpf4" name="cpf4" class="codigo" inputmode="numeric" maxlength="4" pattern="\d{4}"
+           required autofocus placeholder="••••">
+    {% if erro %}<div class="err">{{ erro }}</div>{% endif %}
+    <button class="btn" type="submit">Continuar</button>
+  </form>
+
+{% else %}
+  <form method="post" id="form">
+    <input type="hidden" name="etapa" value="cadastro">
+    <div style="display:grid;gap:.8rem">
+      <div><label for="nome">Nome completo</label>
+        <input id="nome" name="nome" required autocomplete="name" value="{{ form.nome }}"></div>
+      <div><label for="celular">WhatsApp</label>
+        <input id="celular" name="celular" required inputmode="tel" autocomplete="tel" placeholder="(00) 00000-0000" value="{{ form.celular }}"></div>
+      <div><label for="email">E-mail</label>
+        <input id="email" name="email" type="email" required inputmode="email" autocomplete="email" placeholder="nome@email.com" value="{{ form.email }}">
+        <div class="small muted" style="margin-top:.3rem">É com ele que você vai entrar das próximas vezes.</div></div>
+      <div><label for="cep">CEP <span class="muted" style="font-weight:400">(opcional)</span></label>
+        <input id="cep" name="cep" inputmode="numeric" maxlength="9" placeholder="00000-000" value="{{ form.cep }}"></div>
+      <div><label for="rua">Rua</label><input id="rua" name="rua" autocomplete="address-line1" value="{{ form.rua }}"></div>
+      <div style="display:grid;grid-template-columns:1fr 2fr;gap:.8rem">
+        <div><label for="numero">Número</label><input id="numero" name="numero" value="{{ form.numero }}"></div>
+        <div><label for="bairro">Bairro</label><input id="bairro" name="bairro" value="{{ form.bairro }}"></div>
+      </div>
+      <div><label for="cidade">Cidade</label><input id="cidade" name="cidade" value="{{ form.cidade }}"></div>
+    </div>
+    {% if erro %}<div class="err">{{ erro }}</div>{% endif %}
+    <button class="btn" type="submit">Salvar e ver meu pet</button>
+  </form>
+{% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const f = document.getElementById('form');
+  if (f) {
+    f.addEventListener('submit', () => { f.querySelector('.btn').disabled = true; });
+    if (f.cpf4) f.cpf4.addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4); });
+    if (f.celular) f.celular.addEventListener('input', e => {
+      const v = e.target.value.replace(/\D/g, '').slice(0, 11);
+      e.target.value = v.length > 6 ? `(${v.slice(0,2)}) ${v.slice(2, v.length - 4)}-${v.slice(-4)}`
+                     : v.length > 2 ? `(${v.slice(0,2)}) ${v.slice(2)}` : v;
+    });
+    if (f.cep) f.cep.addEventListener('input', async e => {
+      const v = e.target.value.replace(/\D/g, '').slice(0, 8);
+      e.target.value = v.length > 5 ? v.slice(0, 5) + '-' + v.slice(5) : v;
+      if (v.length === 8) {
+        try {
+          const j = await (await fetch(`https://viacep.com.br/ws/${v}/json/`)).json();
+          if (!j.erro) {
+            f.rua.value = j.logradouro || f.rua.value;
+            f.bairro.value = j.bairro || f.bairro.value;
+            f.cidade.value = j.localidade || f.cidade.value;
+            f.numero.focus();
+          }
+        } catch {}
+      }
+    });
+  }
+</script>
+{% endblock %}

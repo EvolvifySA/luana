@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Portal do Tutor{% endblock %}
+{% block topbar_title %}Portal do Tutor{% endblock %}
+{% block topbar_sub %}O que o tutor pode ver do próprio pet{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-3">
+  <div class="col-lg-7">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi bi-link-45deg me-2 text-azul"></i>Link do portal</div>
+      <div class="card-body">
+        <p class="text-muted mb-2" style="font-size:.85rem"><b>Primeiro acesso:</b> na ficha do cliente, quadro <b>Portal do Tutor</b> → <b>Convidar pelo WhatsApp</b>. O tutor confirma o CPF e cadastra o e-mail.<br>
+          <b>Depois:</b> ele entra por este link com o e-mail e um código que chega na caixa de entrada.</p>
+        <div class="input-group">
+          <input type="text" class="form-control" id="link-portal" value="{{ link_portal }}" readonly>
+          <button class="btn btn-outline-primary" type="button" id="copiar"><i class="bi bi-clipboard me-1"></i>Copiar</button>
+        </div>
+        {% if not email_ok %}
+        <div class="alert alert-warning mt-3 mb-0 py-2" style="font-size:.85rem">
+          <i class="bi bi-exclamation-triangle me-1"></i>
+          O envio de e-mail ainda não está configurado. O convite pelo WhatsApp funciona, mas o código para os próximos acessos não chega.
+        </div>
+        {% endif %}
+        <form method="post" action="{{ url_for('config_portal_teste_email') }}" class="mt-3">
+          <label class="form-label" for="email-teste">Testar o envio de e-mail</label>
+          <div class="input-group input-group-sm">
+            <input type="email" class="form-control" id="email-teste" name="email" placeholder="seu@email.com" required>
+            <button class="btn btn-outline-primary" type="submit"><i class="bi bi-send me-1"></i>Enviar teste</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-body">
+        <div class="fs-4 fw-bold">{{ resumo.com_email }} <span class="text-muted fs-6 fw-normal">de {{ resumo.total }}</span></div>
+        <div class="text-muted" style="font-size:.82rem">clientes já têm e-mail e entram direto pelo link.
+          Os outros recebem o convite pelo WhatsApp e cadastram o e-mail no primeiro acesso.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<form method="post" class="card mb-3">
+  <div class="card-header"><i class="bi bi-sliders me-2 text-azul"></i>Padrão para todos os clientes</div>
+  <div class="card-body">
+    <div class="form-check form-switch mb-3">
+      <input class="form-check-input" type="checkbox" role="switch" id="ativo" name="ativo" value="1" {% if cfg.ativo %}checked{% endif %}>
+      <label class="form-check-label fw-semibold" for="ativo">Portal ligado</label>
+      <div class="text-muted" style="font-size:.78rem">Desligado, nenhum tutor consegue entrar.</div>
+    </div>
+
+    <div class="row g-2">
+      <div class="col-sm-6 col-lg-4">
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" role="switch" checked disabled>
+          <label class="form-check-label">Vacinas <span class="text-muted" style="font-size:.78rem">(sempre)</span></label>
+        </div>
+      </div>
+      {% for k, label, icone in secoes %}
+      <div class="col-sm-6 col-lg-4">
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" role="switch" id="s_{{ k }}" name="secoes" value="{{ k }}" {% if cfg.secoes[k] %}checked{% endif %}>
+          <label class="form-check-label" for="s_{{ k }}">{{ label }}</label>
+        </div>
+      </div>
+      {% endfor %}
+      <div class="col-sm-6 col-lg-4">
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" role="switch" disabled>
+          <label class="form-check-label">Anotações <span class="text-muted" style="font-size:.78rem">(nunca, são internas)</span></label>
+        </div>
+      </div>
+    </div>
+    <p class="text-muted mt-3 mb-0" style="font-size:.8rem">Para liberar ou esconder algo só de um cliente, use o quadro <b>Portal do Tutor</b> na ficha dele.</p>
+  </div>
+  <div class="card-footer bg-transparent text-end">
+    <button class="btn btn-primary" type="submit"><i class="bi bi-check-lg me-1"></i>Salvar</button>
+  </div>
+</form>
+
+<div class="card">
+  <div class="card-header"><i class="bi bi-person-gear me-2 text-azul"></i>Clientes com exceção</div>
+  {% if excecoes %}
+  <div class="list-group list-group-flush">
+    {% for e in excecoes %}
+    <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-2"
+       href="{{ url_for('cliente', id_cliente=e.id) }}">
+      <span><span class="fw-semibold">{{ e.name }}</span>
+        <span class="text-muted ms-1" style="font-size:.8rem">{{ e.email or 'sem e-mail' }}</span></span>
+      <span class="d-flex flex-wrap gap-1">
+        {% if e.blocked %}<span class="pill pill-red">Acesso bloqueado</span>{% endif %}
+        {% for k, label, icone in secoes %}{% if k in e.sections %}
+          {% if e.sections[k] %}<span class="pill pill-green">{{ label }}: mostra</span>
+          {% else %}<span class="pill pill-amber">{{ label }}: oculta</span>{% endif %}
+        {% endif %}{% endfor %}
+      </span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state py-4"><i class="bi bi-check2-circle"></i>Todos os clientes seguem o padrão.</div>
+  {% endif %}
+</div>
+
+<script>
+  document.getElementById('copiar').addEventListener('click', function () {
+    const i = document.getElementById('link-portal');
+    navigator.clipboard.writeText(i.value).then(() => {
+      this.innerHTML = '<i class="bi bi-check2 me-1"></i>Copiado';
+      setTimeout(() => { this.innerHTML = '<i class="bi bi-clipboard me-1"></i>Copiar'; }, 1800);
+    });
+  });
+</script>
+{% endblock %}

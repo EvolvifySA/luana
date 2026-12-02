@@ -767,3 +767,68 @@ alter table public.import_rows enable row level security;
 
 -- Backend via service role pode operar sem policies. Se quiser acesso
 -- direto pelo browser no futuro, criar policies específicas depois.
+
+-- ---------------------------------------------------------------------
+-- Portal do Tutor (criadas também em runtime por webapp/portal_db.py)
+-- ---------------------------------------------------------------------
+create table if not exists public.portal_settings (
+  key text primary key,
+  value jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.portal_client_settings (
+  client_id uuid primary key references public.clients(id) on delete cascade,
+  blocked boolean not null default false,
+  sections jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.portal_login_codes (
+  id uuid primary key default gen_random_uuid(),
+  email text not null,
+  code_hash text not null,
+  expires_at timestamptz not null,
+  attempts integer not null default 0,
+  used_at timestamptz,
+  ip text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_portal_login_codes_email on public.portal_login_codes (email, created_at desc);
+create index if not exists idx_clients_email_lower on public.clients (lower(trim(email)));
+
+alter table public.portal_settings enable row level security;
+alter table public.portal_client_settings enable row level security;
+alter table public.portal_login_codes enable row level security;
+
+create table if not exists public.portal_invites (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients(id) on delete cascade,
+  token_hash text not null unique,
+  expires_at timestamptz not null,
+  cpf_attempts integer not null default 0,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_portal_invites_client on public.portal_invites (client_id);
+alter table public.portal_invites enable row level security;
+
+-- ---------------------------------------------------------------------
+-- Aparência (cores e logos) — criadas também em runtime por webapp/aparencia.py
+-- ---------------------------------------------------------------------
+create table if not exists public.app_settings (
+  key text primary key,
+  value jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.app_assets (
+  key text primary key,
+  mime_type text not null,
+  data bytea not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.app_settings enable row level security;
+alter table public.app_assets enable row level security;

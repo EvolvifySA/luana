@@ -1,0 +1,8 @@
+{# Cores das telas que o cliente vê (portal e pré-cadastro), vindas de Aparência.
+   Sempre no modo claro, para a cor escolhida valer em qualquer celular. #}
+{% if tema and tema.personalizado %}{% set tp = tema.portal %}
+<style>
+  :root { --primary: {{ tp.primaria }}; --azul-d: {{ tp.primaria_d }}; --nav-1: {{ tp.topo }}; --bg: {{ tp.fundo }}; }
+  input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px rgba({{ tp.primaria_rgb }}, .15) !important; border-color: var(--primary) !important; }
+</style>
+{% endif %}

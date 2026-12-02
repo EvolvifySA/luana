@@ -1,0 +1,370 @@
+"""
+webapp/gestao_db.py — Agendamentos (dashboard + agenda) e contas a pagar.
+"""
+
+import calendar
+import re
+from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
+
+from . import db
+
+# ─── Agendamentos ────────────────────────────────────────────────────────────
+#
+# Status gravados (constraint da tabela appointments) e como aparecem na tela.
+STATUS_AGENDA = {
+    "scheduled": ("Agendado",   "pill-blue"),
+    "waiting":   ("Confirmado", "pill-soft"),
+    "attended":  ("Atendido",   "pill-green"),
+    "done":      ("Atendido",   "pill-green"),
+    "absent":    ("Faltou",     "pill-red"),
+    "cancelled": ("Cancelado",  "pill-gray"),
+}
+STATUS_EDITAVEIS = ("scheduled", "waiting", "attended", "absent", "cancelled")
+TIPOS_AGENDA = ["Visita domiciliar", "Consulta", "Retorno", "Vacinação", "Exame", "Procedimento"]
+
+
+def _hora(texto):
+    texto = (texto or "").strip()
+    if not texto:
+        return None
+    m = re.fullmatch(r"([01]?\d|2[0-3]):?([0-5]\d)", texto)
+    if not m:
+        raise ValueError("Horário inválido. Use o formato 24h, ex.: 14:30.")
+    return f"{int(m.group(1)):02d}:{m.group(2)}"
+
+
+def criar_agendamento(id_cliente, id_animal, dados):
+    client = db._resolve_client_pg(id_cliente)
+    animal = db._resolve_animal_pg(id_animal) if id_animal else None
+    if not client:
+        raise ValueError("Cliente não encontrado.")
+    dia = db._parse_date(dados.get("data"))
+    if not dia:
+        raise ValueError("Informe o dia do agendamento.")
+    inicio, fim = _hora(dados.get("hora")), _hora(dados.get("hora_fim"))
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """insert into public.appointments
+                     (client_id, animal_id, appointment_date, start_time, end_time, agenda_type,
+                      employee_name, notes, status, source)
+                   values (%s, %s, %s, %s, %s, %s, %s, %s, 'scheduled', 'manual')""",
+                (client["id"], animal["id"] if animal else None, dia.isoformat(), inicio, fim,
+                 (dados.get("tipo") or "").strip() or "Visita domiciliar",
+                 (dados.get("profissional") or "").strip() or None,
+                 (dados.get("obs") or "").strip() or None),
+            )
+        conn.commit()
+
+
+def mudar_status_agendamento(ag_id, status):
+    if status not in STATUS_EDITAVEIS or not db._uuid_or_none(ag_id):
+        raise ValueError("Status inválido.")
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("update public.appointments set status = %s where id = %s::uuid", (status, ag_id))
+        conn.commit()
+
+
+def apagar_agendamento(ag_id):
+    if not db._uuid_or_none(ag_id):
+        return
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("delete from public.appointments where id = %s::uuid", (ag_id,))
+        conn.commit()
+
+
+def _contato(r, data_txt, hora_txt):
+    """Telefone do tutor + links de ligar e de WhatsApp (com mensagem de confirmação)."""
+    from urllib.parse import quote
+    from .aparencia import nome_clinica
+    fone = (r.get("client_phone") or "").strip()
+    d = re.sub(r"\D", "", fone)
+    if len(d) in (10, 11):
+        d = "55" + d
+    if len(d) < 12:
+        return {"fone": fone, "tel": "", "zap": ""}
+    primeiro = (r.get("client_name") or "").split(" ")[0].title()
+    pet = r.get("animal_name") or "seu pet"
+    msg = (f"Olá{', ' + primeiro if primeiro else ''}! Aqui é da {nome_clinica()}. "
+           f"Passando para confirmar o atendimento do(a) {pet.title()} em {data_txt}"
+           + (f" às {hora_txt}" if hora_txt else "") + ". Podemos confirmar?")
+    return {"fone": fone, "tel": "tel:+" + d, "zap": f"https://wa.me/{d}?text={quote(msg)}"}
+
+
+def _map_ag(r):
+    rotulo, classe = STATUS_AGENDA.get(r.get("status") or "scheduled", ("Agendado", "pill-blue"))
+    data_txt = r["appointment_date"].strftime("%d/%m/%Y")
+    hora_txt = r["start_time"].strftime("%H:%M") if r.get("start_time") else ""
+    return {
+        **_contato(r, data_txt, hora_txt),
+        "id": str(r["id"]),
+        "data": r["appointment_date"].strftime("%d/%m/%Y"),
+        "data_iso": r["appointment_date"].isoformat(),
+        "dia_semana": ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"][r["appointment_date"].weekday()],
+        "hora": r["start_time"].strftime("%H:%M") if r.get("start_time") else "",
+        "hora_fim": r["end_time"].strftime("%H:%M") if r.get("end_time") else "",
+        "tipo": r.get("agenda_type") or "",
+        "profissional": r.get("employee_name") or "",
+        "obs": r.get("notes") or "",
+        "status": r.get("status") or "scheduled",
+        "status_label": rotulo, "status_classe": classe,
+        "cliente": r.get("client_name") or "", "id_cliente": str(r["client_id"]),
+        "animal": r.get("animal_name") or "", "id_animal": str(r["animal_id"]) if r.get("animal_id") else "",
+    }
+
+
+_SQL_AG = """
+    select ap.*, c.name as client_name, coalesce(nullif(c.mobile, ''), c.phone) as client_phone,
+           a.name as animal_name
+      from public.appointments ap
+      join public.clients c on c.id = ap.client_id
+ left join public.animals a on a.id = ap.animal_id
+"""
+
+
+def dashboard_agendamentos(inicio, fim):
+    """Números do período + gráfico por dia + agenda de hoje e próximos dias."""
+    ini, fi = date.fromisoformat(inicio), date.fromisoformat(fim)
+    cont = db._pg_fetchone(
+        """select count(*) filter (where status <> 'cancelled') as agendados,
+                  count(*) filter (where status = 'waiting') as confirmados,
+                  count(*) filter (where status in ('attended', 'done')) as atendidos,
+                  count(*) filter (where status = 'absent') as faltaram,
+                  count(*) filter (where status = 'cancelled') as cancelados
+             from public.appointments where appointment_date between %s and %s""",
+        (inicio, fim),
+    )
+    por_dia = {r["d"]: r["n"] for r in db._pg_fetchall(
+        """select appointment_date as d, count(*) as n from public.appointments
+            where appointment_date between %s and %s and status <> 'cancelled' group by 1""",
+        (inicio, fim))}
+    dias = [(ini + timedelta(days=i)) for i in range((fi - ini).days + 1)]
+    grafico = [{"label": d.strftime("%d"), "titulo": d.strftime("%d/%m"), "valor": por_dia.get(d, 0),
+                "hoje": d == date.today()} for d in dias]
+    tipos = db._pg_fetchall(
+        """select coalesce(agenda_type, 'Outro') as tipo, count(*) as n from public.appointments
+            where appointment_date between %s and %s and status <> 'cancelled'
+            group by 1 order by 2 desc""",
+        (inicio, fim),
+    )
+    hoje = [_map_ag(r) for r in db._pg_fetchall(
+        _SQL_AG + " where ap.appointment_date = current_date order by ap.start_time nulls last, c.name")]
+    proximos = [_map_ag(r) for r in db._pg_fetchall(
+        _SQL_AG + """ where ap.appointment_date > current_date and ap.appointment_date <= current_date + 14
+                        and ap.status not in ('cancelled')
+                      order by ap.appointment_date, ap.start_time nulls last limit 40""")]
+    pendentes = [_map_ag(r) for r in db._pg_fetchall(
+        _SQL_AG + """ where ap.appointment_date < current_date and ap.status in ('scheduled', 'waiting')
+                      order by ap.appointment_date desc limit 20""")]
+    total = cont["agendados"] or 0
+    return {
+        "cont": cont,
+        "comparecimento": round(cont["atendidos"] / (cont["atendidos"] + cont["faltaram"]) * 100)
+                          if (cont["atendidos"] + cont["faltaram"]) else None,
+        "grafico": grafico, "grafico_max": max([g["valor"] for g in grafico] + [1]),
+        "tipos": [{"tipo": t["tipo"], "n": t["n"], "pct": round(t["n"] / total * 100) if total else 0} for t in tipos],
+        "hoje": hoje, "proximos": proximos, "pendentes": pendentes,
+    }
+
+
+def resumo_agendamentos_hoje():
+    """Para o card no Dashboard principal."""
+    return db._pg_fetchone(
+        """select count(*) filter (where status <> 'cancelled') as total,
+                  count(*) filter (where status in ('scheduled', 'waiting')) as a_atender
+             from public.appointments where appointment_date = current_date"""
+    )
+
+
+# ─── Contas a pagar ─────────────────────────────────────────────────────────
+
+CATEGORIAS_DESPESA = ["Medicamentos e vacinas", "Materiais", "Combustível", "Aluguel", "Equipamentos",
+                      "Impostos e taxas", "Salários", "Internet e telefone", "Marketing", "Outros"]
+FORMAS_PAGAMENTO = ["Pix", "Boleto", "Dinheiro", "Cartão de débito", "Cartão de crédito", "Transferência"]
+
+_CP_PRONTO = False
+
+
+def _init_contas():
+    global _CP_PRONTO
+    if _CP_PRONTO:
+        return
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                create table if not exists public.payables (
+                    id uuid primary key default gen_random_uuid(),
+                    description text not null,
+                    category text,
+                    supplier text,
+                    amount numeric(12,2) not null check (amount >= 0),
+                    due_date date not null,
+                    paid_at date,
+                    payment_method text,
+                    notes text,
+                    group_id uuid,
+                    created_at timestamptz not null default now(),
+                    updated_at timestamptz not null default now()
+                )
+            """)
+            cur.execute("create index if not exists idx_payables_due_date on public.payables (due_date)")
+            cur.execute("alter table public.payables enable row level security")
+        conn.commit()
+    _CP_PRONTO = True
+
+
+def _valor(texto):
+    t = (texto or "").strip().replace("R$", "").replace(" ", "")
+    if "," in t:
+        t = t.replace(".", "").replace(",", ".")
+    try:
+        v = Decimal(t)
+    except InvalidOperation:
+        raise ValueError("Valor inválido. Ex.: 150,00")
+    if v <= 0:
+        raise ValueError("Informe um valor maior que zero.")
+    return v.quantize(Decimal("0.01"))
+
+
+def _somar_meses(d, n):
+    m = d.month - 1 + n
+    ano, mes = d.year + m // 12, m % 12 + 1
+    return date(ano, mes, min(d.day, calendar.monthrange(ano, mes)[1]))
+
+
+def criar_conta(dados):
+    """Cria a conta; com 'repetir' > 1, cria uma por mês (mesmo dia de vencimento)."""
+    _init_contas()
+    descricao = (dados.get("descricao") or "").strip()
+    if not descricao:
+        raise ValueError("Informe a descrição da conta.")
+    valor = _valor(dados.get("valor"))
+    venc = db._parse_date(dados.get("vencimento"))
+    if not venc:
+        raise ValueError("Informe o vencimento.")
+    try:
+        repetir = max(1, min(24, int(dados.get("repetir") or 1)))
+    except ValueError:
+        repetir = 1
+    ja_paga = dados.get("ja_paga") == "1"
+    import uuid
+    grupo = str(uuid.uuid4()) if repetir > 1 else None
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            for i in range(repetir):
+                cur.execute(
+                    """insert into public.payables
+                         (description, category, supplier, amount, due_date, paid_at, payment_method, notes, group_id)
+                       values (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                    (descricao + (f" ({i + 1}/{repetir})" if repetir > 1 else ""),
+                     (dados.get("categoria") or "").strip() or None,
+                     (dados.get("fornecedor") or "").strip() or None,
+                     valor, _somar_meses(venc, i).isoformat(),
+                     date.today().isoformat() if (ja_paga and i == 0) else None,
+                     (dados.get("forma") or "").strip() or None if (ja_paga and i == 0) else None,
+                     (dados.get("obs") or "").strip() or None, grupo),
+                )
+        conn.commit()
+    return repetir
+
+
+def pagar_conta(conta_id, forma, data_pagamento=None):
+    _init_contas()
+    if not db._uuid_or_none(conta_id):
+        raise ValueError("Conta não encontrada.")
+    dia = db._parse_date(data_pagamento) or date.today()
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "update public.payables set paid_at = %s, payment_method = %s, updated_at = now() where id = %s::uuid",
+                (dia.isoformat(), (forma or "").strip() or None, conta_id),
+            )
+        conn.commit()
+
+
+def reabrir_conta(conta_id):
+    _init_contas()
+    if not db._uuid_or_none(conta_id):
+        return
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("update public.payables set paid_at = null, payment_method = null, updated_at = now() "
+                        "where id = %s::uuid", (conta_id,))
+        conn.commit()
+
+
+def apagar_conta(conta_id):
+    _init_contas()
+    if not db._uuid_or_none(conta_id):
+        return
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("delete from public.payables where id = %s::uuid", (conta_id,))
+        conn.commit()
+
+
+def contas_periodo(inicio, fim):
+    """Contas com vencimento no período + as vencidas de antes que seguem abertas."""
+    _init_contas()
+    rows = db._pg_fetchall(
+        """select * from public.payables
+            where due_date between %s and %s
+               or (paid_at is null and due_date < %s)
+            order by (paid_at is not null), due_date, description""",
+        (inicio, fim, inicio),
+    )
+    hoje = date.today()
+    contas = []
+    tot = {"a_pagar": Decimal(0), "pago": Decimal(0), "vencido": Decimal(0),
+           "qtd_vencidas": 0, "qtd_abertas": 0}
+    for r in rows:
+        paga = r["paid_at"] is not None
+        vencida = not paga and r["due_date"] < hoje
+        contas.append({
+            "id": str(r["id"]), "descricao": r["description"], "categoria": r.get("category") or "",
+            "fornecedor": r.get("supplier") or "", "valor": float(r["amount"]),
+            "vencimento": r["due_date"].strftime("%d/%m/%Y"),
+            "pago_em": r["paid_at"].strftime("%d/%m/%Y") if paga else "",
+            "forma": r.get("payment_method") or "", "obs": r.get("notes") or "",
+            "paga": paga, "vencida": vencida,
+            "vence_hoje": not paga and r["due_date"] == hoje,
+        })
+        if paga:
+            tot["pago"] += r["amount"]
+        else:
+            tot["a_pagar"] += r["amount"]
+            tot["qtd_abertas"] += 1
+            if vencida:
+                tot["vencido"] += r["amount"]
+                tot["qtd_vencidas"] += 1
+    return contas, {k: (float(v) if isinstance(v, Decimal) else v) for k, v in tot.items()}
+
+
+def despesas_por_categoria(inicio, fim):
+    _init_contas()
+    return db._pg_fetchall(
+        """select coalesce(category, 'Outros') as categoria, sum(amount)::float as total
+             from public.payables where due_date between %s and %s
+            group by 1 order by 2 desc""",
+        (inicio, fim),
+    )
+
+
+def resumo_despesas(inicio, fim, meses):
+    """Totais de despesas do período (por vencimento) e por mês, para descontar
+    do faturamento. `meses`: lista 'AAAA-MM' (a mesma do gráfico de faturamento)."""
+    _init_contas()
+    tot = db._pg_fetchone(
+        """select coalesce(sum(amount), 0)::float as total,
+                  coalesce(sum(amount) filter (where paid_at is not null), 0)::float as pagas
+             from public.payables where due_date between %s and %s""",
+        (inicio, fim),
+    )
+    por_mes = {r["m"]: float(r["total"]) for r in db._pg_fetchall(
+        """select to_char(due_date, 'YYYY-MM') as m, sum(amount) as total
+             from public.payables where to_char(due_date, 'YYYY-MM') = any(%s) group by 1""",
+        (list(meses),))}
+    return {"total": tot["total"], "pagas": tot["pagas"], "por_mes": por_mes}

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{% block title %}Portal do Tutor{% endblock %} — {{ NOME_CLINICA }}</title>
+  <link href="{{ url_for('static', filename='vendor/bootstrap-icons.min.css') }}" rel="stylesheet">
+  <style>
+    :root {
+      --nav-1: #0a2240; --primary: #2563eb; --azul-d: #1e5bb8;
+      --bg: #eef2f7; --ink: #1e293b; --muted: #64748b;
+      --line: #e8edf3; --card: #fff; --field: #f8fafc;
+      --green: #16a34a; --green-bg: #dcfce7; --amber: #b45309; --amber-bg: #fef3c7;
+      --red: #dc2626; --red-bg: #fee2e2; --blue-bg: #dbeafe;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-size: .95rem; }
+    a { color: var(--primary); }
+    .head { background: linear-gradient(160deg, var(--nav-1), var(--azul-d)); color: #fff;
+      padding: 1.4rem 16px 3.4rem; }
+    .head-in { max-width: 640px; margin: 0 auto; }
+    .topo { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;
+      font-size: .82rem; color: #bcd2ee; }
+    .topo a { color: #fff; text-decoration: none; display: inline-flex; gap: .35rem; align-items: center; }
+    .head h1 { margin: 0; font-size: 1.35rem; }
+    .head p { margin: .3rem 0 0; color: #bcd2ee; font-size: .88rem; }
+    .wrap { max-width: 640px; margin: -2.4rem auto 2rem; padding: 0 16px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem;
+      box-shadow: 0 1px 3px rgba(15,23,42,.06); margin-bottom: .9rem; }
+    .card h2 { margin: 0 0 .8rem; font-size: 1rem; display: flex; align-items: center; gap: .5rem; }
+    .card h2 i { color: var(--primary); }
+    .muted { color: var(--muted); }
+    .small { font-size: .8rem; }
+    label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: .35rem; }
+    input { width: 100%; padding: .8rem .9rem; border: 1px solid var(--line); border-radius: 10px;
+      background: var(--field); color: var(--ink); font: inherit; font-size: 1rem; }
+    input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+    .codigo { font-size: 1.8rem; letter-spacing: .5em; text-align: center; font-weight: 700; padding-left: 1.2rem; }
+    .btn { display: block; width: 100%; margin-top: 1rem; padding: .85rem; border: none; border-radius: 10px;
+      color: #fff; font-size: 1rem; font-weight: 600; cursor: pointer; text-align: center; text-decoration: none;
+      background: linear-gradient(135deg, var(--primary), var(--azul-d)); }
+    .btn:disabled { opacity: .6; }
+    .btn-sm { display: inline-flex; gap: .3rem; align-items: center; padding: .35rem .7rem; border-radius: 8px;
+      border: 1px solid var(--line); background: var(--field); color: var(--ink); font-size: .8rem;
+      text-decoration: none; white-space: nowrap; }
+    .err { color: var(--red); font-size: .88rem; margin-top: .8rem; }
+    .ok-msg { background: var(--blue-bg); border-radius: 10px; padding: .75rem .9rem; font-size: .88rem; margin-bottom: 1rem; }
+    .lista { list-style: none; margin: 0; padding: 0; }
+    .lista li { padding: .75rem 0; border-top: 1px solid var(--line); display: flex; gap: .75rem;
+      justify-content: space-between; align-items: center; }
+    .lista li:first-child { border-top: none; padding-top: 0; }
+    .lista li:last-child { padding-bottom: 0; }
+    .lista .t { font-weight: 600; }
+    .lista .s { font-size: .8rem; color: var(--muted); margin-top: .1rem; }
+    .pill { display: inline-block; font-size: .72rem; font-weight: 600; padding: .2rem .55rem; border-radius: 999px; white-space: nowrap; }
+    .pill-ok { background: var(--green-bg); color: var(--green); }
+    .pill-logo { background: var(--amber-bg); color: var(--amber); }
+    .pill-atrasada { background: var(--red-bg); color: var(--red); }
+    .vazio { color: var(--muted); font-size: .88rem; text-align: center; padding: .6rem 0; }
+    .chips { display: flex; gap: .4rem; overflow-x: auto; padding-bottom: .2rem; margin-bottom: .9rem; }
+    .chips a { flex: none; background: var(--card); border: 1px solid var(--line); border-radius: 999px;
+      padding: .4rem .8rem; font-size: .82rem; color: var(--ink); text-decoration: none; display: inline-flex; gap: .35rem; }
+    .chips a i { color: var(--primary); }
+    .pet { display: flex; align-items: center; gap: .9rem; text-decoration: none; color: inherit; }
+    .pet .av { width: 48px; height: 48px; border-radius: 14px; background: var(--blue-bg); color: var(--primary);
+      display: flex; align-items: center; justify-content: center; font-size: 1.4rem; flex: none; }
+    .pet .chev { margin-left: auto; color: var(--muted); }
+    .rodape { text-align: center; font-size: .75rem; color: var(--muted); margin: 1.5rem 0; }
+    .marca { height: 44px; max-width: 160px; object-fit: contain; display: block; margin-bottom: .9rem;
+      background: #fff; border-radius: 10px; padding: 4px 8px; }
+    /* ── Cartão do pet (capa + foto redonda) ── */
+    .pet-card { padding: 0; overflow: hidden; }
+    .pet-capa { height: 96px; background: linear-gradient(135deg, var(--nav-1), var(--azul-d)); background-size: cover; background-position: center; }
+    .pet-foto { width: 112px; height: 112px; border-radius: 50%; margin: -64px auto 0; position: relative;
+      border: 5px solid var(--card); background: var(--blue-bg); color: var(--primary);
+      display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .pet-foto img { width: 100%; height: 100%; object-fit: cover; }
+    .pet-foto svg { width: 52%; height: 52%; }
+    .pet-nome { text-align: center; padding: .55rem 1rem 1rem; }
+    .pet-nome h2 { margin: 0; font-size: 1.6rem; font-weight: 600; justify-content: center; }
+    .pet-nome .s { color: var(--muted); margin-top: .15rem; }
+    .pet-linha { display: flex; justify-content: space-between; align-items: center; padding: .7rem 1.1rem;
+      border-top: 1px solid var(--line); font-size: .9rem; }
+    .pet-linha i { color: var(--muted); margin-right: .35rem; }
+    .pet-rodape { border-top: 1px solid var(--line); text-align: center; padding: .8rem 1rem; font-size: .82rem; color: var(--muted); }
+    .pet-rodape a { color: var(--muted); text-decoration: none; }
+    .pill-cinza { background: var(--field); color: var(--muted); border: 1px solid var(--line); }
+    .pet-link { display: block; color: inherit; text-decoration: none; }
+    /* ── Linha do tempo ── */
+    .tl { list-style: none; margin: 0; padding: 0 0 0 .2rem; position: relative; }
+    .tl::before { content: ""; position: absolute; left: 21px; top: 6px; bottom: 6px; width: 2px; background: var(--line); }
+    .tl li { position: relative; display: flex; gap: .8rem; padding-bottom: 1rem; }
+    .tl li:last-child { padding-bottom: 0; }
+    .tl .ic { width: 40px; height: 40px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
+      background: var(--primary); color: #fff; font-size: 1.05rem; position: relative; z-index: 1; border: 3px solid var(--card); }
+    .tl .box { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+    .tl .box .t { padding: .55rem .75rem; font-weight: 600; }
+    .tl .box .t small { font-weight: 400; color: var(--muted); }
+    .tl .box .pdf { padding: 0 .75rem .55rem; }
+    .tl .box .pdf a { display: inline-flex; align-items: center; gap: .35rem; color: var(--red); text-decoration: none; font-size: .85rem; font-weight: 600; }
+    .tl .box .d { background: var(--field); border-top: 1px solid var(--line); padding: .4rem .75rem; font-size: .78rem; color: var(--muted); }
+    .flash { border-radius: 10px; padding: .7rem .9rem; margin-bottom: .9rem; font-size: .9rem; }
+    .flash-ok { background: var(--green-bg); color: var(--green); }
+    .flash-erro { background: var(--red-bg); color: var(--red); }
+  </style>
+  {% include "_tema_portal.html" %}
+  {% from "_patinhas.html" import estilo as estilo_patinhas, faixa, logo as logo_redonda, dagua %}
+  {{ estilo_patinhas() }}
+  {% block estilo %}{% endblock %}
+</head>
+<body>
+{{ dagua() }}
+{% macro pata() %}<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="9.5" r="2.3"/><circle cx="9.5" cy="5.5" r="2.3"/><circle cx="14.5" cy="5.5" r="2.3"/><circle cx="18.5" cy="9.5" r="2.3"/><path d="M12 11c-3.2 0-6.5 4.6-6.5 7.2 0 1.8 1.3 2.8 3 2.8 1.4 0 2.3-.8 3.5-.8s2.1.8 3.5.8c1.7 0 3-1 3-2.8C18.5 15.6 15.2 11 12 11z"/></svg>{% endmacro %}
+<div class="head"><div class="head-in">
+  {{ faixa() }}
+  {{ logo_redonda(url_marca('logo_portal')) }}
+  <div class="topo">
+    <span><i class="bi bi-heart-pulse"></i> Portal do Tutor</span>
+    {% block topo_acao %}{% endblock %}
+  </div>
+  {% set logo_portal = url_marca('logo_portal') %}
+  {% if logo_portal %}<img class="marca" src="{{ logo_portal }}" alt="">{% endif %}
+  {% block cabecalho %}{% endblock %}
+</div></div>
+<div class="wrap">
+  {% for cat, msg in get_flashed_messages(with_categories=true) %}
+    {% if cat in ('ok', 'erro') %}<div class="flash flash-{{ cat }}">{{ msg }}</div>{% endif %}
+  {% endfor %}
+  {% block conteudo %}{% endblock %}
+  <div class="rodape">Desenvolvido por Atrator</div>
+</div>
+{% block scripts %}{% endblock %}
+{% include "_cookies.html" %}
+</body>
+</html>

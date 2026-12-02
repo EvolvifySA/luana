@@ -1,0 +1,225 @@
+{% extends "portal_base.html" %}
+{% block title %}{{ animal.nome|title }}{% endblock %}
+
+{% block estilo %}
+<style>
+  .hero { padding: 0; overflow: hidden; }
+  .hero-capa { position: relative; min-height: 170px; padding: 1.1rem; color: #fff;
+    background: linear-gradient(135deg, var(--nav-1), var(--azul-d)); background-size: cover; background-position: center;
+    display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; align-items: center; }
+  .hero-capa::before { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,.25); }
+  .hero-capa > * { position: relative; }
+  .hero .pet-foto { margin: 0; width: 104px; height: 104px; border-color: rgba(255,255,255,.9); }
+  .hero-nome h2 { margin: 0; font-size: 1.7rem; font-weight: 600; color: #fff; }
+  .hero-nome .s { color: rgba(255,255,255,.85); font-size: .9rem; }
+  .hero-dias { grid-column: 1 / -1; text-align: center; margin-top: .4rem; }
+  .hero-dias b { display: block; font-size: 1.7rem; line-height: 1.1; }
+  .hero-dias span { font-size: .82rem; color: rgba(255,255,255,.85); }
+  .trocar-foto { position: absolute; right: -2px; bottom: -2px; width: 34px; height: 34px; border-radius: 50%;
+    background: var(--primary); color: #fff; border: 3px solid #fff; display: flex; align-items: center; justify-content: center;
+    cursor: pointer; font-size: .95rem; z-index: 2; }
+  .foto-wrap { position: relative; }
+  .dados { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem 1rem; }
+  .dados .k { font-size: .75rem; color: var(--muted); }
+  .dados .v { font-weight: 600; }
+  @media (min-width: 520px) { .dados { grid-template-columns: repeat(3, 1fr); } }
+</style>
+{% endblock %}
+
+{% block topo_acao %}
+  <a href="{{ url_for('portal_inicio') }}"><i class="bi bi-arrow-left"></i> Meus animais</a>
+{% endblock %}
+
+{% block cabecalho %}{% endblock %}
+
+{% block conteudo %}
+{% set foto_capa = url_marca('foto_portal') %}
+<div class="card hero">
+  <div class="hero-capa" {% if foto_capa %}style="background-image:url('{{ foto_capa }}')"{% endif %}>
+    <div class="foto-wrap">
+      <div class="pet-foto">
+        {% if animal.foto_v %}<img src="{{ url_for('portal_foto_pet', id_animal=animal.id_animal, v=animal.foto_v) }}" alt="Foto de {{ animal.nome }}">
+        {% else %}{{ pata() }}{% endif %}
+      </div>
+      <label class="trocar-foto" for="foto" title="{% if animal.foto_v %}Trocar foto{% else %}Colocar foto{% endif %}"><i class="bi bi-camera-fill"></i></label>
+    </div>
+    <div class="hero-nome">
+      <h2>{{ animal.nome|title }}</h2>
+      <div class="s">{{ animal.raca or animal.especie }}{% if animal.idade %} · {{ animal.idade }}{% endif %}</div>
+    </div>
+    <div class="hero-dias">
+      {% if ultima_visita %}
+        {% set dias = (hoje - ultima_visita).days %}
+        <b>{% if dias == 0 %}Hoje{% else %}{{ dias }} dia{{ 's' if dias != 1 }}{% endif %}</b>
+        <span>Última visita · {{ ultima_visita.strftime('%d/%m/%Y') }}</span>
+      {% else %}
+        <span>Nenhuma visita registrada ainda</span>
+      {% endif %}
+    </div>
+  </div>
+  <form method="post" enctype="multipart/form-data" action="{{ url_for('portal_enviar_foto', id_animal=animal.id_animal) }}" id="form-foto" hidden>
+    <input type="file" name="foto" id="foto" accept="image/*">
+  </form>
+</div>
+
+<div class="card">
+  <h2><i class="bi bi-info-circle"></i> Dados de {{ animal.nome|title }}</h2>
+  <div class="dados">
+    {% for k, v in [('Espécie', animal.especie), ('Raça', animal.raca), ('Sexo', animal.sexo),
+                    ('Nascimento', animal.nascimento | data_br), ('Idade', animal.idade), ('Pelagem', animal.pelagem),
+                    ('Castrado', animal.castrado_label|capitalize), ('Microchip', animal.chip), ('Peso', (animal.peso ~ ' kg') if animal.peso and 'kg' not in animal.peso|lower else animal.peso)] %}
+      {% if v %}<div><div class="k">{{ k }}</div><div class="v">{{ v }}</div></div>{% endif %}
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card" id="vacinas">
+  <h2><i class="bi bi-calendar-check"></i> Próximas vacinas</h2>
+  {% if proximas %}
+  <ul class="lista">
+    {% for p in proximas %}
+    <li>
+      <div><div class="t">{{ p.vacina }}</div><div class="s">{{ p.data }}</div></div>
+      {% if p.status == 'atrasada' %}<span class="pill pill-atrasada">Atrasada</span>
+      {% elif p.status == 'logo' %}<span class="pill pill-logo">Em breve</span>
+      {% else %}<span class="pill pill-ok">Em dia</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="vazio">Sem programação de vacinas.</div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2><i class="bi bi-calendar3"></i> Agenda</h2>
+  {% if agenda %}
+  <ul class="lista">
+    {% for a in agenda %}
+    <li><div><div class="t">{{ a.data }}{% if a.hora %} às {{ a.hora }}{% endif %}</div><div class="s">{{ a.tipo }}</div></div></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="vazio" style="text-align:left">Nenhuma agenda para <b>{{ animal.nome|title }}</b>.</div>
+  {% endif %}
+  <a class="btn" href="{{ url_for('portal_agendar', pet=animal.id_animal) }}"><i class="bi bi-calendar-plus"></i> Agendar consulta</a>
+</div>
+
+<div class="card">
+  <h2><i class="bi bi-clock-history"></i> Linha do tempo</h2>
+  {% if atividade %}
+  <ul class="tl">
+    {% for i in atividade %}
+    <li>
+      <span class="ic"><i class="bi {{ i.icone }}"></i></span>
+      <div class="box">
+        <div class="t">{{ i.titulo }}{% if i.sub and i.sub != i.titulo %} <small>({{ i.sub }})</small>{% endif %}</div>
+        {% if i.pdf %}
+        <div class="pdf">
+          {% set alvo = url_for('portal_receita_pdf', receita_id=i.pdf[1]) if i.pdf[0] == 'receita'
+                       else url_for('portal_anexo', anexo_id=i.pdf[1]) if i.pdf[0] == 'anexo'
+                       else url_for('portal_exame_pdf', id_exame=i.pdf[1]) %}
+          <a href="{{ alvo }}" target="_blank">
+            <i class="bi bi-file-earmark-arrow-down-fill"></i> {{ 'Ver receita' if i.pdf[0] == 'receita' else 'Ver arquivo' if i.pdf[0] == 'anexo' else 'Ver resultado' }}</a>
+        </div>
+        {% endif %}
+        <div class="d">em {{ i.data }}</div>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="vazio">Nada registrado ainda.</div>
+  {% endif %}
+</div>
+
+{% if 'exames' in dados or 'receitas' in dados or 'anexos' in dados %}
+<div class="card" id="arquivos">
+  <h2><i class="bi bi-folder2-open"></i> Exames, receitas e anexos</h2>
+  {% set tem = namespace(n=0) %}
+  <ul class="lista">
+    {% for e in dados.get('exames', []) %}{% set tem.n = tem.n + 1 %}
+    <li><div><div class="t">{{ e.descricao }}</div><div class="s">Exame · {{ e.data }}</div></div>
+      {% if e.tem_pdf %}<a class="btn-sm" href="{{ url_for('portal_exame_pdf', id_exame=e.id) }}" target="_blank"><i class="bi bi-file-earmark-arrow-down"></i> Ver</a>
+      {% else %}<span class="pill pill-cinza">sem arquivo</span>{% endif %}</li>
+    {% endfor %}
+    {% for r in dados.get('receitas', []) %}{% set tem.n = tem.n + 1 %}
+    <li><div><div class="t">Receita{% if r.tipo == 'especial' %} · controle especial{% endif %}</div><div class="s">{{ r.data }}</div></div>
+      <a class="btn-sm" href="{{ url_for('portal_receita_pdf', receita_id=r.id) }}" target="_blank"><i class="bi bi-file-earmark-arrow-down"></i> Ver</a></li>
+    {% endfor %}
+    {% for a in dados.get('anexos', []) %}{% set tem.n = tem.n + 1 %}
+    <li><div><div class="t">{{ a.legenda or a.nome }}</div><div class="s">Anexo · {{ a.data }}</div></div>
+      <a class="btn-sm" href="{{ url_for('portal_anexo', anexo_id=a.id) }}" target="_blank"><i class="bi bi-file-earmark-arrow-down"></i> Ver</a></li>
+    {% endfor %}
+  </ul>
+  {% if not tem.n %}<div class="vazio">Nenhum arquivo ainda.</div>{% endif %}
+</div>
+{% endif %}
+
+<details class="card">
+  <summary style="cursor:pointer;font-weight:600"><i class="bi bi-list-ul"></i> Histórico completo</summary>
+  <div style="margin-top:1rem">
+    <h2><i class="bi bi-shield-check"></i> Vacinas aplicadas</h2>
+    {% if vacinas %}
+    <ul class="lista" style="margin-bottom:1.2rem">
+      {% for v in vacinas %}
+      <li><div><div class="t">{{ v.vacina }}{% if v.dose %} <span class="muted small">· {{ v.dose }}</span>{% endif %}</div>
+        <div class="s">{{ v.data }}{% if v.veterinario %} · {{ v.veterinario }}{% endif %}</div></div></li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="vazio">Nenhuma vacina registrada.</div>{% endif %}
+
+    {% if 'consultas' in dados %}
+    <h2><i class="bi bi-clipboard2-pulse"></i> Consultas</h2>
+    {% if dados.consultas %}
+    <ul class="lista" style="margin-bottom:1.2rem">
+      {% for c in dados.consultas %}
+      <li><div><div class="t">{{ c.data | data_br }}</div>
+        <div class="s">{{ c.queixa or 'Consulta' }}</div></div></li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="vazio">Nenhuma consulta.</div>{% endif %}
+    {% endif %}
+
+    {% if 'pesagens' in dados %}
+    <h2><i class="bi bi-speedometer2"></i> Pesagens</h2>
+    {% if dados.pesagens %}
+    <ul class="lista">
+      {% for p in dados.pesagens %}
+      <li><div class="t">{{ p.descricao }}{% if p.descricao and 'kg' not in p.descricao|lower %} kg{% endif %}</div><div class="s">{{ p.data }}</div></li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="vazio">Nenhuma pesagem.</div>{% endif %}
+    {% endif %}
+  </div>
+</details>
+
+<div class="card pet-rodape" style="padding:.9rem">
+  {{ NOME_CLINICA }}
+  {% if clinica.tel1 %}<br><a href="tel:{{ clinica.tel1|replace(' ','')|replace('(','')|replace(')','')|replace('-','') }}">{{ clinica.tel1 }}</a>{% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Reduz a foto no próprio celular antes de enviar (fotos de câmera têm vários MB).
+  const input = document.getElementById('foto');
+  const form = document.getElementById('form-foto');
+  input.addEventListener('change', async () => {
+    const f = input.files[0];
+    if (!f) return;
+    try {
+      const img = await createImageBitmap(f);
+      const lado = 900, esc = Math.min(1, lado / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * esc); c.height = Math.round(img.height * esc);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+      const dt = new DataTransfer();
+      dt.items.add(new File([blob], 'pet.jpg', { type: 'image/jpeg' }));
+      input.files = dt.files;
+    } catch (e) { /* navegador antigo: manda a original */ }
+    form.submit();
+  });
+</script>
+{% endblock %}

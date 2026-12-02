@@ -1962,7 +1962,8 @@ def get_registros_animal(id_cliente, id_animal, secao):
         )
     elif secao == "exames":
         rows = _pg_fetchall(
-            """select exam_date as data, exam_type as descricao, requester as veterinarian, notes, source_payload
+            """select exam_date as data, exam_type as descricao, requester as veterinarian, notes, source_payload,
+                      coalesce(nullif(file_path, 'requer_navegador'), source_url) as arquivo
                  from public.exams
                 where client_id = %s and animal_id = %s
                 order by exam_date desc""",
@@ -2004,6 +2005,7 @@ def get_registros_animal(id_cliente, id_animal, secao):
             "status": r.get("status") or "",
             "retorno": "Sim" if r.get("is_return") else "Não",
             "retorno_data": r.get("return_date").strftime("%d/%m/%Y") if r.get("return_date") else "",
+            **({"caminho_pdf": r.get("arquivo") or ""} if secao == "exames" else {}),
         }
         for r in rows
     ]
@@ -2587,6 +2589,7 @@ def get_consultas_animal(id_cliente, id_animal):
             "id": consulta["id"],
             "data": consulta["data_da_consulta"],
             "descricao": consulta["queixa_principal"] or consulta["diagnostico"] or "Consulta",
+            "queixa": consulta["queixa_principal"] or "",
             "veterinario": consulta["veterinario"],
             "observacao": consulta["observacoes"],
             "status": consulta["status"],
@@ -2757,8 +2760,54 @@ def get_ticket(ticket_id):
         "total_liquido": f'{float(ticket.get("net_total") or 0):.2f}'.replace(".", ","),
         "record_type": ticket.get("record_type") or "ticket",
         "status": ticket.get("status") or "",
+        "forma_pagamento": ticket.get("payment_method") or "",
         "pago": (ticket.get("status") or "").lower() == "paid",
     }
+
+
+def atualizar_ticket(ticket_id, ticket):
+    """Edita um ticket existente: cabeçalho, totais, pagamento e itens (os itens
+    são substituídos pelos do formulário)."""
+    if not _pg_enabled():
+        raise ValueError("A edição de ticket só está disponível no banco Supabase.")
+    row = _resolve_ticket_row(ticket_id)
+    if not row:
+        raise ValueError("Ticket não encontrado.")
+    from datetime import datetime
+    data_txt = (ticket.get("data") or "").strip()
+    try:
+        ticket_date = datetime.strptime(data_txt, "%d/%m/%Y").date() if data_txt else row["ticket_date"]
+    except ValueError:
+        raise ValueError("Data inválida. Use DD/MM/AAAA.")
+    status = (ticket.get("status") or "pending").strip().lower()
+    if status not in ("paid", "pending", "cancelled", "draft"):
+        status = "pending"
+    payment_method = ticket.get("payment_method") if status == "paid" else None
+    with _pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """update public.tickets
+                      set ticket_date = %s, veterinarian = %s, status = %s, payment_method = %s,
+                          subtotal_services = %s, subtotal_products = %s, discount_total = %s,
+                          gross_total = %s, net_total = %s, updated_at = now()
+                    where id = %s""",
+                (ticket_date, ticket.get("veterinario"), status, payment_method,
+                 _parse_valor(ticket.get("total_servicos")), _parse_valor(ticket.get("total_produtos")),
+                 _parse_valor(ticket.get("total_descontos")), _parse_valor(ticket.get("total_bruto")),
+                 _parse_valor(ticket.get("total_liquido")), row["id"]),
+            )
+            cur.execute("delete from public.ticket_items where ticket_id = %s", (row["id"],))
+            for item in ticket.get("itens", []):
+                cur.execute(
+                    """insert into public.ticket_items
+                         (ticket_id, description, item_type, quantity, unit_price, discount, subtotal, source, source_payload)
+                       values (%s,%s,%s,%s,%s,%s,%s,'manual',%s)""",
+                    (row["id"], item.get("descricao"), item.get("tipo") or "clinica", int(item.get("qtd") or 1),
+                     _parse_valor(item.get("valor")), _parse_valor(item.get("desconto")),
+                     _parse_valor(item.get("subtotal")), Json(item, dumps=_json_dumps)),
+                )
+        conn.commit()
+    return str(row["id"])
 
 
 def get_tickets_cliente(id_cliente):
@@ -3623,9 +3672,33 @@ def get_notificacoes_pendentes(limit=8):
             "id_cliente": str(r["client_id"]),
         })
 
+    rows_pedidos = _pg_fetchall(
+        """
+        select ap.appointment_date, ap.start_time, ap.notes, c.name as client_name, a.name as animal_name
+          from public.appointments ap
+          join public.clients c on c.id = ap.client_id
+     left join public.animals a on a.id = ap.animal_id
+         where ap.notes like '[Pedido pelo portal]%%'
+           and ap.status = 'scheduled'
+           and ap.appointment_date >= current_date - interval '1 day'
+         order by ap.created_at desc
+         limit %s
+        """,
+        (sub_limit,),
+    )
+    pedidos = [{
+        "icone": "bi-phone",
+        "titulo": f"Consulta pedida pelo portal — {r.get('animal_name') or r.get('client_name') or ''}",
+        "detalhe": f"{r.get('client_name') or ''} · {r['appointment_date'].strftime('%d/%m/%Y')}"
+                   + (f" ~{r['start_time'].strftime('%H:%M')}" if r.get("start_time") else ""),
+        "atrasado": True,          # destaque: precisa confirmar com o tutor
+        "url": ("agendamentos", {}),
+        "id_cliente": "",
+    } for r in rows_pedidos]
+
     # Intercala as três categorias (em vez de concatenar) pra nenhuma
     # dominar a lista sozinha quando corta no `limit` no final.
-    avisos = []
+    avisos = list(pedidos)
     for grupo in itertools.zip_longest(vacinas, consultas, orcamentos):
         avisos.extend(item for item in grupo if item is not None)
 
@@ -3774,6 +3847,16 @@ def _achar_cliente_pre_cadastro(cur, cpf, telefone):
     return None, None
 
 
+def _preencher_email_cliente(cur, client_id, email):
+    """Grava o e-mail do pré-cadastro no cliente só se ele ainda não tiver um."""
+    email = (email or "").strip().lower()
+    if email:
+        cur.execute(
+            "update public.clients set email = %s where id = %s and nullif(trim(email), '') is null",
+            (email, client_id),
+        )
+
+
 def _lancar_visita(cur, client_id, pre, dados):
     """Acha (ou cria) o pet do cliente e lança a visita no dia combinado.
     Retorna (animal_id, appointment_id)."""
@@ -3840,6 +3923,7 @@ def responder_pre_cadastro(token, dados):
             status = "new"
             if match == "cpf":
                 animal_id, appointment_id = _lancar_visita(cur, client_id, pre, dados)
+                _preencher_email_cliente(cur, client_id, dados.get("email"))
                 status = "registered"
 
             cur.execute(
@@ -3882,6 +3966,7 @@ def confirmar_pre_cadastro(pre_id):
                 )
                 client_id = cur.fetchone()["id"]
 
+            _preencher_email_cliente(cur, client_id, dados.get("email"))
             animal_id, appointment_id = _lancar_visita(cur, client_id, pre, dados)
             cur.execute(
                 """update public.pre_registrations

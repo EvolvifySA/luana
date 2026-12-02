@@ -11,6 +11,7 @@ from io import BytesIO
 import calendar
 import logging
 import os
+import time
 
 log = logging.getLogger(__name__)
 
@@ -53,7 +54,7 @@ def _periodo_request():
             {"mes": f"{ano:04d}-{m:02d}", "dia": "", "label": f"{_NOMES_MES[m]}/{ano}"})
 
 import config
-from . import db
+from . import db, gestao_db, portal_db, whatsapp
 from .pdf_utils import pdf_context, render_pdf_response
 
 SECOES = [
@@ -64,10 +65,11 @@ SECOES = [
     ("cirurgias",   "Cirurgias"),
     ("pesagens",    "Pesagens"),
     ("anotacoes",   "Anotações"),
+    ("anexos",      "Anexos"),
 ]
 
 ENDPOINTS_PUBLICOS = {"login", "solicitar_redefinicao", "redefinir_senha", "static",
-                      "pre_cadastro_publico"}
+                      "pre_cadastro_publico", "marca_arquivo"}
 
 
 def parse_receita_itens(texto):
@@ -330,6 +332,65 @@ def _idade_aproximada_preenchida(form):
     return False
 
 
+def _ticket_do_form(cliente_dados, animal, id_cliente, id_animal):
+    """Monta o ticket (itens + totais + pagamento) a partir do formulário.
+    Usado ao registrar e ao editar um ticket."""
+    itens, total_svc, total_prod, total_desc = [], 0.0, 0.0, 0.0
+    campos = zip(request.form.getlist("descricao[]"),
+                 request.form.getlist("tipo_svc[]"),
+                 request.form.getlist("qtd[]"),
+                 request.form.getlist("valor[]"),
+                 request.form.getlist("desconto[]"))
+    for desc, tp, qtd, val, desc_val in campos:
+        if not desc.strip():
+            continue
+        try:
+            v = float(val.replace(",", ".") or 0)
+            q = int(qtd or 1)
+            d = float(desc_val.replace(",", ".") or 0)
+            bruto_item = v * q          # bruto da linha (sem desconto)
+            sub = bruto_item - d        # subtotal da linha (já com desconto)
+            if tp == "produto":
+                total_prod += bruto_item
+            else:
+                total_svc += bruto_item
+            total_desc += d
+            itens.append({"descricao": desc, "tipo": tp, "qtd": q,
+                          "valor": f"{v:.2f}".replace(".", ","),
+                          "desconto": f"{d:.2f}".replace(".", ","),
+                          "subtotal": f"{sub:.2f}".replace(".", ",")})
+        except (ValueError, TypeError):
+            continue
+
+    bruto   = total_svc + total_prod
+    liquido = bruto - total_desc
+    c = cliente_dados or {}
+    ticket = {
+        "id":            None,
+        "data":          request.form.get("data", date.today().strftime("%d/%m/%Y")),
+        "veterinario":   request.form.get("veterinario", ""),
+        "id_cliente":    id_cliente, "id_animal": id_animal,
+        "nome_cliente":  c.get("nome", ""), "cpf": c.get("cpf", ""),
+        "celular":       c.get("celular", ""), "email": c.get("email", ""),
+        "endereco":      c.get("endereco", ""), "cidade": c.get("cidade", ""),
+        "nome_animal":   animal.get("nome_animal") or animal.get("nome", ""),
+        "especie":       animal.get("especie", ""), "raca": animal.get("raca", ""),
+        "pelagem":       animal.get("pelagem", ""), "nascimento": animal.get("nascimento", ""),
+        "sexo":          animal.get("sexo", ""), "chip": animal.get("chip", ""),
+        "itens":         itens,
+        "total_servicos": f"{total_svc:.2f}".replace(".", ","),
+        "total_produtos": f"{total_prod:.2f}".replace(".", ","),
+        "total_bruto":    f"{bruto:.2f}".replace(".", ","),
+        "total_descontos": f"{total_desc:.2f}".replace(".", ","),
+        "total_liquido":  f"{liquido:.2f}".replace(".", ","),
+        # Antes ia direto como "pago" no banco, sem perguntar nada.
+        # Agora só fica pago se ela marcar isso no formulário.
+        "status":         request.form.get("status_pagamento", "pending"),
+        "payment_method": request.form.get("forma_pagamento", "").strip() or None,
+    }
+    return ticket
+
+
 def register_routes(app):
 
     # ─── Autenticação (proteção global) ───────────────────────────────────────
@@ -337,7 +398,20 @@ def register_routes(app):
     def exigir_login():
         if request.endpoint in ENDPOINTS_PUBLICOS:
             return
+        # Portal do Tutor: tem login próprio (código no e-mail), ver portal_routes.py.
+        if (request.endpoint or "").startswith("portal_"):
+            return
         if not session.get("usuario"):
+            return redirect(url_for("login", next=request.path))
+        # Login da equipe vale no máximo SESSAO_EQUIPE_HORAS (padrão 10h).
+        agora = time.time()
+        inicio = session.get("login_em")
+        if inicio is None:
+            session["login_em"] = agora          # sessões abertas antes desta regra
+        elif agora - inicio > config.SESSAO_EQUIPE_HORAS * 3600:
+            session.pop("usuario", None)
+            session.pop("login_em", None)
+            flash("Sua sessão expirou. Entre novamente.", "info")
             return redirect(url_for("login", next=request.path))
 
     @app.context_processor
@@ -358,6 +432,7 @@ def register_routes(app):
                                       request.form.get("senha", ""))
             if user:
                 session["usuario"] = user
+                session["login_em"] = time.time()
                 flash(f"Bem-vinda, {user['nome'] or user['username']}!", "success")
                 return redirect(request.args.get("next") or url_for("dashboard"))
             flash("Usuário ou senha incorretos.", "danger")
@@ -449,8 +524,14 @@ def register_routes(app):
     def dashboard():
         inicio, fim, filtro = _periodo_request()
         dados = db.dashboard_overview(inicio, fim)
+        try:
+            ag_hoje = gestao_db.resumo_agendamentos_hoje()
+        except Exception:
+            log.exception("resumo de agendamentos indisponível")
+            ag_hoje = None
         return render_template(
             "dashboard.html",
+            ag_hoje=ag_hoje,
             stats=dados["stats"],
             fin=dados["fin"],
             ultimos=dados["ultimos"],
@@ -461,9 +542,31 @@ def register_routes(app):
     @app.route("/financeiro")
     def financeiro():
         inicio, fim, filtro = _periodo_request()
+        fin = db.resumo_financeiro(inicio, fim)
+        try:
+            contas, tot_contas = gestao_db.contas_periodo(inicio, fim)
+            categorias = gestao_db.despesas_por_categoria(inicio, fim)
+            desp = gestao_db.resumo_despesas(inicio, fim, [m["mes_key"] for m in fin["fluxo"]])
+        except Exception:
+            log.exception("contas a pagar indisponíveis")
+            contas, tot_contas, categorias = [], None, []
+            desp = {"total": 0, "pagas": 0, "por_mes": {}}
+        # Faturamento já descontando as contas a pagar (lucro = recebido − despesas do mês).
+        for m in fin["fluxo"]:
+            m["despesa"] = round(desp["por_mes"].get(m["mes_key"], 0), 2)
+            m["lucro"] = round(m["valor"] - m["despesa"], 2)
+        fin["fluxo_max"] = max([m["valor"] for m in fin["fluxo"]] + [m["despesa"] for m in fin["fluxo"]] + [1])
+        fin["despesas"] = round(desp["total"], 2)
+        fin["despesas_pagas"] = round(desp["pagas"], 2)
+        fin["lucro"] = round(fin["total_recebido"] - desp["total"], 2)
+        fin["lucro_previsto"] = round(fin["total_geral"] - desp["total"], 2)
         return render_template("financeiro.html",
-                               fin=db.resumo_financeiro(inicio, fim),
+                               fin=fin,
                                tickets=db.ultimos_tickets(500, inicio, fim),
+                               contas=contas, tot_contas=tot_contas, categorias=categorias,
+                               cat_despesa=gestao_db.CATEGORIAS_DESPESA,
+                               formas_pag=gestao_db.FORMAS_PAGAMENTO,
+                               hoje=date.today().isoformat(),
                                filtro=filtro)
 
     # ─── Atendimento rápido ───────────────────────────────────────────────────
@@ -554,7 +657,7 @@ def register_routes(app):
         form = {}
         erro = ""
         if request.method == "POST":
-            campos = ("nome", "cpf", "telefone", "cep", "rua", "numero", "bairro", "cidade",
+            campos = ("nome", "cpf", "telefone", "email", "cep", "rua", "numero", "bairro", "cidade",
                       "uf", "complemento", "pet", "raca", "idade", "idade_unidade", "obs")
             form = {k: request.form.get(k, "").strip() for k in campos}
             obrigatorios = ("nome", "cpf", "telefone", "rua", "numero", "bairro", "pet")
@@ -564,11 +667,25 @@ def register_routes(app):
                 erro = "CPF inválido. Confira os números."
             elif len(db._so_digitos(form["telefone"])) < 10:
                 erro = "Informe o WhatsApp com DDD."
+            elif form["email"] and not portal_db.email_valido(form["email"]):
+                erro = "E-mail inválido. Confira ou deixe em branco."
             else:
                 try:
                     db.responder_pre_cadastro(token, form)
+                    quando = pre["visit_date"].strftime("%d/%m/%Y") + (
+                        f" às {pre['visit_time'].strftime('%H:%M')}" if pre.get("visit_time") else "")
+                    msg_tutor = (f"Olá! Sou {form['nome']} e acabei de preencher o cadastro "
+                                 f"do(a) {form['pet']} para a visita de {quando}.")
+                    whatsapp.avisar_clinica(
+                        f"🐾 *Pré-cadastro respondido*\n{form['nome']} ({form['telefone']}) preencheu o "
+                        f"cadastro do(a) *{form['pet']}* para a visita de *{quando}*.\n"
+                        f"Endereço: {form['rua']}, {form['numero']} · {form['bairro']}\n"
+                        + (f"Motivo: {form['obs']}\n" if form.get("obs") else "")
+                        + "Entre em contato para confirmar.",
+                        assunto=f"Pré-cadastro respondido: {form['pet']} ({quando})")
                     return render_template("pre_cadastro_cliente.html", estado="ok", pre=pre,
-                                           nome=form["nome"].split()[0], pet=form["pet"])
+                                           nome=form["nome"].split()[0], pet=form["pet"],
+                                           link_whatsapp=whatsapp.link_clinica(msg_tutor))
                 except ValueError:
                     return render_template("pre_cadastro_cliente.html", estado="usado", pre=pre)
                 except Exception:
@@ -637,20 +754,46 @@ def register_routes(app):
         if secao and id_animal:
             if secao == "consultas":
                 registros = db.get_consultas_animal(id_cliente, id_animal)
+            elif secao == "anexos":
+                pass   # anexos vêm de portal_db.listar_anexos (abaixo)
             elif secao == "receituario":
                 # O receituário é renderizado a partir de `receitas_criadas`;
                 # `registros` não é usado, então evitamos uma query inútil.
                 pass
             else:
                 registros = db.get_registros_animal(id_cliente, id_animal, secao)
+        anexos = []
+        if secao == "anexos" and id_animal:
+            try:
+                animal_row = db._resolve_animal_pg(id_animal)
+                anexos = portal_db.listar_anexos(animal_row["id"]) if animal_row else []
+            except Exception:
+                log.exception("anexos indisponíveis")
         receitas_criadas = []
         if secao == "receituario" and id_animal:
             receitas_criadas = db.get_receitas_animal(id_cliente, id_animal)
         tickets_imp, tickets_novos = db.get_tickets_cliente(id_cliente)
+        try:
+            portal_cfg = portal_db.get_config_cliente(id_cliente)
+        except Exception:
+            log.exception("portal: configuração do cliente indisponível")
+            portal_cfg = None
+        animais = db.get_animais_cliente(id_cliente)
+        try:
+            fotos_pets = portal_db.versoes_fotos([a.get("id_animal") for a in animais])
+        except Exception:
+            log.exception("fotos dos pets indisponíveis")
+            fotos_pets = {}
+        portal_convite = session.get("portal_convite")
+        if portal_convite and portal_convite.get("cliente") == str(id_cliente):
+            session.pop("portal_convite", None)
+        else:
+            portal_convite = None
         return render_template("cliente.html",
+                               portal_cfg=portal_cfg, portal_convite=portal_convite, anexos=anexos, portal_secoes=portal_db.SECOES_OPCIONAIS,
                                cliente=db.get_cliente(id_cliente),
                                id_cliente=id_cliente,
-                               animais=db.get_animais_cliente(id_cliente),
+                               animais=animais, fotos_pets=fotos_pets,
                                secoes=SECOES, secao_ativa=secao,
                                id_animal_ativo=id_animal, registros=registros,
                                receitas_criadas=receitas_criadas,
@@ -882,59 +1025,8 @@ def register_routes(app):
                         if str(a.get("id_animal") or a.get("id", "")) == str(id_animal)), {})
 
         if request.method == "POST":
-            itens, total_svc, total_prod, total_desc = [], 0.0, 0.0, 0.0
-            campos = zip(request.form.getlist("descricao[]"),
-                         request.form.getlist("tipo_svc[]"),
-                         request.form.getlist("qtd[]"),
-                         request.form.getlist("valor[]"),
-                         request.form.getlist("desconto[]"))
-            for desc, tp, qtd, val, desc_val in campos:
-                if not desc.strip():
-                    continue
-                try:
-                    v = float(val.replace(",", ".") or 0)
-                    q = int(qtd or 1)
-                    d = float(desc_val.replace(",", ".") or 0)
-                    bruto_item = v * q          # bruto da linha (sem desconto)
-                    sub = bruto_item - d        # subtotal da linha (já com desconto)
-                    if tp == "produto":
-                        total_prod += bruto_item
-                    else:
-                        total_svc += bruto_item
-                    total_desc += d
-                    itens.append({"descricao": desc, "tipo": tp, "qtd": q,
-                                  "valor": f"{v:.2f}".replace(".", ","),
-                                  "desconto": f"{d:.2f}".replace(".", ","),
-                                  "subtotal": f"{sub:.2f}".replace(".", ",")})
-                except (ValueError, TypeError):
-                    continue
-
-            bruto   = total_svc + total_prod
-            liquido = bruto - total_desc
-            c = cliente_dados or {}
-            ticket = {
-                "id":            db.proximo_id_ticket(),
-                "data":          request.form.get("data", date.today().strftime("%d/%m/%Y")),
-                "veterinario":   request.form.get("veterinario", ""),
-                "id_cliente":    id_cliente, "id_animal": id_animal,
-                "nome_cliente":  c.get("nome", ""), "cpf": c.get("cpf", ""),
-                "celular":       c.get("celular", ""), "email": c.get("email", ""),
-                "endereco":      c.get("endereco", ""), "cidade": c.get("cidade", ""),
-                "nome_animal":   animal.get("nome_animal") or animal.get("nome", ""),
-                "especie":       animal.get("especie", ""), "raca": animal.get("raca", ""),
-                "pelagem":       animal.get("pelagem", ""), "nascimento": animal.get("nascimento", ""),
-                "sexo":          animal.get("sexo", ""), "chip": animal.get("chip", ""),
-                "itens":         itens,
-                "total_servicos": f"{total_svc:.2f}".replace(".", ","),
-                "total_produtos": f"{total_prod:.2f}".replace(".", ","),
-                "total_bruto":    f"{bruto:.2f}".replace(".", ","),
-                "total_descontos": f"{total_desc:.2f}".replace(".", ","),
-                "total_liquido":  f"{liquido:.2f}".replace(".", ","),
-                # Antes ia direto como "pago" no banco, sem perguntar nada.
-                # Agora só fica pago se ela marcar isso no formulário.
-                "status":         request.form.get("status_pagamento", "pending"),
-                "payment_method": request.form.get("forma_pagamento", "").strip() or None,
-            }
+            ticket = _ticket_do_form(cliente_dados, animal, id_cliente, id_animal)
+            ticket["id"] = db.proximo_id_ticket()
             saved_ticket_id = db.salvar_ticket(ticket)
             ticket["id"] = saved_ticket_id or ticket["id"]
             return render_template("ticket.html", **pdf_context(ticket=ticket, clinica=config.CLINICA))
@@ -1044,6 +1136,31 @@ def register_routes(app):
             flash("Ticket não encontrado.", "warning")
             return redirect(url_for("dashboard"))
         return render_template("ticket.html", **pdf_context(ticket=ticket, clinica=config.CLINICA))
+
+    @app.route("/ticket/<ticket_id>/editar", methods=["GET", "POST"])
+    def editar_ticket(ticket_id):
+        atual = db.get_ticket(ticket_id)
+        if not atual:
+            flash("Ticket não encontrado.", "warning")
+            return redirect(url_for("financeiro"))
+        id_cliente, id_animal = atual["id_cliente"], atual["id_animal"]
+        cliente_dados = db.get_cliente(id_cliente)
+        animal = next((a for a in db.get_animais_cliente(id_cliente)
+                       if str(a.get("id_animal") or "") == str(id_animal)), {})
+        if request.method == "POST":
+            ticket = _ticket_do_form(cliente_dados, animal, id_cliente, id_animal)
+            try:
+                db.atualizar_ticket(ticket_id, ticket)
+                flash("Ticket atualizado.", "success")
+                return redirect(url_for("ver_ticket", ticket_id=ticket_id))
+            except ValueError as e:
+                flash(str(e), "warning")
+            except Exception:
+                log.exception("falha ao editar ticket")
+                flash("Não foi possível salvar as alterações.", "danger")
+        return render_template("novo_ticket.html", cliente=cliente_dados, animal=animal,
+                               id_cliente=id_cliente, id_animal=id_animal,
+                               servicos=db.get_servicos(), tickets_anteriores=[], edicao=atual)
 
     @app.route("/ticket/<ticket_id>/pdf")
     def ticket_pdf(ticket_id):

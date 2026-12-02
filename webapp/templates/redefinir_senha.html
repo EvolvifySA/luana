@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Redefinir senha - {{ APP_NOME }} {{ APP_MARCA }}</title>
+  <title>Redefinir senha - {{ APP_NOME }} {{ PLATAFORMA or APP_MARCA }}</title>
   <link href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}" rel="stylesheet">
   <link href="{{ url_for('static', filename='vendor/bootstrap-icons.min.css') }}" rel="stylesheet">
   <style>
@@ -40,15 +40,15 @@
     .back { display: inline-flex; align-items: center; gap: .35rem; margin-top: 1rem; font-size: .85rem; font-weight: 600; color: #2563eb; }
     @media (max-width: 900px) { .left { display: none; } .right { flex: 1; max-width: none; } }
   </style>
+  {% include "_login_atrator.html" %}
 </head>
 <body>
   <div class="left">
     <div class="logo">
       <div class="box">
-        <img src="{{ url_for('static', filename='logo.svg') }}" alt=""
-             onerror="this.parentElement.innerHTML='<span style=color:#2563eb;font-weight:800;font-size:1.4rem>E</span>'">
+        <span class="marca-a">A</span>
       </div>
-      <span class="nm">{{ APP_MARCA }}</span>
+      <span class="nm">{{ PLATAFORMA or APP_MARCA }}</span>
     </div>
 
     <h1>Crie uma nova senha para continuar.</h1>
@@ -58,7 +58,7 @@
     <div class="feat"><div class="fi"><i class="bi bi-key"></i></div><span>Atualizacao da senha no Supabase Auth</span></div>
     <div class="feat"><div class="fi"><i class="bi bi-person-lock"></i></div><span>Sem depender do hash local legado</span></div>
 
-    <div class="copy">&copy; 2026 {{ APP_MARCA }} - Sistema de Gestao Veterinaria</div>
+    <div class="copy">&copy; 2026 {{ PLATAFORMA or APP_MARCA }} - Sistema de Gestao Veterinaria</div>
   </div>
 
   <div class="right">
@@ -107,8 +107,9 @@
       </form>
 
       <a class="back" href="{{ url_for('login') }}"><i class="bi bi-arrow-left"></i> Voltar para o login</a>
-      <div class="foot-info">{{ APP_NOME }} <strong>{{ APP_MARCA }}</strong></div>
+      <div class="foot-info">{{ APP_NOME }} <strong>{{ PLATAFORMA or APP_MARCA }}</strong></div>
     </div>
   </div>
+{% include "_cookies.html" %}
 </body>
 </html>

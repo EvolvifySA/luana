@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Pré-cadastro — {{ APP_MARCA }}</title>
+  <title>Pré-cadastro — {{ NOME_CLINICA }}</title>
   <link href="{{ url_for('static', filename='vendor/bootstrap-icons.min.css') }}" rel="stylesheet">
   <style>
     :root {
@@ -12,12 +12,6 @@
       --bg: #eef2f7; --ink: #1e293b; --muted: #64748b;
       --line: #e8edf3; --card: #fff; --field: #f8fafc;
       --green: #16a34a; --amber: #d97706; --red: #dc2626;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0b1220; --ink: #e2e8f0; --muted: #94a3b8;
-        --line: #1e293b; --card: #111a2e; --field: #0f172a;
-      }
     }
     * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--ink); font-size: .92rem; }
@@ -53,14 +47,22 @@
     .done h2 { margin: .5rem 0 .3rem; }
     .done p { color: var(--muted); margin: 0; }
     @media (max-width: 600px) { .c4, .c3, .c2 { grid-column: span 6; } .half { grid-column: span 3 !important; } }
+    .head .logo img { width: 86%; height: 86%; object-fit: contain; }
   </style>
+  {% include "_tema_portal.html" %}
+  {% from "_patinhas.html" import estilo as estilo_patinhas, faixa, logo as logo_redonda, dagua %}
+  {{ estilo_patinhas() }}
+  <style>.head { text-align: left; } .head .logo { display: none; } .head-in { max-width: 560px; margin: 0 auto; position: relative; }</style>
 </head>
 <body>
-<div class="head">
-  <div class="logo"><i class="bi bi-heart-pulse"></i></div>
+{{ dagua() }}
+<div class="head"><div class="head-in">
+  {{ faixa() }}
+  {{ logo_redonda(url_marca('logo_portal')) }}
   <h1>Cadastro para a visita</h1>
   <p>Preencha rapidinho para confirmarmos seu atendimento.</p>
-</div>
+  <div class="linha"></div>
+</div></div>
 
 <div class="wrap"><div class="card">
 {% if estado == 'ok' %}
@@ -68,6 +70,12 @@
     <i class="bi bi-check-circle-fill" style="color:var(--green)"></i>
     <h2>Recebido!</h2>
     <p>Obrigado, {{ nome }}. Já temos os dados do(a) {{ pet }}. Até a visita!</p>
+    {% if link_whatsapp %}
+    <p style="margin-top:1rem">Agora é só avisar a veterinária pelo WhatsApp:</p>
+    <a class="send" href="{{ link_whatsapp }}" id="ir-zap" style="display:block;text-decoration:none;background:#25d366 !important">
+      <i class="bi bi-whatsapp"></i> Enviar no WhatsApp</a>
+    <script>setTimeout(function () { window.location.href = document.getElementById('ir-zap').href; }, 1800);</script>
+    {% endif %}
   </div>
 {% elif estado == 'usado' %}
   <div class="done">
@@ -93,6 +101,8 @@
       <div class="c6"><label>Nome completo</label><input name="nome" required autocomplete="name" value="{{ form.get('nome','') }}"></div>
       <div class="c3"><label>CPF</label><input name="cpf" required inputmode="numeric" placeholder="000.000.000-00" maxlength="14" value="{{ form.get('cpf','') }}"></div>
       <div class="c3"><label>WhatsApp</label><input name="telefone" required inputmode="tel" placeholder="(00) 00000-0000" autocomplete="tel" value="{{ form.get('telefone','') }}"></div>
+      <div class="c6"><label>E-mail <span class="opt">(opcional)</span></label><input name="email" type="email" inputmode="email" autocomplete="email" placeholder="nome@email.com" value="{{ form.get('email','') }}">
+        <div class="hint">Com ele você acompanha as vacinas do seu pet pelo celular.</div></div>
     </div>
 
     <div class="sec"><i class="bi bi-geo-alt"></i>Endereço da visita</div>
@@ -184,5 +194,6 @@
   });
 </script>
 {% endif %}
+{% include "_cookies.html" %}
 </body>
 </html>

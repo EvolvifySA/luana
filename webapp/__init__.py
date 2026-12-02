@@ -51,4 +51,14 @@ def create_app():
     from .routes import register_routes
     register_routes(app)
 
+    from .portal_routes import register_portal_routes
+    register_portal_routes(app)
+
+    from .aparencia_routes import register_aparencia_routes
+    register_aparencia_routes(app)
+
+    from .gestao_routes import register_gestao_routes
+    from .routes import _periodo_request
+    register_gestao_routes(app, _periodo_request)
+
     return app

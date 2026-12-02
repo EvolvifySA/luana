@@ -1,0 +1,81 @@
+{% extends "portal_base.html" %}
+{% block title %}Agendar consulta{% endblock %}
+
+{% block topo_acao %}<a href="{{ url_for('portal_inicio') }}"><i class="bi bi-arrow-left"></i> Meus animais</a>{% endblock %}
+
+{% block cabecalho %}
+  <h1><i class="bi bi-calendar-plus"></i> Agendar consulta</h1>
+  <p>Escolha o dia que fica melhor. A veterinária confirma o horário com você.</p>
+{% endblock %}
+
+{% block estilo %}
+<style>
+  .campos { display: grid; gap: .9rem; }
+  select, textarea { width: 100%; padding: .8rem .9rem; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--field); color: var(--ink); font: inherit; font-size: 1rem; }
+  .periodos { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+  .periodos label { margin: 0; }
+  .periodos input { display: none; }
+  .periodos span { display: block; text-align: center; padding: .7rem .4rem; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--field); font-weight: 600; cursor: pointer; font-size: .9rem; }
+  .periodos input:checked + span { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, #fff); color: var(--primary); }
+  .pets { display: flex; gap: .6rem; overflow-x: auto; padding-bottom: .2rem; }
+  .pets label { margin: 0; flex: none; }
+  .pets input { display: none; }
+  .pets span { display: inline-flex; align-items: center; gap: .4rem; padding: .55rem .9rem; border: 1px solid var(--line); border-radius: 99px;
+    background: var(--field); cursor: pointer; font-weight: 600; }
+  .pets input:checked + span { border-color: var(--primary); color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, #fff); }
+</style>
+{% endblock %}
+
+{% block conteudo %}
+<div class="card">
+  {% if animais %}
+  <form method="post" id="form">
+    <div class="campos">
+      <div>
+        <label>Pet</label>
+        <div class="pets">
+          {% for a in animais %}
+          <label><input type="radio" name="id_animal" value="{{ a.id_animal }}" {% if form.id_animal == a.id_animal %}checked{% endif %}>
+            <span><i class="bi bi-heart-fill"></i> {{ a.nome|title }}</span></label>
+          {% endfor %}
+        </div>
+      </div>
+      <div>
+        <label for="data">Dia</label>
+        <input type="date" id="data" name="data" min="{{ hoje }}" value="{{ form.data }}" required>
+      </div>
+      <div>
+        <label>Período</label>
+        <div class="periodos">
+          {% for p in ['Manhã', 'Tarde', 'Noite'] %}
+          <label><input type="radio" name="periodo" value="{{ p }}" {% if form.periodo == p %}checked{% endif %}><span>{{ p }}</span></label>
+          {% endfor %}
+        </div>
+      </div>
+      <div>
+        <label for="hora">Horário aproximado <span class="muted" style="font-weight:400">(opcional)</span></label>
+        <input type="time" id="hora" name="hora" value="{{ form.hora }}" step="900">
+        <div class="small muted" style="margin-top:.3rem">Um horário que fica bom para você. A veterinária confirma.</div>
+      </div>
+      <div>
+        <label for="motivo">Motivo <span class="muted" style="font-weight:400">(opcional)</span></label>
+        <textarea id="motivo" name="motivo" rows="3" placeholder="Ex.: vacina, está coçando, consulta de rotina…">{{ form.motivo }}</textarea>
+      </div>
+    </div>
+    {% if erro %}<div class="err">{{ erro }}</div>{% endif %}
+    <button class="btn" type="submit"><i class="bi bi-send"></i> Pedir consulta</button>
+  </form>
+  {% else %}
+  <div class="vazio">Nenhum pet no seu cadastro ainda.</div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const f = document.getElementById('form');
+  if (f) f.addEventListener('submit', () => { f.querySelector('.btn').disabled = true; });
+</script>
+{% endblock %}

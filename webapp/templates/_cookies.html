@@ -1,0 +1,47 @@
+{# Aviso de cookies (LGPD). Só usamos cookies essenciais; o aviso aparece uma vez por navegador. #}
+<div class="ck-aviso" id="ckAviso" role="dialog" aria-live="polite" aria-label="Aviso de cookies" hidden>
+  <div class="ck-txt">
+    <strong>Cookies</strong>
+    A gente usa só cookies essenciais: para manter você conectado com segurança e lembrar suas preferências.
+    Não usamos cookies de propaganda nem de rastreamento.
+    <a href="#" id="ckMais">Saiba mais</a>
+    <div class="ck-det" id="ckDet" hidden>
+      <b>Sessão</b>: mantém o login ativo (a equipe é desconectada depois de 10 horas).
+      <b>Preferências</b>: modo claro ou escuro e este aviso, guardados no seu navegador.
+      As fontes do site vêm do Google Fonts.
+    </div>
+  </div>
+  <button type="button" class="ck-ok" id="ckOk">Aceitar</button>
+</div>
+<style>
+  .ck-aviso { position: fixed; left: 16px; bottom: 16px; z-index: 1300; max-width: 560px; width: calc(100% - 32px);
+    display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 14px;
+    background: #0b0c0e; color: #f2f3ee; border: 1px solid #262a31; box-shadow: 0 16px 40px rgba(0,0,0,.35);
+    font: 13px/1.5 Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  .ck-aviso[hidden] { display: none; }
+  .ck-aviso strong { display: block; font-family: Sora, Inter, sans-serif; font-size: 14px; margin-bottom: 2px; }
+  .ck-aviso a { color: #bef264; text-decoration: underline; }
+  .ck-det { margin-top: 6px; color: #8a8f98; font-size: 12px; }
+  .ck-det b { color: #f2f3ee; font-weight: 600; }
+  .ck-ok { flex: none; background: #bef264; color: #0b0c0e; border: none; border-radius: 10px; padding: 9px 18px;
+    font: 600 13px Inter, system-ui, sans-serif; cursor: pointer; }
+  .ck-ok:hover { background: #a7d558; }
+  @media (max-width: 520px) { .ck-aviso { flex-direction: column; align-items: stretch; left: 8px; bottom: 8px; width: calc(100% - 16px); }
+    .ck-ok { width: 100%; } }
+</style>
+<script>
+  (function () {
+    var aviso = document.getElementById('ckAviso');
+    var aceito = null;
+    try { aceito = localStorage.getItem('atrator-cookies'); } catch (e) {}
+    if (!aceito) aviso.hidden = false;
+    document.getElementById('ckOk').addEventListener('click', function () {
+      try { localStorage.setItem('atrator-cookies', new Date().toISOString()); } catch (e) {}
+      aviso.hidden = true;
+    });
+    document.getElementById('ckMais').addEventListener('click', function (e) {
+      e.preventDefault();
+      var d = document.getElementById('ckDet'); d.hidden = !d.hidden;
+    });
+  })();
+</script>

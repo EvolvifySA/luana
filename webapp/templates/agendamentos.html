@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Agendamentos{% endblock %}
+{% block topbar_title %}Agendamentos{% endblock %}
+{% block topbar_sub %}Agenda do dia e números do período{% endblock %}
+
+{% macro linha(a, mostrar_data=false) %}
+<div class="d-flex align-items-center gap-3 px-3 py-2 flex-wrap" style="border-bottom:1px solid var(--line)">
+  <div class="text-center" style="min-width:58px">
+    {% if mostrar_data %}<div class="fw-bold" style="font-size:.85rem">{{ a.data[:5] }}</div><div class="text-muted" style="font-size:.7rem">{{ a.dia_semana }}</div>
+    {% else %}<div class="fw-bold" style="font-size:.95rem">{{ a.hora or '—' }}</div>{% if a.hora_fim %}<div class="text-muted" style="font-size:.7rem">até {{ a.hora_fim }}</div>{% endif %}{% endif %}
+  </div>
+  <div class="flex-grow-1" style="min-width:180px">
+    <div class="fw-semibold" style="font-size:.88rem">
+      <a href="{{ url_for('cliente', id_cliente=a.id_cliente) }}" class="text-reset">{{ a.animal or 'Sem pet' }}</a>
+      <span class="text-muted fw-normal">· {{ a.cliente }}</span>
+    </div>
+    <div class="text-muted" style="font-size:.76rem">
+      {{ a.tipo }}{% if mostrar_data and a.hora %} · {{ a.hora }}{% endif %}{% if a.profissional %} · {{ a.profissional }}{% endif %}
+      {% if a.obs %}<span title="{{ a.obs }}"> · {% if a.obs.startswith('[Pedido pelo portal]') %}<span class="pill pill-amber"><i class="bi bi-phone"></i>Pedido pelo portal</span> {{ a.obs[21:]|truncate(70) }}{% else %}<i class="bi bi-chat-left-text"></i> {{ a.obs|truncate(60) }}{% endif %}</span>{% endif %}
+    </div>
+  </div>
+  {% if a.fone %}
+  <div class="d-flex align-items-center gap-1">
+    <span class="text-muted small me-1"><i class="bi bi-telephone"></i> {{ a.fone }}</span>
+    {% if a.zap %}<a class="btn btn-xs" style="background:#25d366;color:#fff" href="{{ a.zap }}" target="_blank" title="Mandar mensagem no WhatsApp"><i class="bi bi-whatsapp"></i></a>{% endif %}
+    {% if a.tel %}<a class="btn btn-xs btn-light-soft" href="{{ a.tel }}" title="Ligar"><i class="bi bi-telephone-fill"></i></a>{% endif %}
+  </div>
+  {% endif %}
+  <span class="pill {{ a.status_classe }}">{{ a.status_label }}</span>
+  <form method="post" action="{{ url_for('agendamento_status', ag_id=a.id) }}" class="d-flex gap-1 m-0">
+    <input type="hidden" name="voltar" value="{{ request.full_path }}">
+    {% if a.status == 'scheduled' %}<button class="btn btn-xs btn-light-soft" name="status" value="waiting" title="Tutor confirmou"><i class="bi bi-check2"></i> Confirmar</button>{% endif %}
+    {% if a.status in ('scheduled', 'waiting') %}
+      <button class="btn btn-xs btn-success" name="status" value="attended" title="Atendimento realizado"><i class="bi bi-check2-all"></i> Atendido</button>
+      <button class="btn btn-xs btn-outline-danger" name="status" value="absent" title="O tutor não estava / não compareceu"><i class="bi bi-person-x"></i> Faltou</button>
+      <button class="btn btn-xs btn-light-soft" name="status" value="cancelled" title="Cancelar"><i class="bi bi-x-lg"></i></button>
+    {% else %}
+      <button class="btn btn-xs btn-light-soft" name="status" value="scheduled" title="Voltar para agendado"><i class="bi bi-arrow-counterclockwise"></i></button>
+    {% endif %}
+  </form>
+  <form method="post" action="{{ url_for('agendamento_apagar', ag_id=a.id) }}" class="m-0" onsubmit="return confirm('Apagar este agendamento?')">
+    <input type="hidden" name="voltar" value="{{ request.full_path }}">
+    <button class="btn btn-xs btn-light-soft" title="Apagar"><i class="bi bi-trash"></i></button>
+  </form>
+</div>
+{% endmacro %}
+
+{% block content %}
+<form class="card mb-3" method="get">
+  <div class="card-body py-2 d-flex flex-wrap align-items-end gap-2">
+    <div>
+      <label class="form-label mb-1 small text-muted">Mês</label>
+      <input type="month" name="mes" value="{{ filtro.mes }}" class="form-control form-control-sm" style="max-width:170px">
+    </div>
+    <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filtrar</button>
+    <a href="{{ url_for('agendamentos') }}" class="btn btn-sm btn-light-soft">Mês atual</a>
+    <span class="text-muted small align-self-center ms-2">Período: <strong class="text-dark">{{ filtro.label }}</strong></span>
+    <a href="{{ url_for('atendimento', acao='agendamento') }}" class="btn btn-sm btn-success ms-auto"><i class="bi bi-plus-lg me-1"></i>Novo agendamento</a>
+  </div>
+</form>
+
+{% set c = d.cont %}
+<div class="row g-3 mb-3">
+  {% for lbl, num, cor, ico, icls, rodape in [
+      ('Agendados', c.agendados, 'text-azul', 'bi-calendar-week', 'ico-azul', 'no período (sem cancelados)'),
+      ('Confirmados', c.confirmados, '', 'bi-check2-circle', 'ico-ciano', 'tutor confirmou'),
+      ('Atendidos', c.atendidos, 'text-success', 'bi-check2-all', 'ico-verde', ('comparecimento ' ~ d.comparecimento ~ '%') if d.comparecimento is not none else 'atendimentos realizados'),
+      ('Faltaram', c.faltaram, 'text-danger', 'bi-person-x', 'ico-amber', (c.cancelados ~ ' cancelado' ~ ('s' if c.cancelados != 1 else '')))] %}
+  <div class="col-md-3 col-6">
+    <div class="stat">
+      <div class="top">
+        <div><div class="lbl">{{ lbl }}</div><div class="num {{ cor }}" {% if lbl == 'Confirmados' %}style="color:#0891b2"{% endif %}>{{ num }}</div></div>
+        <div class="ico {{ icls }}"><i class="bi {{ ico }}"></i></div>
+      </div>
+      <div class="foot text-muted">{{ rodape }}</div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-8">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi bi-bar-chart-fill me-2 text-azul"></i>Agendamentos por dia</div>
+      <div class="card-body">
+        <div class="chart">
+          {% for g in d.grafico %}
+          <div class="col" title="{{ g.titulo }} — {{ g.valor }} agendamento{{ 's' if g.valor != 1 }}">
+            <div class="cv">{% if g.valor %}{{ g.valor }}{% endif %}</div>
+            <div class="bar {% if g.hoje %}now{% endif %}" style="height: {{ (g.valor / d.grafico_max * 100) }}%"></div>
+            <div class="cl">{{ g.label if loop.first or loop.last or g.hoje or loop.index % 5 == 0 else '' }}</div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi bi-pie-chart-fill me-2 text-azul"></i>Por tipo</div>
+      <div class="card-body">
+        {% for t in d.tipos %}
+        <div class="mb-3">
+          <div class="d-flex justify-content-between small mb-1"><span>{{ t.tipo }}</span><strong>{{ t.n }} · {{ t.pct }}%</strong></div>
+          <div class="progress" style="height:8px;border-radius:6px"><div class="progress-bar" style="width:{{ t.pct }}%;background:var(--primary)"></div></div>
+        </div>
+        {% else %}
+        <div class="empty-state py-4"><i class="bi bi-calendar"></i>Nenhum agendamento no período.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card mb-3">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-sun me-2 text-azul"></i>Hoje</span>
+        <span class="text-muted small">{{ d.hoje|length }} agendamento{{ 's' if d.hoje|length != 1 }}</span>
+      </div>
+      <div class="card-body p-0">
+        {% for a in d.hoje %}{{ linha(a) }}{% else %}
+        <div class="empty-state py-4"><i class="bi bi-cup-hot"></i>Nada agendado para hoje.</div>
+        {% endfor %}
+      </div>
+    </div>
+    {% if d.pendentes %}
+    <div class="card mb-3">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-exclamation-circle me-2 text-danger"></i>Dias anteriores sem baixa</span>
+        <span class="text-muted small">marque se foi atendido ou faltou</span>
+      </div>
+      <div class="card-body p-0">{% for a in d.pendentes %}{{ linha(a, true) }}{% endfor %}</div>
+    </div>
+    {% endif %}
+  </div>
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header"><i class="bi bi-calendar-range me-2 text-azul"></i>Próximos 14 dias</div>
+      <div class="card-body p-0">
+        {% for a in d.proximos %}{{ linha(a, true) }}{% else %}
+        <div class="empty-state py-4"><i class="bi bi-calendar-check"></i>Nenhum agendamento nos próximos dias.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -69,6 +69,7 @@
             <div class="col-md-4"><span class="text-muted">CPF</span> {{ d.get('cpf') }}</div>
             <div class="col-md-4"><span class="text-muted">WhatsApp</span> {{ d.get('telefone') }}</div>
             <div class="col-md-4"><span class="text-muted">Pet</span> {{ d.get('pet') }}{% if d.get('raca') %} · {{ d.raca }}{% endif %}{% if d.get('idade') %} · {{ d.idade }} {{ d.get('idade_unidade') }}{% endif %}</div>
+            {% if d.get('email') %}<div class="col-12"><span class="text-muted">E-mail</span> {{ d.email }}</div>{% endif %}
             <div class="col-12"><span class="text-muted">Endereço</span>
               {{ d.get('rua') }}, {{ d.get('numero') }}{% if d.get('complemento') %} – {{ d.complemento }}{% endif %} · {{ d.get('bairro') }}{% if d.get('cidade') %} · {{ d.cidade }}{% endif %}{% if d.get('cep') %} · {{ d.cep }}{% endif %}</div>
             {% if d.get('obs') %}<div class="col-12"><span class="text-muted">Obs.</span> {{ d.obs }}</div>{% endif %}

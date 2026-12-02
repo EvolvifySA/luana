@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f1f3f6">
-  <title>Esqueci minha senha - {{ APP_NOME }} {{ APP_MARCA }}</title>
+  <title>Esqueci minha senha - {{ APP_NOME }} {{ PLATAFORMA or APP_MARCA }}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -368,6 +368,7 @@
       .form { padding: 1rem; border-radius: 18px; gap: 0.8rem; }
     }
   </style>
+  {% include "_login_atrator.html" %}
 </head>
 <body>
   <main class="shell">
@@ -375,11 +376,10 @@
       <div class="mobile-hero" aria-hidden="true"></div>
       <div class="brand">
         <div class="box">
-          <img src="{{ url_for('static', filename='logo.svg') }}" alt=""
-               onerror="this.parentElement.innerHTML='<span style=color:#1e2772;font-weight:800;font-size:1.2rem>E</span>'">
+          <span class="marca-a">A</span>
         </div>
         <div class="name">
-          <strong>{{ APP_MARCA }}</strong>
+          <strong>{{ PLATAFORMA or APP_MARCA }}</strong>
           <span>{{ APP_NOME }}</span>
         </div>
       </div>
@@ -416,10 +416,17 @@
         </a>
       </form>
 
-      <div class="side-note">{{ APP_NOME }} <strong>{{ APP_MARCA }}</strong></div>
+      <div class="side-note">{{ APP_NOME }} <strong>{{ PLATAFORMA or APP_MARCA }}</strong></div>
     </section>
 
     <section class="right" aria-hidden="true">
+      <div class="painel-atrator">
+        <div class="mono">Sistema veterinário</div>
+        <h2>Sua clínica <em>organizada</em>, do agendamento à receita.</h2>
+        <p>Agenda, prontuário, financeiro e portal do tutor num lugar só.</p>
+      </div>
+      <span class="orbita o1"></span><span class="orbita o2"></span><span class="orbita o3"></span><span class="ponto-sinal"></span>
+
       <div class="artwork">
         <div class="stack">
           <img class="hero-ill" src="{{ url_for('static', filename='login-community/login-illustrator.svg') }}" alt="">
@@ -427,5 +434,6 @@
       </div>
     </section>
   </main>
+{% include "_cookies.html" %}
 </body>
 </html>

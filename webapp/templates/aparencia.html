@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% block title %}Aparência{% endblock %}
+{% block topbar_title %}Aparência{% endblock %}
+{% block topbar_sub %}Cores e logos do sistema e do portal do tutor{% endblock %}
+
+{% block head %}
+<style>
+  .cor-campo { display: flex; align-items: center; gap: .6rem; }
+  .cor-campo input[type=color] { width: 46px; height: 38px; padding: 2px; border-radius: 10px; border: 1px solid #dbe3ec; background: #fff; cursor: pointer; }
+  .cor-campo code { font-size: .8rem; color: #64748b; }
+  .img-atual { height: 56px; max-width: 160px; object-fit: contain; border: 1px solid var(--line); border-radius: 10px; padding: 4px; background: #fff; }
+  .img-atual.foto { width: 160px; object-fit: cover; padding: 0; }
+  .prev { border-radius: 14px; overflow: hidden; border: 1px solid var(--line); font-size: .75rem; }
+  /* prévia do sistema */
+  .prev-sis { display: flex; height: 170px; }
+  .prev-sis .menu { width: 38%; padding: .7rem .6rem; color: #c7d6ec; }
+  .prev-sis .menu .lg { width: 30px; height: 30px; border-radius: 8px; background: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; margin-bottom: .7rem; }
+  .prev-sis .menu .lg img { width: 90%; height: 90%; object-fit: contain; }
+  .prev-sis .menu .it { padding: .3rem .45rem; border-radius: 7px; margin-bottom: .2rem; }
+  .prev-sis .menu .it.on { color: #fff; }
+  .prev-sis .area { flex: 1; background: #eef2f7; padding: .7rem; }
+  .prev-sis .bt { display: inline-block; color: #fff; padding: .3rem .65rem; border-radius: 7px; margin-top: .5rem; }
+  .prev-sis .ln { height: 8px; border-radius: 4px; background: #dbe3ec; margin-bottom: .35rem; }
+  /* prévia do portal */
+  .prev-por .topo { color: #fff; padding: .8rem .9rem 1.8rem; background-size: cover; background-position: center; }
+  .prev-por .topo img { height: 26px; max-width: 90px; object-fit: contain; background: #fff; border-radius: 6px; padding: 2px 5px; display: block; margin-bottom: .45rem; }
+  .prev-por .pg { padding: 0 .8rem .8rem; }
+  .prev-por .cd { background: #fff; border-radius: 10px; padding: .6rem; margin-top: -1.2rem; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
+  .prev-por .bt { color: #fff; text-align: center; padding: .4rem; border-radius: 7px; margin-top: .5rem; font-weight: 600; }
+</style>
+{% endblock %}
+
+{% macro cor(nome, rotulo) %}
+<div class="mb-3">
+  <label class="form-label" for="{{ nome }}">{{ rotulo }}</label>
+  <div class="cor-campo">
+    <input type="color" id="{{ nome }}" name="{{ nome }}" value="{{ tema.cores[nome] }}" data-padrao="{{ padrao[nome] }}">
+    <code id="{{ nome }}_txt">{{ tema.cores[nome] }}</code>
+    <button type="button" class="btn btn-xs btn-light-soft" onclick="voltarCor('{{ nome }}')">Padrão</button>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro imagem(chave, dica) %}
+{% set atual = url_marca(chave) %}
+<div class="mb-3">
+  <label class="form-label" for="{{ chave }}">{{ imagens[chave][0] }}</label>
+  <div class="d-flex align-items-center gap-3 flex-wrap">
+    {% if atual %}<img class="img-atual {% if chave == 'foto_portal' %}foto{% endif %}" src="{{ atual }}" alt="">{% endif %}
+    <div class="flex-grow-1" style="min-width:200px">
+      <input type="file" class="form-control form-control-sm" id="{{ chave }}" name="{{ chave }}" accept="image/png,image/jpeg,image/webp">
+      <div class="text-muted mt-1" style="font-size:.75rem">{{ dica }}</div>
+      {% if atual %}
+      <div class="form-check mt-1">
+        <input class="form-check-input" type="checkbox" value="1" id="remover_{{ chave }}" name="remover_{{ chave }}">
+        <label class="form-check-label" for="remover_{{ chave }}" style="font-size:.8rem">Remover</label>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+{% block content %}
+<form method="post" enctype="multipart/form-data">
+<div class="card mb-3">
+  <div class="card-header"><i class="bi bi-fonts me-2 text-azul"></i>Nomes</div>
+  <div class="card-body row g-3">
+    <div class="col-md-6">
+      <label class="form-label" for="nome_sistema">Nome do sistema</label>
+      <input type="text" class="form-control" id="nome_sistema" name="nome_sistema" maxlength="{{ nome_max }}"
+             value="{{ tema.nomes.nome_sistema }}" placeholder="{{ nomes_padrao.nome_sistema }}">
+      <div class="text-muted mt-1" style="font-size:.75rem">Aparece no menu e na aba do navegador. A tela de login sempre mostra a marca da plataforma.</div>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label" for="nome_clinica">Nome da clínica</label>
+      <input type="text" class="form-control" id="nome_clinica" name="nome_clinica" maxlength="{{ nome_max }}"
+             value="{{ tema.nomes.nome_clinica }}" placeholder="{{ nomes_padrao.nome_clinica }}">
+      <div class="text-muted mt-1" style="font-size:.75rem">É o que o tutor vê: no portal, na mensagem do convite pelo WhatsApp e no e-mail do código.</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi bi-display me-2 text-azul"></i>Sistema (o que a Luana vê)</div>
+      <div class="card-body">
+        <div class="row">
+          <div class="col-sm-6">{{ cor('sistema_primaria', 'Cor principal (botões e destaques)') }}</div>
+          <div class="col-sm-6">{{ cor('sistema_menu', 'Cor do menu do topo') }}</div>
+          <div class="col-sm-6">{{ cor('sistema_fundo', 'Fundo no modo claro') }}</div>
+          <div class="col-sm-6">{{ cor('sistema_fundo_escuro', 'Fundo no modo escuro') }}</div>
+        </div>
+        <p class="text-muted" style="font-size:.78rem;margin-top:-.4rem">O modo claro/escuro cada pessoa troca no botão <i class="bi bi-moon-stars"></i> do topo.</p>
+        {{ imagem('logo_sistema', 'Aparece no topo do menu (a tela de login não muda). PNG, JPG ou WEBP, até 2 MB. Fundo transparente fica melhor.') }}
+
+        <div class="form-label mt-2">Prévia</div>
+        <div class="prev prev-sis" id="prev-sis">
+          <div class="menu">
+            <div class="d-flex align-items-center gap-2 mb-2">
+              <div class="lg mb-0"><img id="prev-logo-sis" src="{{ url_marca('logo_sistema') or url_for('static', filename='logo.svg') }}" alt=""></div>
+              <div id="prev-nome-sis" style="color:#fff;font-weight:700;line-height:1.1">{{ tema.nomes.nome_sistema }}</div>
+            </div>
+            <div class="it on">Dashboard</div><div class="it">Clientes</div><div class="it">Financeiro</div>
+          </div>
+          <div class="area">
+            <div class="ln" style="width:70%"></div><div class="ln" style="width:50%"></div><div class="ln" style="width:60%"></div>
+            <span class="bt">Salvar</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi bi-phone me-2 text-azul"></i>Portal do Tutor (o que o cliente vê)</div>
+      <div class="card-body">
+        <div class="row">
+          <div class="col-sm-6">{{ cor('portal_primaria', 'Cor principal') }}</div>
+          <div class="col-sm-6">{{ cor('portal_topo', 'Cor do topo') }}</div>
+          <div class="col-sm-6">{{ cor('portal_fundo', 'Cor de fundo da página') }}</div>
+        </div>
+        {{ imagem('logo_portal', 'Aparece no topo do portal e do pré-cadastro. Até 2 MB.') }}
+        {{ imagem('foto_portal', 'Opcional. Se enviar, ela substitui a cor do topo (fica levemente escurecida para o texto aparecer). Até 5 MB.') }}
+
+        <div class="form-label mt-2">Prévia</div>
+        <div class="prev prev-por" id="prev-por">
+          <div class="topo" id="prev-topo">
+            <img id="prev-logo-por" src="{{ url_marca('logo_portal') or '' }}" alt="" {% if not url_marca('logo_portal') %}hidden{% endif %}>
+            <div style="font-weight:700;font-size:.95rem">Rex</div><div style="opacity:.8">Canina · SRD</div>
+          </div>
+          <div class="pg" id="prev-pg">
+            <div class="cd">
+              <div style="font-weight:600">Próximas vacinas</div>
+              <div style="color:#64748b">V10 · 12/03/2027</div>
+              <div class="bt" id="prev-bt-por">Entrar</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="d-flex justify-content-between flex-wrap gap-2">
+  <button class="btn btn-light-soft" type="submit" name="acao" value="restaurar"
+          onclick="return confirm('Voltar todas as cores ao padrão e apagar as logos e a foto enviadas?')">
+    <i class="bi bi-arrow-counterclockwise me-1"></i>Restaurar padrão</button>
+  <button class="btn btn-primary" type="submit" name="acao" value="salvar"><i class="bi bi-check-lg me-1"></i>Salvar aparência</button>
+</div>
+</form>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const fotoAtual = {{ (url_marca('foto_portal') or '')|tojson }};
+  let fotoNova = null;
+
+  function misturar(hex, alvo, t) {
+    const a = [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16));
+    const b = [1, 3, 5].map(i => parseInt(alvo.substr(i, 2), 16));
+    return '#' + a.map((x, i) => Math.round(x + (b[i] - x) * t).toString(16).padStart(2, '0')).join('');
+  }
+
+  function atualizar() {
+    const sp = $('sistema_primaria').value, sm = $('sistema_menu').value;
+    document.querySelector('#prev-sis .area').style.background =
+      document.documentElement.getAttribute('data-bs-theme') === 'dark' ? $('sistema_fundo_escuro').value : $('sistema_fundo').value;
+    const pp = $('portal_primaria').value, pt = $('portal_topo').value, pf = $('portal_fundo').value;
+    ['sistema_primaria', 'sistema_menu', 'sistema_fundo', 'sistema_fundo_escuro', 'portal_primaria', 'portal_topo', 'portal_fundo']
+      .forEach(n => $(n + '_txt').textContent = $(n).value);
+
+    document.querySelector('#prev-sis .menu').style.background = `linear-gradient(180deg, ${sm}, ${misturar(sm, '#ffffff', .06)})`;
+    document.querySelector('#prev-sis .it.on').style.background = `linear-gradient(135deg, ${sp}, ${misturar(sp, '#000000', .15)})`;
+    document.querySelector('#prev-sis .bt').style.background = sp;
+
+    const removerFoto = $('remover_foto_portal') && $('remover_foto_portal').checked;
+    const foto = fotoNova || (removerFoto ? '' : fotoAtual);
+    $('prev-topo').style.background = foto
+      ? `linear-gradient(rgba(0,0,0,.55), rgba(0,0,0,.35)), url("${foto}") center / cover no-repeat`
+      : `linear-gradient(160deg, ${pt}, ${misturar(pt, pp, .55)})`;
+    $('prev-pg').style.background = pf;
+    $('prev-por').style.background = pf;
+    $('prev-bt-por').style.background = `linear-gradient(135deg, ${pp}, ${misturar(pp, '#000000', .15)})`;
+  }
+
+  $('nome_sistema').addEventListener('input', e => {
+    $('prev-nome-sis').textContent = e.target.value || e.target.placeholder;
+  });
+
+  window.voltarCor =n => { $(n).value = $(n).dataset.padrao; atualizar(); };
+  document.querySelectorAll('input[type=color], input[type=checkbox]').forEach(i => i.addEventListener('input', atualizar));
+
+  function previaArquivo(inputId, cb) {
+    $(inputId).addEventListener('change', e => {
+      const f = e.target.files[0];
+      if (f) cb(URL.createObjectURL(f));
+    });
+  }
+  previaArquivo('logo_sistema', url => { $('prev-logo-sis').src = url; });
+  previaArquivo('logo_portal', url => { $('prev-logo-por').src = url; $('prev-logo-por').hidden = false; });
+  previaArquivo('foto_portal', url => { fotoNova = url; atualizar(); });
+  atualizar();
+})();
+</script>
+{% endblock %}
