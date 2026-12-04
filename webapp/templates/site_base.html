@@ -65,6 +65,15 @@
     .hamb { display: none; margin-left: auto; background: transparent; border: 1px solid var(--linha-esc); color: var(--luz); width: 42px; height: 42px;
       border-radius: 11px; font-size: 1.3rem; }
     .menu-cel { display: none; }
+    .topo nav a, .topo .acoes a { white-space: nowrap; }
+    @media (max-width: 1280px) {
+      .topo .wrap { gap: 12px; }
+      .topo nav { margin-left: 4px; gap: 0; }
+      .topo nav a { padding: .45rem .55rem; font-size: .88rem; }
+    }
+    @media (max-width: 1120px) {
+      .topo nav a.opc { display: none; }
+    }
     @media (max-width: 980px) {
       .topo nav, .topo .acoes { display: none; }
       .hamb { display: grid; place-items: center; }
@@ -104,8 +113,8 @@
         <a href="{{ raiz }}#solucoes">Soluções</a>
         <a href="{{ raiz }}#portal">Portal do tutor</a>
         <a href="{{ raiz }}#planos">Planos</a>
-        <a href="{{ raiz }}#seguranca">Segurança</a>
-        <a href="{{ raiz }}#duvidas">Dúvidas</a>
+        <a class="opc" href="{{ raiz }}#seguranca">Segurança</a>
+        <a class="opc" href="{{ raiz }}#duvidas">Dúvidas</a>
       </nav>
       {% endif %}
       <div class="acoes">
