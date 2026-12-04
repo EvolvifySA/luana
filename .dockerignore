@@ -19,3 +19,5 @@ server.err.log
 .env
 dados_exportados
 data
+.env.*
+!.env.example

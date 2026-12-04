@@ -1,13 +1,29 @@
+# Cada clínica roda numa cópia própria do sistema, com banco e endereço próprios.
+# Configuração de cada uma: .env (comum: Supabase, SMTP) + .env.<clinica> (banco, nome, plano).
+# Clínica nova: copie o bloco "atrator", troque o nome, o arquivo .env.<clinica> e a porta (8002, 8003...).
+x-sistema: &sistema
+  build:
+    context: .
+    dockerfile: Dockerfile
+  restart: unless-stopped
+  shm_size: "1gb"
+
 services:
+  # Luana (vet.evolvify.cloud) - banco "postgres"
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    <<: *sistema
     env_file:
       - .env
     ports:
       - "8000:8000"
-    restart: unless-stopped
-    shm_size: "1gb"
     volumes:
       - ./dados_exportados:/app/dados_exportados
+
+  # Clínica Atrator - demonstração para clientes (atrator.evolvify.cloud) - banco "atravet_teste"
+  atrator:
+    <<: *sistema
+    env_file:
+      - .env
+      - .env.atrator
+    ports:
+      - "8001:8000"
