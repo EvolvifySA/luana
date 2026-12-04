@@ -83,6 +83,25 @@
     body { display: flex !important; align-items: center; justify-content: center; margin: 0 !important; padding: 1.5rem 0; box-sizing: border-box; }
     .shell { margin: auto !important; max-height: calc(100vh - 3rem); }
   }
+  /* Cartão de destaque embaixo do login */
+  .destaque-card { display: flex; gap: .8rem; align-items: flex-start; margin-top: 1.2rem; padding: .9rem 1rem; border-radius: 14px;
+    background: linear-gradient(135deg, rgba(190,242,100,.08), rgba(124,92,255,.08)); border: 1px solid rgba(255,255,255,.08); }
+  .destaque-card .d-ic { width: 38px; height: 38px; border-radius: 10px; background: rgba(190,242,100,.14); color: #bef264;
+    display: flex; align-items: center; justify-content: center; flex: none; font-size: 1.1rem; }
+  .destaque-card strong { display: block; font: 600 .92rem Sora, Inter, sans-serif; color: #f2f3ee; }
+  .destaque-card span { display: block; font-size: .78rem; color: #8a8f98; margin: .15rem 0 .4rem; line-height: 1.45; }
+  .destaque-card a { font-size: .8rem; font-weight: 600; color: #bef264; text-decoration: none; }
+  /* Celular: a vitrine (soluções e planos) aparece embaixo do login */
+  @media (max-width: 960px) {
+    .right { display: flex !important; min-height: auto !important; border-top: 1px solid rgba(255,255,255,.06); }
+    .right .vitrine { height: auto; padding: 1.4rem 1rem; }
+    .right > .orbita, .right > .ponto-sinal { display: none !important; }
+    .shell { grid-template-columns: 1fr !important; }
+    .left { order: 1 !important; }
+    .right { order: 2 !important; }
+    .form { background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 !important; }
+  }
+
   /* Centralização: formulário no meio da coluna; texto no meio do painel */
   .left .title { margin-top: auto !important; }
   .left .side-note { margin-top: auto !important; padding-top: 1.2rem; }

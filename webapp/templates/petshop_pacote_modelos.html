@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Modelos de pacote · Acesso Pet{% endblock %}
+{% block topbar_title %}Modelos de pacote{% endblock %}
+{% block topbar_sub %}Os pacotes de banho e tosa que a clínica vende{% endblock %}
+
+{% block content %}
+{% include "_petshop_abas.html" %}
+
+<div class="row g-3">
+  <div class="col-lg-5 order-lg-2">
+    <form method="post" class="card" id="formModelo">
+      {% if modelo %}<input type="hidden" name="editar" value="{{ modelo.id }}">{% endif %}
+      <div class="card-header"><i class="bi bi-{{ 'pencil' if modelo else 'plus-lg' }} me-2 text-azul"></i>{{ 'Editar pacote' if modelo else 'Novo modelo de pacote' }}</div>
+      <div class="card-body">
+        <label class="form-label">Nome *</label>
+        <input name="nome" class="form-control mb-3" required maxlength="120" value="{{ form.nome or '' }}" placeholder="ex.: 4 banhos/mês P">
+
+        <label class="form-label">Serviços incluídos *</label>
+        <div class="d-flex flex-wrap gap-2 mb-1">
+          {% for sv in servicos %}
+          <input type="checkbox" class="btn-check" name="servicos" id="ms{{ loop.index }}" value="{{ sv }}" {{ 'checked' if sv in (form.servicos or []) }}>
+          <label class="btn btn-sm btn-light-soft" for="ms{{ loop.index }}">{{ sv }}</label>
+          {% endfor %}
+        </div>
+        <div class="form-text mb-3">A sessão é descontada quando o banho/tosa do dia tem pelo menos um destes serviços.</div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-6"><label class="form-label">Sessões *</label><input name="sessoes" type="number" min="1" max="100" class="form-control" required value="{{ form.sessoes or '' }}"></div>
+          <div class="col-6">
+            <label class="form-label">Validade *</label>
+            <select name="validade" class="form-select">
+              {% for v in validades %}<option value="{{ v }}" {{ 'selected' if (form.validade|string) == (v|string) }}>{{ v }} dias</option>{% endfor %}
+              {% if form.validade and (form.validade|int) not in validades %}<option value="{{ form.validade }}" selected>{{ form.validade }} dias</option>{% endif %}
+            </select>
+          </div>
+          <div class="col-6"><label class="form-label">Preço (R$) *</label><input name="preco" class="form-control" inputmode="decimal" required placeholder="0,00" value="{{ form.preco or '' }}"></div>
+          <div class="col-6">
+            <label class="form-label">Porte</label>
+            <select name="porte" class="form-select">
+              <option value="">Qualquer porte</option>
+              {% for p in portes %}<option {{ 'selected' if form.porte == p }}>{{ p }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="small text-muted mb-3" id="porSessao"></div>
+        <label class="form-label">Observação</label>
+        <textarea name="obs" class="form-control mb-3" rows="2" maxlength="500" placeholder="ex.: hidratação inclusa a partir da 3ª sessão">{{ form.obs or '' }}</textarea>
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" name="ativo" value="1" id="ativo" {{ 'checked' if form.ativo }}>
+          <label class="form-check-label" for="ativo">Disponível para venda</label>
+        </div>
+      </div>
+      <div class="card-footer d-flex gap-2 py-3">
+        <button class="btn btn-primary"><i class="bi bi-check2 me-1"></i>Salvar</button>
+        {% if modelo %}<a href="{{ url_for('petshop_pacote_modelos') }}" class="btn btn-light-soft">Cancelar edição</a>{% endif %}
+      </div>
+    </form>
+  </div>
+
+  <div class="col-lg-7 order-lg-1">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-ticket-perforated me-2 text-azul"></i>Pacotes cadastrados</span>
+        <a href="{{ url_for('petshop_pacote_vender') }}" class="btn btn-sm btn-success"><i class="bi bi-plus-lg me-1"></i>Vender pacote</a>
+      </div>
+      <div class="card-body p-0">
+        {% for m in modelos %}
+        <div class="d-flex align-items-center gap-3 px-3 py-3 flex-wrap {{ 'opacity-50' if not m.ativo }}" style="border-bottom:1px solid var(--line)">
+          <div class="flex-grow-1" style="min-width:200px">
+            <div class="fw-semibold">{{ m.nome }}
+              {% if m.porte %}<span class="pill pill-blue ms-1">{{ m.porte }}</span>{% endif %}
+              {% if not m.ativo %}<span class="pill pill-gray ms-1">desativado</span>{% endif %}
+            </div>
+            <div class="small text-muted">{{ m.sessoes }} sessões · {{ m.validade }} dias · {{ m.servicos|join(', ') }}</div>
+            <div class="small text-muted">{{ m.em_uso }} em uso · {{ m.vendidos }} vendido{{ 's' if m.vendidos != 1 }}</div>
+          </div>
+          <div class="text-end">
+            <div class="fw-bold">R$ {{ m.preco_txt }}</div>
+            <div class="small text-muted">R$ {{ m.valor_sessao_txt }} por sessão</div>
+          </div>
+          <div class="d-flex gap-1">
+            {% if m.ativo %}<a href="{{ url_for('petshop_pacote_vender', modelo=m.id) }}" class="btn btn-xs btn-success" title="Vender este pacote"><i class="bi bi-cart-plus"></i></a>{% endif %}
+            <a href="{{ url_for('petshop_pacote_modelos', editar=m.id) }}" class="btn btn-xs btn-light-soft" title="Editar"><i class="bi bi-pencil"></i></a>
+            <form method="post" action="{{ url_for('petshop_pacote_modelo_alternar', modelo_id=m.id) }}" class="m-0">
+              <button class="btn btn-xs btn-light-soft" title="{{ 'Desativar' if m.ativo else 'Reativar' }}"><i class="bi bi-{{ 'pause' if m.ativo else 'play' }}-fill"></i></button>
+            </form>
+          </div>
+        </div>
+        {% else %}
+        <div class="empty-state py-4"><i class="bi bi-ticket-perforated"></i>Nenhum modelo ainda. Crie o primeiro ao lado.</div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Mudar um modelo não altera os pacotes já vendidos.</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var f = document.getElementById('formModelo'), out = document.getElementById('porSessao');
+  function num(t) { t = (t || '').replace(/[^\d,.]/g, ''); if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.'); return parseFloat(t) || 0; }
+  function calc() {
+    var p = num(f.preco.value), s = parseInt(f.sessoes.value, 10) || 0;
+    out.textContent = p && s ? 'Cada sessão vale R$ ' + (p / s).toFixed(2).replace('.', ',') + ' (base da comissão do tosador).' : '';
+  }
+  f.preco.addEventListener('input', calc); f.sessoes.addEventListener('input', calc); calc();
+})();
+</script>
+{% endblock %}

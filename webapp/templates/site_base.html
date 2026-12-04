@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0c0e">
+  <title>{% block title %}AtraVet: sistema de gestão veterinária{% endblock %}</title>
+  <meta name="description" content="{% block descricao %}AtraVet é o sistema de gestão veterinária da Atrator: agenda, prontuário, internamento, bloco cirúrgico, hotel, pet shop, financeiro e portal do tutor. Funciona no navegador, no celular e no computador.{% endblock %}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}" rel="stylesheet">
+  <link href="{{ url_for('static', filename='vendor/bootstrap-icons.min.css') }}" rel="stylesheet">
+  <style>
+    :root {
+      --sinal: #bef264; --sinal-2: #a7d558; --sinal-txt: #3f6212; --sinal-suave: #f1fbdf;
+      --vacuo: #0b0c0e; --vacuo-2: #15171b; --linha-esc: #262a31;
+      --luz: #f2f3ee; --fundo: #f7f8f4; --branco: #ffffff;
+      --tinta: #0b0c0e; --texto: #3b3f46; --mudo: #6b7079; --linha: #e3e5dd;
+      --violeta: #7c5cff;
+      --raio: 18px; --sombra: 0 1px 2px rgba(11,12,14,.04), 0 12px 32px rgba(11,12,14,.06);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    body { margin: 0; background: var(--fundo); color: var(--texto); font: 16px/1.6 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+      overflow-x: hidden; -webkit-font-smoothing: antialiased; }
+    h1, h2, h3, h4, .sora { font-family: Sora, Inter, sans-serif; color: var(--tinta); letter-spacing: -.02em; }
+    a { color: inherit; }
+    img { max-width: 100%; }
+    .wrap { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+    .bi { line-height: 1; }
+
+    /* ── Marca ── */
+    .marca { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
+    .marca .caixa { width: 36px; height: 36px; border-radius: 11px; background: var(--vacuo); border: 1px solid var(--linha-esc);
+      display: grid; place-items: center; flex: none; }
+    .marca .a { font: 700 1.05rem Sora, sans-serif; color: var(--luz); position: relative; line-height: 1; }
+    .marca .a::after { content: ""; position: absolute; width: 6px; height: 6px; border-radius: 50%; background: var(--sinal); right: -7px; bottom: 2px; }
+    .marca .nome { font: 700 1.15rem Sora, sans-serif; color: var(--luz); letter-spacing: -.02em; }
+    .marca .nome small { display: block; font: 500 .66rem Inter, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #8a8f98; margin-top: 1px; }
+
+    /* ── Botões ── */
+    .btn-sinal, .btn-borda, .btn-claro { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; border-radius: 12px;
+      font: 600 .95rem Inter, sans-serif; padding: .8rem 1.25rem; text-decoration: none; border: 1px solid transparent; cursor: pointer;
+      transition: background .15s, border-color .15s, color .15s, transform .15s; white-space: nowrap; }
+    .btn-sinal { background: var(--sinal); color: var(--vacuo); }
+    .btn-sinal:hover { background: var(--sinal-2); color: var(--vacuo); transform: translateY(-1px); }
+    .btn-borda { background: transparent; color: var(--luz); border-color: rgba(255,255,255,.18); }
+    .btn-borda:hover { border-color: var(--sinal); color: var(--sinal); }
+    .btn-claro { background: var(--branco); color: var(--tinta); border-color: var(--linha); }
+    .btn-claro:hover { border-color: var(--tinta); color: var(--tinta); }
+    .btn-sm-site { padding: .55rem .95rem; font-size: .88rem; border-radius: 10px; }
+
+    /* ── Topo fixo ── */
+    .topo { position: sticky; top: 0; z-index: 1000; background: rgba(11,12,14,.86); backdrop-filter: saturate(140%) blur(12px);
+      -webkit-backdrop-filter: saturate(140%) blur(12px); border-bottom: 1px solid rgba(255,255,255,.06); }
+    .topo .wrap { display: flex; align-items: center; gap: 20px; height: 68px; }
+    .topo nav { display: flex; gap: 4px; margin-left: 18px; }
+    .topo nav a { color: #b9bdc4; text-decoration: none; font-size: .92rem; font-weight: 500; padding: .45rem .75rem; border-radius: 9px; }
+    .topo nav a:hover { color: var(--luz); background: rgba(255,255,255,.06); }
+    .topo .acoes { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+    .topo .entrar { color: var(--luz); text-decoration: none; font-weight: 600; font-size: .92rem; padding: .5rem .8rem; border-radius: 10px; }
+    .topo .entrar:hover { color: var(--sinal); }
+    .hamb { display: none; margin-left: auto; background: transparent; border: 1px solid var(--linha-esc); color: var(--luz); width: 42px; height: 42px;
+      border-radius: 11px; font-size: 1.3rem; }
+    .menu-cel { display: none; }
+    @media (max-width: 980px) {
+      .topo nav, .topo .acoes { display: none; }
+      .hamb { display: grid; place-items: center; }
+      .menu-cel { background: var(--vacuo); border-bottom: 1px solid var(--linha-esc); padding: 8px 20px 20px; }
+      .menu-cel.aberto { display: block; }
+      .menu-cel a.lk { display: block; color: var(--luz); text-decoration: none; padding: .8rem .2rem; border-bottom: 1px solid var(--linha-esc); font-weight: 500; }
+      .menu-cel .bts { display: grid; gap: 10px; margin-top: 16px; }
+    }
+
+    /* ── Rodapé ── */
+    .rodape { background: var(--vacuo); color: #8a8f98; padding: 64px 0 28px; font-size: .92rem; }
+    .rodape .grade { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1.2fr; gap: 36px; }
+    .rodape h4 { color: var(--luz); font-size: .95rem; margin: 0 0 14px; }
+    .rodape a { color: #b9bdc4; text-decoration: none; }
+    .rodape a:hover { color: var(--sinal); }
+    .rodape ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 9px; }
+    .rodape .sobre { max-width: 320px; margin-top: 14px; line-height: 1.55; }
+    .rodape .base { border-top: 1px solid var(--linha-esc); margin-top: 44px; padding-top: 22px; display: flex; flex-wrap: wrap; gap: 10px 24px;
+      justify-content: space-between; font-size: .84rem; }
+    @media (max-width: 860px) { .rodape .grade { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 520px) { .rodape .grade { grid-template-columns: 1fr; } }
+  </style>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  {% set no_site = SITE.ativo %}
+  {% set raiz = url_for('dashboard') if no_site else '' %}
+  <header class="topo">
+    <div class="wrap">
+      <a class="marca" href="{{ url_for('dashboard') }}" aria-label="AtraVet, página inicial">
+        <span class="caixa"><span class="a">A</span></span>
+        <span class="nome">AtraVet<small>por Atrator</small></span>
+      </a>
+      {% if no_site %}
+      <nav aria-label="Seções">
+        <a href="{{ raiz }}#video">Ver funcionando</a>
+        <a href="{{ raiz }}#solucoes">Soluções</a>
+        <a href="{{ raiz }}#portal">Portal do tutor</a>
+        <a href="{{ raiz }}#planos">Planos</a>
+        <a href="{{ raiz }}#seguranca">Segurança</a>
+        <a href="{{ raiz }}#duvidas">Dúvidas</a>
+      </nav>
+      {% endif %}
+      <div class="acoes">
+        <a class="entrar" href="{{ url_for('login') }}"><i class="bi bi-box-arrow-in-right me-1"></i>Entrar</a>
+        {% if no_site %}<a class="btn-sinal btn-sm-site" href="{{ raiz }}#demo">Agendar demonstração</a>{% endif %}
+      </div>
+      <button class="hamb" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="menuCel" id="hamb"><i class="bi bi-list"></i></button>
+    </div>
+    <div class="menu-cel" id="menuCel">
+      {% if no_site %}
+      <a class="lk" href="{{ raiz }}#video">Ver funcionando</a>
+      <a class="lk" href="{{ raiz }}#solucoes">Soluções</a>
+      <a class="lk" href="{{ raiz }}#portal">Portal do tutor</a>
+      <a class="lk" href="{{ raiz }}#planos">Planos</a>
+      <a class="lk" href="{{ raiz }}#seguranca">Segurança</a>
+      <a class="lk" href="{{ raiz }}#duvidas">Dúvidas</a>
+      {% endif %}
+      <div class="bts">
+        {% if no_site %}<a class="btn-sinal" href="{{ raiz }}#demo">Agendar demonstração</a>{% endif %}
+        <a class="btn-borda" href="{{ url_for('login') }}"><i class="bi bi-box-arrow-in-right"></i>Entrar</a>
+      </div>
+    </div>
+  </header>
+
+  {% block conteudo %}{% endblock %}
+
+  <footer class="rodape">
+    <div class="wrap">
+      <div class="grade">
+        <div>
+          <span class="marca"><span class="caixa"><span class="a">A</span></span><span class="nome">AtraVet<small>por Atrator</small></span></span>
+          <p class="sobre">Sistema de gestão veterinária para quem atende em casa, para clínicas, hotéis e pet shops. Feito em {{ SITE.cidade }}.</p>
+        </div>
+        {% if no_site %}
+        <div>
+          <h4>Produto</h4>
+          <ul>
+            <li><a href="{{ raiz }}#solucoes">Soluções</a></li>
+            <li><a href="{{ raiz }}#portal">Portal do tutor</a></li>
+            <li><a href="{{ raiz }}#planos">Planos</a></li>
+            <li><a href="{{ raiz }}#duvidas">Dúvidas frequentes</a></li>
+          </ul>
+        </div>
+        {% endif %}
+        <div>
+          <h4>Acesso</h4>
+          <ul>
+            <li><a href="{{ url_for('login') }}">Entrar no sistema</a></li>
+            {% if no_site %}<li><a href="{{ raiz }}#demo">Agendar demonstração</a></li>{% endif %}
+            <li><a href="{{ url_for('site_privacidade') }}">Privacidade e LGPD</a></li>
+            <li><a href="{{ url_for('site_privacidade') }}#cookies">Cookies</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Contato</h4>
+          <ul>
+            <li><a href="{{ whats_geral }}" target="_blank" rel="noopener"><i class="bi bi-whatsapp me-1"></i>{{ SITE.whats_txt }}</a></li>
+            <li><a href="mailto:{{ SITE.email }}"><i class="bi bi-envelope me-1"></i>{{ SITE.email }}</a></li>
+            <li><i class="bi bi-geo-alt me-1"></i>{{ SITE.cidade }}</li>
+          </ul>
+        </div>
+      </div>
+      <div class="base">
+        <span>© {{ SITE.ano }} {{ SITE.empresa }}. Todos os direitos reservados.{% if SITE.cnpj %} CNPJ {{ SITE.cnpj }}.{% endif %}</span>
+        <span><a href="{{ url_for('site_privacidade') }}">Política de Privacidade e LGPD</a></span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var b = document.getElementById('hamb'), m = document.getElementById('menuCel');
+      if (!b) return;
+      b.addEventListener('click', function () {
+        var aberto = m.classList.toggle('aberto');
+        b.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+        b.innerHTML = aberto ? '<i class="bi bi-x-lg"></i>' : '<i class="bi bi-list"></i>';
+      });
+      m.addEventListener('click', function (e) {
+        if (e.target.closest('a')) { m.classList.remove('aberto'); b.setAttribute('aria-expanded', 'false'); b.innerHTML = '<i class="bi bi-list"></i>'; }
+      });
+    })();
+  </script>
+  {% block scripts %}{% endblock %}
+  {% include "_cookies.html" %}
+</body>
+</html>

@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% from "_hora.html" import select_hora %}
+{% from "_petshop_vagas.html" import estilo_vagas, dias_vagas %}
+{% block title %}Vagas e portal · Banho e tosa{% endblock %}
+{% block topbar_title %}Vagas do banho e tosa{% endblock %}
+{% block topbar_sub %}Quantos pets cabem por horário e o que o tutor pode agendar pelo portal{% endblock %}
+
+{% block content %}
+{% include "_petshop_abas.html" %}
+{{ estilo_vagas() }}
+<style>
+  .gd-linha { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem 1rem; padding: .8rem 1rem; border-bottom: 1px solid var(--line); }
+  .gd-linha:last-child { border-bottom: none; }
+  .gd-dia { min-width: 120px; padding-bottom: .35rem; }
+  .gd-dia .form-check-label { font-weight: 700; }
+  .gd-campos { display: flex; flex-wrap: wrap; gap: .6rem; flex: 1; align-items: flex-end; }
+  .gd-campos label { font-size: .7rem; color: var(--muted); font-weight: 600; margin-bottom: .15rem; display: block; text-transform: uppercase; letter-spacing: .03em; }
+  .gd-campos .form-select, .gd-campos .form-control { min-width: 88px; }
+  .gd-total { min-width: 92px; text-align: right; padding-bottom: .35rem; font-size: .82rem; color: var(--muted); }
+  .gd-total b { color: var(--ink); font-size: 1rem; }
+  .gd-linha.off .gd-campos { opacity: .35; pointer-events: none; }
+  .op-portal .form-check { padding-top: .55rem; padding-bottom: .55rem; border-bottom: 1px solid var(--line); margin: 0; }
+  .op-portal .form-check:last-child { border-bottom: none; }
+  .op-portal .dica { font-size: .76rem; color: var(--muted); }
+</style>
+
+<form method="post" id="fVagas">
+  <input type="hidden" name="acao" value="salvar">
+  <div class="row g-3 mb-3">
+    <div class="col-xl-7">
+      <div class="card h-100">
+        <div class="card-header"><i class="bi bi-clock me-2 text-azul"></i>Horários e vagas por dia da semana</div>
+        <div class="card-body p-0">
+          <div class="px-3 pt-3 small text-muted">Cada horário recebe até N pets. Exemplo: das 08:00 às 18:00, de 1 em 1 hora, 2 pets por horário = 20 vagas no dia (menos a pausa).</div>
+          {% for g in cfg.grade %}{% set i = loop.index0 %}
+          <div class="gd-linha {{ '' if g.aberto else 'off' }}" data-dia="{{ i }}">
+            <div class="gd-dia">
+              <div class="form-check form-switch m-0">
+                <input class="form-check-input js-aberto" type="checkbox" name="aberto_{{ i }}" value="1" id="ab{{ i }}" {{ 'checked' if g.aberto }}>
+                <label class="form-check-label" for="ab{{ i }}">{{ dias_semana[i] }}</label>
+              </div>
+              <div class="small text-muted js-status">{{ 'aberto' if g.aberto else 'fechado' }}</div>
+            </div>
+            <div class="gd-campos">
+              <div><label>Abre</label>{{ select_hora('inicio_' ~ i, g.inicio, classe='form-select form-select-sm js-calc', vazio='', de=5, ate=23) }}</div>
+              <div><label>Até</label>{{ select_hora('fim_' ~ i, g.fim, classe='form-select form-select-sm js-calc', vazio='', de=6, ate=24) }}</div>
+              <div><label>A cada</label>
+                <select name="intervalo_{{ i }}" class="form-select form-select-sm js-calc">
+                  {% for m in intervalos %}<option value="{{ m }}" {{ 'selected' if m == g.intervalo }}>{{ (m // 60) ~ ' h' if m % 60 == 0 else (m ~ ' min' if m < 60 else (m // 60) ~ ' h ' ~ (m % 60) ~ ' min') }}</option>{% endfor %}
+                </select>
+              </div>
+              <div><label>Pets por horário</label><input type="number" name="vagas_{{ i }}" min="1" max="50" value="{{ g.vagas }}" class="form-control form-control-sm js-calc" style="width:96px"></div>
+              <div><label>Pausa de</label>{{ select_hora('pausa_ini_' ~ i, g.pausa_ini, classe='form-select form-select-sm js-calc', vazio='Sem pausa', de=6, ate=23) }}</div>
+              <div><label>até</label>{{ select_hora('pausa_fim_' ~ i, g.pausa_fim, classe='form-select form-select-sm js-calc', vazio='—', de=6, ate=24) }}</div>
+            </div>
+            <div class="gd-total"><b class="js-total">{{ por_dia[i] }}</b> vagas<div class="js-horarios" style="font-size:.72rem"></div></div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-5">
+      <div class="card mb-3">
+        <div class="card-header"><i class="bi bi-phone me-2 text-azul"></i>Portal do tutor</div>
+        <div class="card-body op-portal py-2">
+          {% if not portal_pronto %}
+          <div class="alert alert-warning small my-2 py-2"><i class="bi bi-exclamation-triangle me-1"></i>A tela de agendamento do portal ainda não foi ligada ao sistema. Você já pode deixar tudo configurado.</div>
+          {% endif %}
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="portal_ativo" value="1" id="opAtivo" {{ 'checked' if cfg.portal_ativo }}>
+            <label class="form-check-label fw-semibold" for="opAtivo">Tutor pode agendar banho e tosa pelo portal</label>
+            <div class="dica">Ele vê os horários livres e escolhe o dia, o horário e os serviços.</div>
+          </div>
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="exige_aprovacao" value="1" id="opAprov" {{ 'checked' if cfg.exige_aprovacao }}>
+            <label class="form-check-label fw-semibold" for="opAprov">A equipe confirma cada pedido</label>
+            <div class="dica">Ligado: o pedido entra como “aguardando confirmação” (a vaga já fica reservada). Desligado: entra direto como agendado.</div>
+          </div>
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="mostrar_precos" value="1" id="opPreco" {{ 'checked' if cfg.mostrar_precos }}>
+            <label class="form-check-label fw-semibold" for="opPreco">Mostrar os preços ao tutor</label>
+            <div class="dica">Aparece “a partir de R$ …” ao lado de cada serviço que tiver preço abaixo.</div>
+          </div>
+          <div class="py-2" style="border-bottom:1px solid var(--line)">
+            <div class="fw-semibold small mb-1">Sobre as vagas, o tutor vê</div>
+            <div class="form-check"><input class="form-check-input" type="radio" name="mostrar_vagas" value="numero" id="mvN" {{ 'checked' if cfg.mostrar_vagas == 'numero' }}><label class="form-check-label small" for="mvN">Quantas vagas restam em cada horário</label></div>
+            <div class="form-check"><input class="form-check-input" type="radio" name="mostrar_vagas" value="status" id="mvS" {{ 'checked' if cfg.mostrar_vagas == 'status' }}><label class="form-check-label small" for="mvS">Só “disponível” ou “lotado”</label></div>
+          </div>
+          <div class="row g-2 py-2" style="border-bottom:1px solid var(--line)">
+            <div class="col-6">
+              <label class="form-label small fw-semibold mb-1">Agendar com até</label>
+              <select name="antecedencia_dias" class="form-select form-select-sm">
+                {% for n in antecedencias %}<option value="{{ n }}" {{ 'selected' if n == cfg.antecedencia_dias }}>{{ n }} dias de antecedência</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-semibold mb-1">Prazo mínimo</label>
+              <select name="prazo_min_horas" class="form-select form-select-sm">
+                {% for h, rotulo in prazos %}<option value="{{ h }}" {{ 'selected' if h == cfg.prazo_min_horas }}>{{ rotulo }}</option>{% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="py-2">
+            <label class="form-label small fw-semibold mb-1">Recado para o tutor <span class="text-muted fw-normal">(opcional)</span></label>
+            <textarea name="aviso_portal" class="form-control form-control-sm" rows="2" maxlength="300" placeholder="ex.: Traga a carteira de vacinação. Tolerância de 15 minutos.">{{ cfg.aviso_portal }}</textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><i class="bi bi-tags me-2 text-azul"></i>Serviços no portal e preços</div>
+        <div class="card-body p-0">
+          {% for sv in servicos %}{% set i = loop.index0 %}
+          <div class="d-flex align-items-center gap-2 px-3 py-2" style="border-bottom:1px solid var(--line)">
+            <div class="form-check m-0 flex-grow-1">
+              <input class="form-check-input" type="checkbox" name="servicos_portal" value="{{ sv }}" id="sp{{ i }}" {{ 'checked' if sv in cfg.servicos_portal }}>
+              <label class="form-check-label small" for="sp{{ i }}">{{ sv }}</label>
+            </div>
+            <div class="input-group input-group-sm" style="width:150px">
+              <span class="input-group-text">a partir de R$</span>
+              <input name="preco_{{ i }}" class="form-control" inputmode="decimal" placeholder="0,00" value="{{ cfg.precos.get(sv, '') }}">
+            </div>
+          </div>
+          {% endfor %}
+          <div class="px-3 py-2 small text-muted">Marcado = o tutor pode escolher pelo portal. O preço também serve de valor inicial do pedido (a equipe ajusta ao confirmar).</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="card mb-3">
+    <div class="card-body py-2 d-flex flex-wrap gap-2 align-items-center">
+      <button class="btn btn-success"><i class="bi bi-check2 me-1"></i>Salvar vagas e regras</button>
+      <a href="{{ url_for('petshop_servicos') }}" class="btn btn-light-soft">Voltar ao banho e tosa</a>
+      {% if portal_pronto %}<span class="small text-muted ms-auto">Link para o tutor: <a href="{{ url_for('portal_banho', _external=True) }}" target="_blank" rel="noopener">{{ url_for('portal_banho', _external=True) }}</a></span>{% endif %}
+    </div>
+  </div>
+</form>
+
+<div class="row g-3">
+  <div class="col-xl-5">
+    <div class="card h-100" id="fechados">
+      <div class="card-header"><i class="bi bi-calendar-x me-2 text-danger"></i>Dias fechados e feriados</div>
+      <div class="card-body">
+        <form method="post" class="row g-2 align-items-end mb-3">
+          <input type="hidden" name="acao" value="fechar_dia">
+          <div class="col-sm-5"><label class="form-label small mb-1">Dia</label><input type="date" name="dia" class="form-control form-control-sm" min="{{ hoje.isoformat() }}" required></div>
+          <div class="col-sm-4"><label class="form-label small mb-1">Motivo</label><input name="motivo" class="form-control form-control-sm" maxlength="120" placeholder="ex.: Feriado"></div>
+          <div class="col-sm-3"><button class="btn btn-sm btn-light-soft w-100"><i class="bi bi-lock me-1"></i>Fechar</button></div>
+        </form>
+        {% for f in fechados %}
+        <div class="d-flex align-items-center gap-2 py-2" style="border-top:1px solid var(--line)">
+          <div class="fw-semibold small" style="min-width:110px">{{ f.rotulo }} <span class="text-muted fw-normal">{{ f.dia_semana }}</span></div>
+          <div class="flex-grow-1 small text-muted">{{ f.motivo or 'Fechado' }}</div>
+          <form method="post" class="m-0">
+            <input type="hidden" name="acao" value="abrir_dia"><input type="hidden" name="dia" value="{{ f.iso }}">
+            <button class="btn btn-xs btn-light-soft"><i class="bi bi-unlock"></i> Reabrir</button>
+          </form>
+        </div>
+        {% else %}
+        <div class="text-muted small">Nenhum dia fechado daqui para a frente.</div>
+        {% endfor %}
+        <div class="small text-muted mt-2">Pets que já estavam marcados nesse dia continuam na agenda; só não entram novos pedidos pelo portal.</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-7">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi bi-calendar2-week me-2 text-azul"></i>Vagas nos próximos 14 dias</div>
+      <div class="card-body">
+        {{ dias_vagas(vagas, hoje_iso=hoje.isoformat()) }}
+        <div class="small text-muted mt-2">Contam todos os banhos e tosas não cancelados, lançados pela equipe ou pedidos pelo portal. Clique num dia para abrir a agenda.</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  function min(v) { if (!v) return null; var p = v.split(':'); return (+p[0]) * 60 + (+p[1]); }
+  function calc(linha) {
+    var i = linha.dataset.dia, q = function (n) { return linha.querySelector('[name="' + n + '_' + i + '"]'); };
+    var aberto = q('aberto').checked;
+    linha.classList.toggle('off', !aberto);
+    linha.querySelector('.js-status').textContent = aberto ? 'aberto' : 'fechado';
+    var ini = min(q('inicio').value), fim = min(q('fim').value), passo = +q('intervalo').value,
+        vagas = Math.max(0, +q('vagas').value || 0), pi = min(q('pausa_ini').value), pf = min(q('pausa_fim').value);
+    var n = 0;
+    if (aberto && ini !== null && fim !== null && passo > 0) {
+      for (var t = ini; t < fim; t += passo) { if (!(pi !== null && pf !== null && t >= pi && t < pf)) n++; }
+    }
+    linha.querySelector('.js-total').textContent = aberto ? n * vagas : 0;
+    linha.querySelector('.js-horarios').textContent = aberto ? n + ' horário' + (n === 1 ? '' : 's') : '';
+  }
+  document.querySelectorAll('.gd-linha').forEach(function (l) {
+    l.addEventListener('change', function () { calc(l); });
+    l.addEventListener('input', function () { calc(l); });
+    calc(l);
+  });
+})();
+</script>
+{% endblock %}

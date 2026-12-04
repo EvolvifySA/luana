@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% from "_macros.html" import avatar %}
+{% from "_hora.html" import select_hora %}
+{% block title %}Nova ficha anestésica{% endblock %}
+{% block topbar_title %}Nova ficha anestésica{% endblock %}
+{% block topbar_sub %}{% if escolher %}Sedação ou procedimento sem cirurgia — busque o cliente e escolha o pet{% else %}{{ animal.nome|title }} · {{ cliente.nome }}{% endif %}{% endblock %}
+
+{% block content %}
+{% if escolher %}
+<div class="card mb-3">
+  <div class="card-body">
+    <label class="form-label">Buscar cliente</label>
+    <form method="get" class="d-flex gap-2 flex-wrap">
+      <div class="input-ico flex-grow-1" style="min-width:200px"><i class="bi bi-search"></i>
+        <input type="text" name="q" class="form-control" placeholder="Nome do cliente..." value="{{ q }}" autofocus></div>
+      <button class="btn btn-primary px-4"><i class="bi bi-search me-1"></i>Buscar</button>
+      <a href="{{ url_for('novo_cliente', nome=q or none) }}" class="btn btn-light-soft text-nowrap"><i class="bi bi-person-plus me-1"></i>Cliente novo</a>
+    </form>
+    <div class="text-muted mt-2" style="font-size:.78rem">Para cirurgia, a ficha anestésica já vem junto: abra pela cirurgia no <a href="{{ url_for('cirurgia_painel') }}">Bloco cirúrgico</a>. Aqui é para sedação de exame ou procedimento sem cirurgia.</div>
+  </div>
+</div>
+{% if q %}
+  {% for item in achados %}
+  {% set c = item.cliente %}
+  <div class="card mb-2"><div class="card-body py-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div class="d-flex align-items-center gap-2" style="min-width:0">
+        {{ avatar(c.nome, 'azul', 42) }}
+        <div style="min-width:0"><div class="fw-bold text-truncate">{{ c.nome }}</div>
+          <div class="text-muted" style="font-size:.78rem">{% if c.celular %}<i class="bi bi-telephone"></i> {{ c.celular }}{% endif %}</div></div>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        {% for a in item.animais %}
+        <a href="{{ url_for('anestesia_nova', id_cliente=c.id_cliente, id_animal=a.id_animal) }}" class="btn btn-sm btn-success"><i class="bi bi-moon-stars me-1"></i>{{ a.nome_animal or a.nome }} <i class="bi bi-arrow-right-short"></i></a>
+        {% else %}
+        <span class="text-muted small me-2">Sem animais</span>
+        <a href="{{ url_for('novo_animal', id_cliente=c.id_cliente) }}" class="btn btn-sm btn-light-soft"><i class="bi bi-plus"></i> Animal</a>
+        {% endfor %}
+      </div>
+    </div>
+  </div></div>
+  {% else %}
+  <div class="empty-state"><i class="bi bi-search"></i>Nenhum cliente encontrado para "<strong>{{ q }}</strong>".</div>
+  {% endfor %}
+{% else %}
+  <div class="empty-state"><i class="bi bi-person-vcard"></i>Digite o nome de um cliente para começar.</div>
+{% endif %}
+
+{% else %}
+<div class="row"><div class="col-lg-10 col-xl-9">
+<form method="post" class="card">
+  <input type="hidden" name="id_cliente" value="{{ id_cliente }}">
+  <input type="hidden" name="id_animal" value="{{ id_animal }}">
+  <div class="card-body">
+    <div class="d-flex align-items-center gap-3 p-3 mb-3 flex-wrap" style="background:var(--soft);border-radius:12px">
+      <div class="ico ico-azul" style="width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.25rem"><i class="bi bi-moon-stars"></i></div>
+      <div style="min-width:0;flex:1">
+        <div class="fw-bold text-capitalize">{{ animal.nome|lower }}</div>
+        <div class="text-muted small">{{ animal.especie }}{% if animal.raca %} · {{ animal.raca }}{% endif %}{% if animal.sexo %} · {{ animal.sexo }}{% endif %}{% if animal.idade %} · {{ animal.idade }}{% endif %} — tutor(a) {{ cliente.nome }}</div>
+      </div>
+      <a href="{{ url_for('anestesia_nova') }}" class="btn btn-sm btn-light-soft">Trocar</a>
+    </div>
+
+    <div class="sec-label">Procedimento</div>
+    <div class="row g-3 mb-3">
+      <div class="col-md-8"><label class="form-label">Procedimento *</label>
+        <input name="procedimento" class="form-control" list="procs" required maxlength="200" value="{{ form.procedimento or '' }}" placeholder="ex.: Sedação para radiografia" autofocus>
+        <datalist id="procs">{% for p in procedimentos %}<option value="{{ p }}">{% endfor %}</datalist></div>
+      <div class="col-md-4 d-flex align-items-end">
+        <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="urgente" value="1" id="urg" {{ 'checked' if form.urgente }}>
+          <label class="form-check-label" for="urg"><i class="bi bi-lightning-fill text-danger me-1"></i>Urgência</label></div></div>
+      <div class="col-12"><label class="form-label">Detalhes <span class="text-muted fw-normal">(opcional)</span></label>
+        <input name="detalhes" class="form-control" maxlength="2000" value="{{ form.detalhes or '' }}" placeholder="ex.: RX de tórax 3 projeções; animal agressivo"></div>
+      <div class="col-6 col-md-4"><label class="form-label">Dia</label><input type="date" name="dia" class="form-control" value="{{ form.dia or '' }}"></div>
+      <div class="col-6 col-md-3"><label class="form-label">Hora</label>{{ select_hora('hora', form.hora or '', vazio='', de=0, ate=24, passo=15) }}</div>
+    </div>
+
+    <div class="sec-label">Paciente</div>
+    <div class="row g-3 mb-3">
+      <div class="col-6 col-md-3"><label class="form-label">Peso</label><div class="input-group"><input name="peso" class="form-control" inputmode="decimal" value="{{ form.peso or '' }}" placeholder="kg"><span class="input-group-text">kg</span></div></div>
+      <div class="col-12 col-md-9"><label class="form-label">ASA</label>
+        <div class="d-flex flex-wrap gap-1 align-items-center">
+          {% for k in asa %}<input type="radio" class="btn-check" name="asa" id="asa{{ k }}" value="{{ k }}" {{ 'checked' if form.asa == k }}><label class="btn btn-sm btn-light-soft px-3" for="asa{{ k }}" title="{{ asa[k] }}">{{ k }}</label>{% endfor %}
+          <div class="form-check ms-2"><input class="form-check-input" type="checkbox" name="asa_e" value="1" id="asaE" {{ 'checked' if form.asa_e }}><label class="form-check-label small" for="asaE">Emergência (E)</label></div>
+        </div></div>
+    </div>
+
+    <div class="sec-label">Equipe</div>
+    <div class="row g-3">
+      <div class="col-7 col-md-5"><label class="form-label">Anestesista</label><input name="anestesista_nome" class="form-control vet-nome" data-crmv="anCrmv" list="vets" maxlength="120" value="{{ form.anestesista_nome or '' }}"></div>
+      <div class="col-5 col-md-3"><label class="form-label">CRMV</label><input name="anestesista_crmv" id="anCrmv" class="form-control" maxlength="40" value="{{ form.anestesista_crmv or '' }}"></div>
+      <div class="col-12 col-md-4"><label class="form-label">Auxiliar</label><input name="aux_anestesia_nome" class="form-control" list="vets" maxlength="120" value="{{ form.aux_anestesia_nome or '' }}"></div>
+      <div class="col-7 col-md-5"><label class="form-label">Veterinário(a) responsável <span class="text-muted fw-normal">(opcional)</span></label><input name="cirurgiao_nome" class="form-control vet-nome" data-crmv="cirCrmv" list="vets" maxlength="120" value="{{ form.cirurgiao_nome or '' }}"></div>
+      <div class="col-5 col-md-3"><label class="form-label">CRMV</label><input name="cirurgiao_crmv" id="cirCrmv" class="form-control" maxlength="40" value="{{ form.cirurgiao_crmv or '' }}"></div>
+    </div>
+    <datalist id="vets">{% for v in vets %}<option value="{{ v.nome }}" data-crmv="{{ v.crmv }}">{% endfor %}</datalist>
+  </div>
+  <div class="card-footer d-flex gap-2 py-3 flex-wrap">
+    <button class="btn btn-success"><i class="bi bi-clipboard2-pulse me-1"></i>Abrir ficha anestésica</button>
+    <a href="{{ url_for('anestesia_painel') }}" class="btn btn-light-soft">Cancelar</a>
+  </div>
+</form>
+</div></div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var mapa = {};
+  document.querySelectorAll('#vets option').forEach(function (o) { if (o.dataset.crmv) mapa[o.value] = o.dataset.crmv; });
+  document.querySelectorAll('.vet-nome').forEach(function (el) {
+    el.addEventListener('change', function () {
+      var alvo = document.getElementById(el.dataset.crmv);
+      if (alvo && !alvo.value && mapa[el.value]) alvo.value = mapa[el.value];
+    });
+  });
+})();
+</script>
+{% endblock %}

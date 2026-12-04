@@ -54,6 +54,7 @@ def _periodo_request():
             {"mes": f"{ano:04d}-{m:02d}", "dia": "", "label": f"{_NOMES_MES[m]}/{ano}"})
 
 import config
+from . import planos
 from . import db, gestao_db, portal_db, whatsapp
 from .pdf_utils import pdf_context, render_pdf_response
 
@@ -182,7 +183,7 @@ def _cliente_extras(id_cliente, cliente, animais, visitas, tickets_novos):
     # Banho e tosa (Acesso Pet)
     try:
         client_row = db._resolve_client_pg(id_cliente)
-        if client_row and config.MODULO_PETSHOP:
+        if client_row and planos.liberado("petshop"):
             for s in db._pg_fetchall(
                     """select service_date, start_time, pet_name, services, price, status
                          from public.petshop_services where client_id = %s and status <> 'cancelado'
@@ -212,7 +213,10 @@ def _acao_fluxo():
 
 
 ENDPOINTS_PUBLICOS = {"login", "solicitar_redefinicao", "redefinir_senha", "static",
-                      "pre_cadastro_publico", "marca_arquivo"}
+                      "pre_cadastro_publico", "marca_arquivo",
+                      "tarefas_automacoes",   # cron da VPS: protegido por token próprio
+                      # Site público (webapp/site_vitrine.py): /privacidade em todas; o resto só com SITE_VITRINE=1.
+                      "site_inicio", "site_demo", "site_demo_obrigado", "site_privacidade"}
 
 
 def parse_receita_itens(texto):
@@ -479,12 +483,27 @@ def _ticket_do_form(cliente_dados, animal, id_cliente, id_animal):
     """Monta o ticket (itens + totais + pagamento) a partir do formulário.
     Usado ao registrar e ao editar um ticket."""
     itens, total_svc, total_prod, total_desc = [], 0.0, 0.0, 0.0
-    campos = zip(request.form.getlist("descricao[]"),
+    descricoes = request.form.getlist("descricao[]")
+    # Produto do estoque da clínica que saiu nesta linha (opcional). Toda linha
+    # manda os dois campos (vazios quando não usa), então os índices batem.
+    est_ids = request.form.getlist("estoque_id[]")
+    est_qtds = request.form.getlist("estoque_qtd[]")
+    est_ids += [""] * (len(descricoes) - len(est_ids))
+    est_qtds += [""] * (len(descricoes) - len(est_qtds))
+    # Profissional que fez a linha (comissões). Vazio = o veterinário do ticket.
+    prof_ids = request.form.getlist("profissional_id[]")
+    prof_ids += [""] * (len(descricoes) - len(prof_ids))
+    nomes_prof = {}
+    if any((p or "").strip() for p in prof_ids):
+        from . import comissoes_db
+        nomes_prof = comissoes_db.nomes_equipe()
+    campos = zip(descricoes,
                  request.form.getlist("tipo_svc[]"),
                  request.form.getlist("qtd[]"),
                  request.form.getlist("valor[]"),
-                 request.form.getlist("desconto[]"))
-    for desc, tp, qtd, val, desc_val in campos:
+                 request.form.getlist("desconto[]"),
+                 est_ids, est_qtds, prof_ids)
+    for desc, tp, qtd, val, desc_val, est_id, est_qtd, prof_id in campos:
         if not desc.strip():
             continue
         try:
@@ -498,10 +517,18 @@ def _ticket_do_form(cliente_dados, animal, id_cliente, id_animal):
             else:
                 total_svc += bruto_item
             total_desc += d
-            itens.append({"descricao": desc, "tipo": tp, "qtd": q,
-                          "valor": f"{v:.2f}".replace(".", ","),
-                          "desconto": f"{d:.2f}".replace(".", ","),
-                          "subtotal": f"{sub:.2f}".replace(".", ",")})
+            item = {"descricao": desc, "tipo": tp, "qtd": q,
+                    "valor": f"{v:.2f}".replace(".", ","),
+                    "desconto": f"{d:.2f}".replace(".", ","),
+                    "subtotal": f"{sub:.2f}".replace(".", ",")}
+            if (est_id or "").strip():
+                item["estoque_id"] = est_id.strip()
+                item["estoque_qtd"] = (est_qtd or "").strip()
+            prof_id = (prof_id or "").strip()
+            if prof_id in nomes_prof:
+                item["profissional_id"] = prof_id
+                item["profissional_nome"] = nomes_prof[prof_id]
+            itens.append(item)
         except (ValueError, TypeError):
             continue
 
@@ -545,6 +572,11 @@ def register_routes(app):
         if (request.endpoint or "").startswith("portal_"):
             return
         if not session.get("usuario"):
+            # Vitrine da Atrator (SITE_VITRINE=1): quem não está logado vê o site em vez do login.
+            if request.endpoint == "dashboard":
+                from .site_vitrine import site_ativo, pagina_inicial
+                if site_ativo():
+                    return pagina_inicial()
             return redirect(url_for("login", next=request.path))
         # Login da equipe vale no máximo SESSAO_EQUIPE_HORAS (padrão 10h).
         agora = time.time()
@@ -590,12 +622,20 @@ def register_routes(app):
             user = db.verificar_login(request.form.get("username", ""),
                                       request.form.get("senha", ""))
             if user:
+                # Perfil e áreas liberadas (webapp/permissoes.py); relidos a cada request.
+                try:
+                    from . import permissoes, usuarios_db
+                    permissoes.preencher_sessao(user, usuarios_db.linha_permissoes(user["id"]))
+                    usuarios_db.registrar_acesso(user["id"])
+                except Exception:
+                    log.exception("login: falha ao carregar as permissões")
                 session["usuario"] = user
                 session["login_em"] = time.time()
                 flash(f"Bem-vinda, {user['nome'] or user['username']}!", "success")
                 return redirect(request.args.get("next") or url_for("dashboard"))
             flash("Usuário ou senha incorretos.", "danger")
-        return render_template("login.html")
+        from .planos import vitrine
+        return render_template("login.html", vit=vitrine())
 
     @app.route("/logout")
     def logout():
@@ -725,8 +765,16 @@ def register_routes(app):
                                contas=contas, tot_contas=tot_contas, categorias=categorias,
                                cat_despesa=gestao_db.CATEGORIAS_DESPESA,
                                formas_pag=gestao_db.FORMAS_PAGAMENTO,
+                               fornecedores=_fornecedores_ativos(),
                                hoje=date.today().isoformat(),
                                filtro=filtro)
+
+    def _fornecedores_ativos():
+        try:
+            return gestao_db.listar_fornecedores()
+        except Exception:
+            log.exception("fornecedores indisponíveis")
+            return []
 
     # ─── Atendimento rápido ───────────────────────────────────────────────────
     @app.route("/ticket/<ticket_id>/status", methods=["POST"])
@@ -737,8 +785,17 @@ def register_routes(app):
             return redirect(request.referrer or url_for("financeiro"))
         forma_pagamento = (request.form.get("forma_pagamento") or "").strip()
         try:
+            anterior = (db.get_ticket(ticket_id) or {}).get("status", "")
             db.atualizar_status_ticket(ticket_id, novo_status, forma_pagamento)
             flash("Status do ticket atualizado.", "success")
+            from . import estoque_uso
+            if novo_status == "cancelled" and anterior != "cancelled":
+                # Ticket cancelado: o que tinha saído do estoque volta.
+                estoque_uso.desfazer("ticket", ticket_id, motivo="Ticket cancelado",
+                                     usuario=estoque_uso.usuario_atual())
+            elif anterior == "cancelled" and novo_status != "cancelled":
+                flash("Este ticket estava cancelado e os produtos tinham voltado ao estoque. "
+                      "Se eles saíram de novo, abra o ticket em Editar e salve para dar a baixa.", "info")
         except Exception as exc:
             flash(f"Não foi possível atualizar o ticket: {exc}", "danger")
         return redirect(request.referrer or url_for("financeiro"))
@@ -746,8 +803,18 @@ def register_routes(app):
     @app.route("/ticket/<ticket_id>/apagar", methods=["POST"])
     def apagar_ticket(ticket_id):
         try:
-            db.apagar_ticket(ticket_id)
+            apagado = db.apagar_ticket(ticket_id)
             flash("Ticket apagado.", "success")
+            try:
+                # O que este ticket tinha baixado do estoque da clínica volta.
+                from . import estoque_uso as eu
+                if eu.itens_ativos("ticket", apagado):
+                    eu.desfazer("ticket", apagado, motivo="Ticket apagado", usuario=eu.usuario_atual())
+                    flash("Os itens do estoque usados neste ticket voltaram ao estoque.", "info")
+            except Exception:
+                log.exception("ticket: falha ao devolver o estoque")
+                flash("Ticket apagado, mas não consegui devolver os itens ao estoque. Ajuste pelo Estoque da clínica.",
+                      "danger")
         except Exception as exc:
             flash(f"Não foi possível apagar o ticket: {exc}", "danger")
         return redirect(request.referrer or url_for("financeiro"))
@@ -831,6 +898,11 @@ def register_routes(app):
             else:
                 try:
                     db.responder_pre_cadastro(token, form)
+                    from . import atividades
+                    atividades.registrar(
+                        "pre_cadastro", f"{form['nome']} respondeu o pré-cadastro",
+                        detalhe=f"Pet: {form['pet']} · visita {pre['visit_date'].strftime('%d/%m/%Y')}",
+                        link=("pre_cadastros", {}))
                     quando = pre["visit_date"].strftime("%d/%m/%Y") + (
                         f" às {pre['visit_time'].strftime('%H:%M')}" if pre.get("visit_time") else "")
                     msg_tutor = (f"Olá! Sou {form['nome']} e acabei de preencher o cadastro "
@@ -1062,6 +1134,7 @@ def register_routes(app):
 
     # ─── Registros médicos ────────────────────────────────────────────────────
     def _render_consulta_form(consulta, cliente, animal, consultas_anteriores=None):
+        from . import estoque_uso as eu
         return render_template(
             "nova_consulta.html",
             cliente=cliente,
@@ -1070,7 +1143,31 @@ def register_routes(app):
             id_animal=animal.get("id_animal") if animal else "",
             consulta=consulta,
             consultas_anteriores=consultas_anteriores or [],
+            estoque=eu.produtos_clinica(),
+            uso_itens=eu.itens_ativos("consulta", consulta.get("id")) if consulta.get("id") else [],
         )
+
+    def _consulta_estoque(consulta_id, dados, animal):
+        """Baixa (ou ajusta) no estoque da clínica o que foi usado na consulta.
+        Consulta cancelada devolve tudo. Devolve False se o formulário do estoque
+        tinha erro (a consulta já está salva; a tela de edição mostra o aviso)."""
+        from . import estoque_uso as eu
+        cancelada = dados.get("acao") == "cancelar" or (
+            dados.get("acao") == "salvar" and (dados.get("status") or "").lower() == "cancelled")
+        try:
+            usos = [] if cancelada else eu.ler_form(request.form)
+            eu.avisar(eu.sincronizar(
+                "consulta", consulta_id, usos,
+                pet=(animal or {}).get("nome_animal") or (animal or {}).get("nome") or "",
+                usuario=eu.usuario_atual(), cliente=dados.get("id_cliente"), animal=dados.get("id_animal"),
+                motivo="Consulta cancelada" if cancelada else "Consulta alterada"))
+            return True
+        except ValueError as e:
+            flash(f"Consulta salva, mas o estoque não foi baixado: {e}", "warning")
+        except Exception:
+            log.exception("consulta: falha na baixa do estoque")
+            flash("Consulta salva, mas não consegui dar baixa no estoque. Salve de novo para tentar.", "danger")
+        return False
 
     @app.route("/clientes/<id_cliente>/animais/<id_animal>/consulta", methods=["GET", "POST"])
     def nova_consulta(id_cliente, id_animal):
@@ -1083,7 +1180,8 @@ def register_routes(app):
             dados["id_animal"] = id_animal
             consulta_id = db.salvar_consulta(dados)
             flash("Consulta salva com sucesso!", "success")
-            if dados["acao"] == "finalizar":
+            estoque_ok = _consulta_estoque(consulta_id, dados, animal)
+            if dados["acao"] == "finalizar" and estoque_ok:
                 return redirect(url_for("ver_consulta", consulta_id=consulta_id))
             return redirect(url_for("editar_consulta", consulta_id=consulta_id))
         # Consultas anteriores deste animal (completas) para reaproveitar
@@ -1110,6 +1208,8 @@ def register_routes(app):
             dados["id_animal"] = consulta.get("id_animal")
             consulta_id = db.salvar_consulta(dados)
             flash("Consulta atualizada!", "success")
+            if not _consulta_estoque(consulta_id, dados, animal):
+                return redirect(url_for("editar_consulta", consulta_id=consulta_id))
             if dados["acao"] == "finalizar":
                 return redirect(url_for("ver_consulta", consulta_id=consulta_id))
             if dados["acao"] == "cancelar":
@@ -1166,12 +1266,29 @@ def register_routes(app):
         tipo = request.args.get("tipo", "consultas")
         if request.method == "GET" and tipo == "consultas":
             return redirect(url_for("nova_consulta", id_cliente=id_cliente, id_animal=id_animal))
+        from . import estoque_uso as eu
         if request.method == "POST":
             tipo  = request.form.get("tipo", tipo)
             dados = {k: request.form.get(k, "").strip()
                      for k in ("data", "descricao", "veterinario", "observacao")}
             dados.update({"tipo": tipo, "id_cliente": id_cliente,
                           "id_animal": id_animal, "arquivo": ""})
+            # Vacina: pode sair do estoque da clínica (1 dose ou o que informar).
+            usos = []
+            if tipo == "vacinas":
+                try:
+                    usos = eu.ler_form(request.form)
+                except ValueError as e:
+                    flash(str(e), "warning")
+                    return render_template("novo_registro.html", cliente=cliente_dados,
+                                           id_cliente=id_cliente, id_animal=id_animal,
+                                           tipo=tipo, tipos=SECOES, form=request.form,
+                                           estoque=eu.produtos_clinica("vacinas"))
+                if usos and not dados["descricao"]:
+                    dados["descricao"] = usos[0]["nome"]
+                lotes = [f"Lote {u['lote']}" for u in usos if u.get("lote")]
+                if lotes and not any(l.lower() in dados["observacao"].lower() for l in lotes):
+                    dados["observacao"] = " · ".join(filter(None, [dados["observacao"], ", ".join(lotes)]))
             arquivo = request.files.get("arquivo")
             if arquivo and arquivo.filename:
                 pasta = os.path.join(config.OUTPUT_DIR, "exames_pdf")
@@ -1179,13 +1296,27 @@ def register_routes(app):
                 caminho = os.path.join(pasta, f"manual_{id_cliente}_{id_animal}_{arquivo.filename}")
                 arquivo.save(caminho)
                 dados["arquivo"] = caminho
-            db.inserir_registro(dados)
+            novo_id = db.inserir_registro(dados)
             flash("Registro adicionado!", "success")
+            if usos and novo_id:
+                try:
+                    animal = next((a for a in db.get_animais_cliente(id_cliente)
+                                   if str(a.get("id_animal") or a.get("id", "")) == str(id_animal)), {})
+                    eu.avisar(eu.sincronizar("vacina", novo_id, usos,
+                                             pet=animal.get("nome_animal") or animal.get("nome") or "",
+                                             usuario=eu.usuario_atual(), cliente=id_cliente, animal=id_animal))
+                    flash("Baixa feita no estoque da clínica: " + ", ".join(
+                        f"{u['nome']} ({eu.fmt(u['qtd'])} {u['unidade']})" for u in usos) + ".", "info")
+                except Exception:
+                    log.exception("vacina: falha na baixa do estoque")
+                    flash("Vacina registrada, mas não consegui dar baixa no estoque. Lance o uso pelo Estoque da clínica.",
+                          "danger")
             return redirect(url_for("cliente", id_cliente=id_cliente,
                                     animal=id_animal, secao=tipo))
         return render_template("novo_registro.html", cliente=cliente_dados,
                                id_cliente=id_cliente, id_animal=id_animal,
-                               tipo=tipo, tipos=SECOES)
+                               tipo=tipo, tipos=SECOES, form={},
+                               estoque=eu.produtos_clinica("vacinas"))
 
     # ─── Tickets ──────────────────────────────────────────────────────────────
     @app.route("/clientes/<id_cliente>/animais/<id_animal>/ticket",
@@ -1196,11 +1327,30 @@ def register_routes(app):
         animal  = next((a for a in animais
                         if str(a.get("id_animal") or a.get("id", "")) == str(id_animal)), {})
 
+        from . import estoque_uso as eu
         if request.method == "POST":
             ticket = _ticket_do_form(cliente_dados, animal, id_cliente, id_animal)
+            try:
+                # Confere os itens do estoque antes de gravar (nada é salvo se algo estiver errado).
+                usos = eu.itens_do_ticket(ticket)
+            except ValueError as e:
+                flash(str(e), "warning")
+                return render_template("novo_ticket.html", cliente=cliente_dados, animal=animal,
+                                       id_cliente=id_cliente, id_animal=id_animal,
+                                       servicos=db.get_servicos(), tickets_anteriores=[],
+                                       rascunho=ticket, estoque=eu.produtos_clinica())
             ticket["id"] = db.proximo_id_ticket()
             saved_ticket_id = db.salvar_ticket(ticket)
             ticket["id"] = saved_ticket_id or ticket["id"]
+            if usos and saved_ticket_id:
+                try:
+                    eu.avisar(eu.sincronizar("ticket", saved_ticket_id, usos,
+                                             pet=ticket.get("nome_animal"), usuario=eu.usuario_atual(),
+                                             cliente=id_cliente, animal=id_animal))
+                except Exception:
+                    log.exception("ticket: falha na baixa do estoque")
+                    flash("Ticket salvo, mas não consegui dar baixa no estoque. Edite o ticket para tentar de novo.",
+                          "danger")
             return render_template("ticket.html", **pdf_context(ticket=ticket, clinica=config.CLINICA))
 
         # Tickets anteriores deste animal (com itens) para reaproveitar
@@ -1218,7 +1368,8 @@ def register_routes(app):
         return render_template("novo_ticket.html", cliente=cliente_dados, animal=animal,
                                id_cliente=id_cliente, id_animal=id_animal,
                                servicos=db.get_servicos(),
-                               tickets_anteriores=tickets_anteriores)
+                               tickets_anteriores=tickets_anteriores,
+                               estoque=eu.produtos_clinica())
 
     # ─── Orçamentos ───────────────────────────────────────────────────────────
     @app.route("/clientes/<id_cliente>/animais/<id_animal>/orcamento",
@@ -1319,20 +1470,43 @@ def register_routes(app):
         cliente_dados = db.get_cliente(id_cliente)
         animal = next((a for a in db.get_animais_cliente(id_cliente)
                        if str(a.get("id_animal") or "") == str(id_animal)), {})
+        from . import estoque_uso as eu
+        # Orçamento não mexe no estoque (não foi feito ainda).
+        com_estoque = atual.get("record_type") != "budget"
         if request.method == "POST":
             ticket = _ticket_do_form(cliente_dados, animal, id_cliente, id_animal)
             try:
+                usos = eu.itens_do_ticket(ticket) if com_estoque else []
                 db.atualizar_ticket(ticket_id, ticket)
+                if com_estoque:
+                    try:
+                        # Ajusta só a diferença: devolve o que mudou e baixa o novo.
+                        eu.avisar(eu.sincronizar("ticket", atual["id"], usos,
+                                                 pet=ticket.get("nome_animal"), usuario=eu.usuario_atual(),
+                                                 cliente=id_cliente, animal=id_animal, motivo="Ticket alterado"))
+                    except Exception:
+                        log.exception("ticket: falha ao ajustar o estoque")
+                        flash("Ticket salvo, mas não consegui ajustar o estoque. Tente salvar de novo.", "danger")
                 flash("Ticket atualizado.", "success")
                 return redirect(url_for("ver_ticket", ticket_id=ticket_id))
             except ValueError as e:
                 flash(str(e), "warning")
+                atual = {**atual, "itens": ticket.get("itens", [])}
             except Exception:
                 log.exception("falha ao editar ticket")
                 flash("Não foi possível salvar as alterações.", "danger")
+        else:
+            atual["itens"] = eu.estoque_das_linhas_ticket(atual["id"], atual.get("itens") or [])
+            try:
+                from . import comissoes_db
+                atual["itens"] = comissoes_db.profissional_das_linhas(atual["id"], atual["itens"])
+            except Exception:
+                log.exception("ticket: falha ao ler o profissional das linhas")
         return render_template("novo_ticket.html", cliente=cliente_dados, animal=animal,
                                id_cliente=id_cliente, id_animal=id_animal,
-                               servicos=db.get_servicos(), tickets_anteriores=[], edicao=atual)
+                               servicos=db.get_servicos(), tickets_anteriores=[], edicao=atual,
+                               estoque=eu.produtos_clinica() if com_estoque else [],
+                               ja_usado=eu.itens_ativos("ticket", atual["id"]) if com_estoque else [])
 
     @app.route("/ticket/<ticket_id>/pdf")
     def ticket_pdf(ticket_id):

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Novo exame com laudo{% endblock %}
+{% block topbar_title %}Novo exame com laudo{% endblock %}
+{% block topbar_sub %}{{ animal.nome|title }} · {{ cliente_nome }}{% endblock %}
+
+{% block head %}
+<style>
+  .modelos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .75rem; }
+  .modelo-card { display: flex; gap: .75rem; align-items: flex-start; padding: 1rem; border: 1px solid var(--line);
+    border-radius: 14px; background: var(--card); color: var(--ink); text-decoration: none; transition: border-color .15s; }
+  .modelo-card:hover { border-color: var(--acc); color: var(--ink); }
+  .modelo-card .ic { width: 42px; height: 42px; border-radius: 12px; flex: 0 0 42px; display: flex; align-items: center;
+    justify-content: center; font-size: 1.2rem; background: rgba(var(--acc-rgb), .16); color: var(--primary); }
+  .modelo-card .t { font-weight: 700; }
+  .modelo-card .s { font-size: .76rem; color: var(--muted); margin-top: .15rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+  <a href="{{ url_for('cliente', id_cliente=id_cliente, animal=id_animal, secao='exames') }}#historico" class="btn btn-sm btn-light-soft"><i class="bi bi-arrow-left me-1"></i>Voltar ao pet</a>
+  <span class="text-muted small">{{ animal.especie }}{% if animal.raca %} · {{ animal.raca }}{% endif %}{% if animal.idade %} · {{ animal.idade }}{% endif %}</span>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header"><i class="bi bi-file-earmark-medical me-2 text-azul"></i>Escolha o modelo do laudo</div>
+  <div class="card-body">
+    <div class="modelos-grid">
+      {% for k, m in modelos.items() %}
+      <a class="modelo-card" href="{{ url_for('laudo_novo', id_cliente=id_cliente, id_animal=id_animal, modelo=k) }}">
+        <span class="ic"><i class="bi {{ m.icone }}"></i></span>
+        <span><span class="t d-block">{{ m.nome }}</span>
+          <span class="s d-block">{% if m.grupos %}{{ m.grupos|map('last')|map('length')|sum }} campos com referência para cão e gato{% elif k == 'livre' %}Texto livre, do seu jeito{% else %}Texto por órgão/região e impressão diagnóstica{% endif %}</span></span>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+{% if modelos_clinica %}
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-bookmark-star me-2 text-azul"></i>Modelos da clínica</span>
+    <a href="{{ url_for('laudo_modelos') }}" class="btn btn-sm btn-light-soft">Gerenciar</a>
+  </div>
+  <div class="card-body">
+    <div class="modelos-grid">
+      {% for mc in modelos_clinica %}
+      <a class="modelo-card" href="{{ url_for('laudo_novo', id_cliente=id_cliente, id_animal=id_animal, modelo=mc.base, mc=mc.id) }}">
+        <span class="ic"><i class="bi bi-bookmark-star"></i></span>
+        <span><span class="t d-block">{{ mc.nome }}</span><span class="s d-block">Baseado em: {{ mc.base_nome }}</span></span>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

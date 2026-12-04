@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% block title %}Automações{% endblock %}
+{% block topbar_title %}Automações{% endblock %}
+{% block topbar_sub %}Lembretes que o sistema prepara sozinho para tutores e equipe — regras e horário, sem IA{% endblock %}
+
+{% block head %}
+<style>
+  .auto-card { height: 100%; display: flex; flex-direction: column; }
+  .auto-card.off { opacity: .78; }
+  .auto-card .ico { width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+    font-size: 1.25rem; flex: none; background: rgba(var(--acc-rgb), .16); color: var(--primary); }
+  .auto-card.off .ico { background: var(--soft); color: var(--muted); }
+  .auto-card .nome { font-weight: 600; font-size: .98rem; }
+  .auto-card .desc { font-size: .8rem; color: var(--muted); }
+  .auto-card .regra { font-size: .8rem; background: var(--soft); border-radius: 10px; padding: .5rem .7rem; }
+  .auto-card .regra i { color: var(--muted); }
+  .auto-card .nums { font-size: .74rem; color: var(--muted); }
+  .canal-box { display: flex; gap: .7rem; align-items: center; padding: .8rem 1rem; }
+  .canal-box .ic { width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex: none; }
+  .canal-box .t { font-weight: 600; font-size: .86rem; line-height: 1.2; }
+  .canal-box .s { font-size: .74rem; color: var(--muted); }
+  .fila-item { display: flex; gap: .8rem; align-items: flex-start; padding: .85rem 1.1rem; border-bottom: 1px solid var(--line); }
+  .fila-item:last-child { border-bottom: none; }
+  .fila-item .txt { font-size: .82rem; color: var(--muted); white-space: pre-line; }
+  .fila-item.feito { opacity: .45; }
+  .btn-zap { background: #25d366; border-color: #25d366; color: #0b0c0e; }
+  .btn-zap:hover { background: #1ebe5a; border-color: #1ebe5a; color: #0b0c0e; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap gap-2 justify-content-end mb-3">
+  <a class="btn btn-light-soft" href="{{ url_for('automacoes_historico') }}"><i class="bi bi-clock-history me-1"></i>Histórico</a>
+  <form method="post" action="{{ url_for('automacoes_rodar') }}">
+    <input type="hidden" name="simular" value="1">
+    <button class="btn btn-light-soft" type="submit" title="Mostra o que seria enviado agora, sem enviar nada">
+      <i class="bi bi-eye me-1"></i>Simular</button>
+  </form>
+  <form method="post" action="{{ url_for('automacoes_rodar') }}"
+        onsubmit="return confirm('Rodar as automações ligadas agora? Os lembretes que estiverem no horário serão enviados.');">
+    <button class="btn btn-primary" type="submit"><i class="bi bi-play-fill me-1"></i>Rodar agora</button>
+  </form>
+</div>
+
+{# ── Canais ── #}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="card canal-box">
+    <div class="ic {{ 'ico-verde' if canais.email else 'ico-amber' }}"><i class="bi bi-envelope"></i></div>
+    <div><div class="t">E-mail</div><div class="s">{{ 'Configurado' if canais.email else 'SMTP não configurado' }}</div></div>
+  </div></div>
+  <div class="col-6 col-lg-3"><div class="card canal-box">
+    <div class="ic ico-verde"><i class="bi bi-whatsapp"></i></div>
+    <div><div class="t">Fila do WhatsApp</div><div class="s">A equipe envia com 1 clique</div></div>
+  </div></div>
+  <div class="col-6 col-lg-3"><div class="card canal-box">
+    <div class="ic {{ 'ico-verde' if canais.whatsapp_auto else 'ico-amber' }}"><i class="bi bi-robot"></i></div>
+    <div><div class="t">WhatsApp automático</div>
+      <div class="s">{{ 'Ligado' if canais.whatsapp_auto else 'Pausado — por enquanto vai para a fila' }}</div></div>
+  </div></div>
+  <div class="col-6 col-lg-3"><div class="card canal-box">
+    <div class="ic {{ 'ico-verde' if canais.token_cron else 'ico-amber' }}"><i class="bi bi-alarm"></i></div>
+    <div><div class="t">Relógio (a cada 15 min)</div>
+      <div class="s">
+        {% if execucoes %}Última rodada: {{ execucoes[0].quando }} ({{ execucoes[0].origem }})
+        {% elif canais.token_cron %}Aguardando a primeira rodada
+        {% else %}Ainda não ligado no servidor{% endif %}
+      </div></div>
+  </div></div>
+</div>
+
+{# ── Fila do WhatsApp ── #}
+<div class="card mb-3" id="fila">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-whatsapp me-2 text-azul"></i>Fila do WhatsApp</span>
+    <span class="pill {{ 'pill-amber' if fila else 'pill-gray' }}" id="filaConta">{{ fila|length }} para enviar</span>
+  </div>
+  {% if fila %}
+  <div>
+    {% for f in fila %}
+    <div class="fila-item" id="fila-{{ f.id }}">
+      <i class="bi {{ f.icone }} fs-5 text-azul mt-1"></i>
+      <div class="flex-grow-1" style="min-width:0">
+        <div class="fw-semibold">
+          {% if f.id_cliente %}<a href="{{ url_for('cliente', id_cliente=f.id_cliente) }}">{{ f.destino }}</a>{% else %}{{ f.destino }}{% endif %}
+          {% if f.animal %}<span class="text-muted fw-normal">· {{ f.animal|title }}</span>{% endif %}
+          <span class="pill pill-soft ms-1">{{ f.nome }}</span>
+        </div>
+        <div class="txt mt-1">{{ f.texto }}</div>
+        <div class="text-muted mt-1" style="font-size:.72rem">
+          <i class="bi bi-telephone"></i> {{ f.contato or 'sem número' }} · referente a {{ f.ref }} · gerado {{ f.criado }}
+          {% if f.erro %}· <span class="text-warning">{{ f.erro }}</span>{% endif %}
+        </div>
+      </div>
+      <div class="d-flex flex-column gap-1" style="flex:none">
+        {% if f.wa_link %}
+        <a class="btn btn-sm btn-zap js-enviar" href="{{ f.wa_link }}" target="_blank" rel="noopener"
+           data-url="{{ url_for('automacao_fila_enviado', log_id=f.id) }}" data-id="{{ f.id }}">
+          <i class="bi bi-whatsapp me-1"></i>Enviar</a>
+        {% endif %}
+        <form method="post" action="{{ url_for('automacao_fila_enviado', log_id=f.id) }}">
+          <button class="btn btn-xs btn-light-soft w-100" type="submit" title="Marcar como enviado sem abrir o WhatsApp">Já enviei</button>
+        </form>
+        <form method="post" action="{{ url_for('automacao_fila_descartar', log_id=f.id) }}"
+              onsubmit="return confirm('Tirar este lembrete da fila sem enviar?');">
+          <button class="btn btn-xs btn-light-soft w-100 text-muted" type="submit">Descartar</button>
+        </form>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state py-4"><i class="bi bi-check2-circle"></i>Nenhum lembrete esperando no WhatsApp.</div>
+  {% endif %}
+</div>
+
+{# ── Automações ── #}
+{% for grupo, titulo, icone in [('tutor', 'Lembretes para o tutor', 'bi-person-heart'), ('equipe', 'Avisos para a equipe', 'bi-people')] %}
+<div class="sec-label mt-4"><i class="bi {{ icone }}"></i>{{ titulo }}</div>
+<div class="row g-3">
+  {% for c in cards if c.publico == grupo %}
+  {% set on = c.cfg.ativo and c.disponivel %}
+  <div class="col-md-6 col-xl-3">
+    <div class="card auto-card {{ '' if on else 'off' }}">
+      <div class="card-body d-flex flex-column gap-2">
+        <div class="d-flex gap-2 align-items-start">
+          <div class="ico"><i class="bi {{ c.icone }}"></i></div>
+          <div class="flex-grow-1">
+            <div class="nome">{{ c.nome }}</div>
+            {% if not c.disponivel %}<span class="pill pill-gray"><i class="bi bi-lock"></i>{{ c.motivo }}</span>
+            {% elif on %}<span class="pill pill-green">Ligada</span>
+            {% else %}<span class="pill pill-gray">Desligada</span>{% endif %}
+          </div>
+          {% if c.disponivel %}
+          <form method="post" action="{{ url_for('automacao_alternar', chave=c.chave) }}" class="form-check form-switch m-0">
+            <input type="hidden" name="ligar" value="{{ '0' if c.cfg.ativo else '1' }}">
+            <input class="form-check-input" type="checkbox" role="switch" {{ 'checked' if c.cfg.ativo }}
+                   title="{{ 'Desligar' if c.cfg.ativo else 'Ligar' }}" onchange="this.form.submit()">
+          </form>
+          {% endif %}
+        </div>
+        <div class="desc">{{ c.descricao }}</div>
+        <div class="regra mt-auto">
+          {% if c.dias_rotulo %}<div><i class="bi bi-calendar3 me-1"></i>{{ c.cfg.dias }} {{ c.dias_rotulo }}</div>{% endif %}
+          <div><i class="bi bi-clock me-1"></i>{% if c.cfg.hora == '00:00' %}O dia todo{% else %}A partir das {{ c.cfg.hora }}{% endif %}{% if c.publico == 'tutor' %} (até {{ hora_limite }}){% endif %}</div>
+          <div><i class="bi {{ c.canal_info.icone }} me-1"></i>{{ c.canal_info.curto }}</div>
+        </div>
+        {% if c.stats %}
+        <div class="nums">Últimos 30 dias: {{ c.stats.enviados }} enviado(s){% if c.stats.fila %} · {{ c.stats.fila }} na fila{% endif %}{% if c.stats.problemas %} · <span class="text-warning">{{ c.stats.problemas }} sem contato/erro</span>{% endif %}</div>
+        {% endif %}
+        <div class="d-flex gap-2">
+          <a class="btn btn-sm btn-light-soft flex-grow-1" href="{{ url_for('automacao_editar', chave=c.chave) }}"><i class="bi bi-pencil me-1"></i>Configurar</a>
+          {% if c.disponivel %}
+          <form method="post" action="{{ url_for('automacoes_rodar') }}">
+            <input type="hidden" name="simular" value="1"><input type="hidden" name="chave" value="{{ c.chave }}">
+            <button class="btn btn-sm btn-light-soft" type="submit" title="Ver o que esta automação enviaria agora"><i class="bi bi-eye"></i></button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endfor %}
+
+{% if execucoes %}
+<div class="card mt-4">
+  <div class="card-header"><i class="bi bi-activity me-2 text-azul"></i>Últimas rodadas</div>
+  <div class="list-group list-group-flush">
+    {% for e in execucoes %}
+    <div class="list-group-item d-flex flex-wrap justify-content-between gap-2" style="font-size:.82rem">
+      <span><i class="bi bi-{{ 'alarm' if e.origem == 'cron' else 'hand-index' }} me-1 text-muted"></i>{{ e.quando }} · {{ e.origem }}</span>
+      <span class="text-muted">
+        {% if not e.terminou %}<span class="text-warning">não terminou</span>
+        {% else %}{{ e.resumo.get('enviados', 0) }} enviado(s) · {{ e.resumo.get('fila', 0) }} para a fila
+          {% if e.resumo.get('sem_contato') %} · {{ e.resumo.sem_contato }} sem contato{% endif %}
+          {% if e.resumo.get('erros') %} · <span class="text-danger">{{ e.resumo.erros }} erro(s)</span>{% endif %}{% endif %}
+      </span>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // "Enviar": abre o WhatsApp com a mensagem pronta e já marca como enviado.
+  document.querySelectorAll('.js-enviar').forEach(function (a) {
+    a.addEventListener('click', function () {
+      fetch(a.dataset.url, { method: 'POST', headers: { 'X-Requested-With': 'fetch' } })
+        .then(function (r) { return r.json(); })
+        .then(function () {
+          var item = document.getElementById('fila-' + a.dataset.id);
+          if (item) { item.classList.add('feito'); a.innerHTML = '<i class="bi bi-check2 me-1"></i>Enviado'; }
+          var conta = document.getElementById('filaConta');
+          if (conta) { var n = Math.max(0, parseInt(conta.textContent, 10) - 1); conta.textContent = n + ' para enviar'; }
+        }).catch(function () {});
+    });
+  });
+</script>
+{% endblock %}

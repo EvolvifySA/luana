@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Histórico — Automações{% endblock %}
+{% block topbar_title %}Histórico das automações{% endblock %}
+{% block topbar_sub %}O que foi enviado ou gerado, quando, para quem, por qual canal — e os erros{% endblock %}
+
+{% block content %}
+<div class="breadcrumb-mini mb-3"><a href="{{ url_for('automacoes') }}"><i class="bi bi-arrow-left"></i> Automações</a></div>
+
+<form class="card mb-3" method="get">
+  <div class="card-body row g-2 align-items-end">
+    <div class="col-sm-5">
+      <label class="form-label">Automação</label>
+      <select name="automacao" class="form-select" onchange="this.form.submit()">
+        <option value="">Todas</option>
+        {% for a in automacoes_lista %}<option value="{{ a.chave }}" {{ 'selected' if filtro_a == a.chave }}>{{ a.nome }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-sm-4">
+      <label class="form-label">Situação</label>
+      <select name="status" class="form-select" onchange="this.form.submit()">
+        <option value="">Todas</option>
+        {% for k, v in status_lista.items() %}<option value="{{ k }}" {{ 'selected' if filtro_s == k }}>{{ v[0] }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-sm-3"><a class="btn btn-light-soft w-100" href="{{ url_for('automacoes_historico') }}">Limpar filtros</a></div>
+  </div>
+</form>
+
+<div class="card mb-3">
+  {% if linhas %}
+  <div class="table-responsive">
+    <table class="table mb-0">
+      <thead><tr><th>Quando</th><th>Automação</th><th>Para</th><th>Canal</th><th>Situação</th><th>Mensagem</th></tr></thead>
+      <tbody>
+      {% for l in linhas %}
+        <tr>
+          <td style="white-space:nowrap">{{ l.enviado or l.criado }}
+            <div class="text-muted" style="font-size:.72rem">ref. {{ l.ref }}{% if l.origem %} · {{ l.origem }}{% endif %}</div></td>
+          <td style="white-space:nowrap"><i class="bi {{ l.icone }} me-1 text-muted"></i>{{ l.nome }}</td>
+          <td style="min-width:150px">
+            {% if l.id_cliente %}<a href="{{ url_for('cliente', id_cliente=l.id_cliente) }}">{{ l.destino }}</a>{% else %}{{ l.destino }}{% endif %}
+            {% if l.animal %}<span class="text-muted">· {{ l.animal|title }}</span>{% endif %}
+            <div class="text-muted" style="font-size:.72rem">{{ l.contato }}</div>
+          </td>
+          <td style="white-space:nowrap">{{ l.canal_rotulo }}</td>
+          <td style="min-width:130px"><span class="pill {{ l.status_classe }}">{{ l.status_rotulo }}</span>
+            {% if l.enviado_por and l.status in ('enviado', 'descartado') %}<div class="text-muted" style="font-size:.72rem">por {{ l.enviado_por }}</div>{% endif %}
+            {% if l.tentativas > 1 %}<div class="text-muted" style="font-size:.72rem">{{ l.tentativas }} tentativas</div>{% endif %}
+            {% if l.erro %}<div class="text-danger" style="font-size:.72rem">{{ l.erro }}</div>{% endif %}
+          </td>
+          <td style="font-size:.8rem;max-width:420px">
+            {% if l.assunto and l.canal in ('email', 'email_equipe') %}<div class="fw-semibold">{{ l.assunto }}</div>{% endif %}
+            <div class="text-muted" style="white-space:pre-line">{{ l.texto|truncate(260) }}</div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state"><i class="bi bi-clock-history"></i>Nada no histórico{% if filtro_a or filtro_s %} com esses filtros{% endif %}.</div>
+  {% endif %}
+</div>
+
+{% if execucoes %}
+<div class="card">
+  <div class="card-header"><i class="bi bi-activity me-2 text-azul"></i>Rodadas</div>
+  <div class="list-group list-group-flush">
+    {% for e in execucoes %}
+    <div class="list-group-item d-flex flex-wrap justify-content-between gap-2" style="font-size:.82rem">
+      <span>{{ e.quando }} · {{ e.origem }}</span>
+      <span class="text-muted">
+        {% if not e.terminou %}<span class="text-warning">não terminou</span>
+        {% else %}{{ e.resumo.get('candidatos', 0) }} novo(s) · {{ e.resumo.get('enviados', 0) }} enviado(s) · {{ e.resumo.get('fila', 0) }} para a fila
+          {% if e.resumo.get('sem_contato') %} · {{ e.resumo.sem_contato }} sem contato{% endif %}
+          {% if e.resumo.get('erros') %} · <span class="text-danger">{{ e.resumo.erros }} erro(s)</span>{% endif %}
+          {% if e.resumo.get('adiados') %} · {{ e.resumo.adiados }} adiado(s){% endif %}{% endif %}
+      </span>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

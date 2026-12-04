@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% from "_macros.html" import avatar %}
+{% from "_profissional.html" import campo_profissional %}
+{% block title %}Nova cirurgia{% endblock %}
+{% block topbar_title %}Nova cirurgia{% endblock %}
+{% block topbar_sub %}{% if escolher %}Busque o cliente e escolha o pet{% else %}{{ animal.nome|title }} · {{ cliente.nome }}{% endif %}{% endblock %}
+
+{% block content %}
+{% if escolher %}
+<div class="card mb-3">
+  <div class="card-body">
+    <label class="form-label">Buscar cliente</label>
+    <form method="get" class="d-flex gap-2">
+      <div class="input-ico flex-grow-1"><i class="bi bi-search"></i>
+        <input type="text" name="q" class="form-control" placeholder="Nome do cliente..." value="{{ q }}" autofocus></div>
+      <button class="btn btn-primary px-4"><i class="bi bi-search me-1"></i>Buscar</button>
+      <a href="{{ url_for('novo_cliente', nome=q or none) }}" class="btn btn-light-soft text-nowrap"><i class="bi bi-person-plus me-1"></i>Cliente novo</a>
+    </form>
+    <div class="text-muted mt-2" style="font-size:.78rem">Selecione o cliente e o pet que vai para a cirurgia. Cliente sem cadastro: cadastre primeiro e volte aqui.</div>
+  </div>
+</div>
+{% if q %}
+  {% for item in achados %}
+  {% set c = item.cliente %}
+  <div class="card mb-2"><div class="card-body py-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div class="d-flex align-items-center gap-2">
+        {{ avatar(c.nome, 'azul', 42) }}
+        <div><div class="fw-bold">{{ c.nome }}</div>
+          <div class="text-muted" style="font-size:.78rem">{% if c.cpf %}<i class="bi bi-credit-card-2-front"></i> {{ c.cpf }}{% endif %}{% if c.celular %}&nbsp;·&nbsp;<i class="bi bi-telephone"></i> {{ c.celular }}{% endif %}</div></div>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        {% for a in item.animais %}
+        <a href="{{ url_for('cirurgia_nova', id_cliente=c.id_cliente, id_animal=a.id_animal) }}" class="btn btn-sm btn-success"><i class="bi bi-scissors me-1"></i>{{ a.nome_animal or a.nome }} <i class="bi bi-arrow-right-short"></i></a>
+        {% else %}
+        <span class="text-muted small me-2">Sem animais</span>
+        <a href="{{ url_for('novo_animal', id_cliente=c.id_cliente) }}" class="btn btn-sm btn-light-soft"><i class="bi bi-plus"></i> Animal</a>
+        {% endfor %}
+        <a href="{{ url_for('cliente', id_cliente=c.id_cliente) }}" class="btn btn-sm btn-light-soft"><i class="bi bi-person"></i> Ver perfil</a>
+      </div>
+    </div>
+  </div></div>
+  {% else %}
+  <div class="empty-state"><i class="bi bi-search"></i>Nenhum cliente encontrado para "<strong>{{ q }}</strong>".</div>
+  {% endfor %}
+{% else %}
+  <div class="empty-state"><i class="bi bi-person-vcard"></i>Digite o nome de um cliente para começar.</div>
+{% endif %}
+
+{% else %}
+<div class="row"><div class="col-lg-10 col-xl-9">
+<form method="post" class="card">
+  <input type="hidden" name="id_cliente" value="{{ id_cliente }}">
+  <input type="hidden" name="id_animal" value="{{ id_animal }}">
+  <div class="card-body">
+    <div class="d-flex align-items-center gap-3 p-3 mb-3" style="background:var(--soft);border-radius:12px">
+      <div class="ico ico-azul" style="width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.25rem"><i class="bi bi-scissors"></i></div>
+      <div>
+        <div class="fw-bold text-capitalize">{{ animal.nome|lower }}</div>
+        <div class="text-muted small">{{ animal.especie }}{% if animal.raca %} · {{ animal.raca }}{% endif %}{% if animal.sexo %} · {{ animal.sexo }}{% endif %}{% if animal.idade %} · {{ animal.idade }}{% endif %} — tutor(a) {{ cliente.nome }}{% if cliente.celular %} · {{ cliente.celular }}{% endif %}</div>
+      </div>
+      <a href="{{ url_for('cirurgia_nova') }}" class="btn btn-sm btn-light-soft ms-auto">Trocar</a>
+    </div>
+
+    <div class="sec-label">Procedimento</div>
+    <div class="row g-3 mb-3">
+      <div class="col-md-8"><label class="form-label">Procedimento *</label>
+        <input name="procedimento" class="form-control" list="procs" required maxlength="200" value="{{ form.procedimento or '' }}" placeholder="Escolha da lista ou escreva" autofocus>
+        <datalist id="procs">{% for p in procedimentos %}<option value="{{ p }}">{% endfor %}</datalist></div>
+      <div class="col-md-4 d-flex align-items-end">
+        <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="urgente" value="1" id="urg" {{ 'checked' if form.urgente }}>
+          <label class="form-check-label" for="urg"><i class="bi bi-lightning-fill text-danger me-1"></i>Urgência / emergência</label></div></div>
+      <div class="col-12"><label class="form-label">Detalhes <span class="text-muted fw-normal">(indicação, lado, região…)</span></label>
+        <textarea name="detalhes" class="form-control" rows="2" maxlength="2000" placeholder="ex.: nódulo de 2 cm em M4 direita; piometra aberta">{{ form.detalhes or '' }}</textarea></div>
+    </div>
+
+    <div class="sec-label">Agenda e orçamento</div>
+    <div class="row g-3 mb-3">
+      <div class="col-md-4"><label class="form-label">Dia e hora previstos *</label><input type="datetime-local" name="quando" class="form-control" required value="{{ form.quando or '' }}"></div>
+      {%- set dur_unid = form.duracao_unid if form.duracao_unid in ('min', 'h') else 'min' -%}
+      {%- set dur_qtd = form.duracao_qtd if form.duracao_qtd is defined else form.duracao -%}
+      <div class="col-md-3"><label class="form-label" for="durQtd">Duração estimada</label>
+        <div class="input-group">
+          <input type="text" id="durQtd" name="duracao_qtd" class="form-control" inputmode="decimal" maxlength="6" value="{{ dur_qtd or '' }}" placeholder="{{ '1,5' if dur_unid == 'h' else '60' }}" data-mascara="nao">
+          <select name="duracao_unid" id="durUnid" class="form-select" style="max-width:5.2rem" aria-label="Unidade da duração">
+            <option value="min" {{ 'selected' if dur_unid == 'min' }}>min</option>
+            <option value="h" {{ 'selected' if dur_unid == 'h' }}>h</option>
+          </select>
+        </div>
+        <input type="hidden" name="duracao" id="durMin" value="{{ form.duracao or '' }}">
+        <div class="form-text" id="durDica"></div></div>
+      <div class="col-md-2"><label class="form-label">Sala / mesa</label><input name="sala" class="form-control" maxlength="60" value="{{ form.sala or '' }}" placeholder="ex.: Sala 1"></div>
+      <div class="col-md-3"><label class="form-label">Valor / orçamento</label>
+        <div class="input-group"><span class="input-group-text">R$</span><input name="valor" class="form-control" inputmode="decimal" value="{{ form.valor or '' }}" placeholder="0,00"></div></div>
+    </div>
+
+    <div class="sec-label">Equipe <span class="text-muted fw-normal text-lowercase" style="letter-spacing:0">(auxiliares e volante você adiciona depois)</span></div>
+    <div class="row g-3">
+      {{ campo_profissional('cirurgiao_nome', 'cirurgiao_crmv', 'Cirurgião(ã)', funcao=['cirurgiao', 'veterinario'],
+                            valor=form.cirurgiao_nome, crmv=form.cirurgiao_crmv, campo_id='cirurgiao_prof_id',
+                            extras=vets, col_nome='col-md-7 col-lg-5', col_crmv='col-md-5 col-lg-3') }}
+      <div class="w-100 d-none d-lg-block m-0"></div>
+      {{ campo_profissional('anestesista_nome', 'anestesista_crmv', 'Anestesista', funcao=['anestesista', 'veterinario'],
+                            valor=form.anestesista_nome, crmv=form.anestesista_crmv, campo_id='anestesista_prof_id',
+                            extras=vets, col_nome='col-md-7 col-lg-5', col_crmv='col-md-5 col-lg-3') }}
+    </div>
+  </div>
+  <div class="card-footer d-flex gap-2 py-3">
+    <button class="btn btn-success"><i class="bi bi-calendar-plus me-1"></i>Agendar cirurgia</button>
+    <a href="{{ url_for('cirurgia_painel') }}" class="btn btn-light-soft">Cancelar</a>
+  </div>
+</form>
+</div></div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  // Duração em minutos ou horas (aceita 1,5 h). O servidor continua recebendo minutos em "duracao".
+  var qtd = document.getElementById('durQtd');
+  if (!qtd) return;
+  var unid = document.getElementById('durUnid'), min = document.getElementById('durMin'),
+      dica = document.getElementById('durDica');
+  function emMinutos() {
+    var t = (qtd.value || '').trim().replace(/\s/g, '').replace(',', '.');
+    if (!t) return '';
+    if (!/^\d+(\.\d+)?$/.test(t)) return null;
+    var n = parseFloat(t);
+    return Math.round(unid.value === 'h' ? n * 60 : n);
+  }
+  function fmt(m) {
+    var h = Math.floor(m / 60), r = m % 60;
+    return h ? (h + ' h' + (r ? ' ' + r + ' min' : '')) : (m + ' min');
+  }
+  function atualizar() {
+    var m = emMinutos();
+    if (m === null) {
+      qtd.setCustomValidity('Use só números (ex.: 90 ou 1,5).');
+      min.value = ''; dica.textContent = 'Use só números (ex.: 90 ou 1,5).';
+    } else if (m !== '' && m > 1440) {
+      qtd.setCustomValidity('A duração passa de 24 horas.');
+      min.value = ''; dica.textContent = 'Máximo de 24 h.';
+    } else {
+      qtd.setCustomValidity('');
+      min.value = m;
+      dica.textContent = (m !== '' && (unid.value === 'h' || m >= 60)) ? '= ' + fmt(m) : '';
+    }
+    qtd.placeholder = unid.value === 'h' ? '1,5' : '60';
+  }
+  // Trocar a unidade converte o número que já estava escrito (90 min ↔ 1,5 h).
+  var unidAnterior = unid.value;
+  unid.addEventListener('change', function () {
+    var t = (qtd.value || '').trim().replace(',', '.');
+    if (/^\d+(\.\d+)?$/.test(t)) {
+      var n = parseFloat(t);
+      var conv = unid.value === 'h' && unidAnterior === 'min' ? n / 60 : (unid.value === 'min' && unidAnterior === 'h' ? n * 60 : n);
+      conv = Math.round(conv * 100) / 100;
+      qtd.value = String(conv).replace('.', ',');
+    }
+    unidAnterior = unid.value;
+    atualizar();
+  });
+  qtd.addEventListener('input', atualizar);
+  qtd.form.addEventListener('submit', atualizar);
+  atualizar();
+})();
+</script>
+{% endblock %}

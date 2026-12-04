@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recibo {{ r.numero }} · {{ clinica_nome }}</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9ebe4; font: 14px/1.5 Inter, "Segoe UI", system-ui, sans-serif; color: #16181c; }
+  .acoes { display: flex; gap: 10px; justify-content: center; padding: 16px; }
+  .acoes button, .acoes a { border: 0; border-radius: 10px; padding: 10px 18px; font: 600 14px inherit; cursor: pointer; text-decoration: none; }
+  .acoes .imp { background: #bef264; color: #0b0c0e; } .acoes .vol { background: #fff; color: #16181c; border: 1px solid #d5d8ce; }
+  .folha { width: 210mm; min-height: 297mm; margin: 0 auto 24px; background: #fff; padding: 12mm 14mm; box-shadow: 0 4px 20px rgba(0,0,0,.08); }
+  .via { border: 1.5px solid #16181c; border-radius: 10px; padding: 9mm 10mm; height: 128mm; display: flex; flex-direction: column; }
+  .via + .corte { border-top: 1.5px dashed #9aa0a6; margin: 7mm -6mm; position: relative; }
+  .corte span { position: absolute; left: 50%; top: -9px; transform: translateX(-50%); background: #fff; padding: 0 8px; font-size: 11px; color: #6b7178; }
+  .topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .topo h1 { margin: 0; font-size: 22px; letter-spacing: .06em; }
+  .topo .cl { font-size: 12px; color: #4b5057; }
+  .valor { border: 1.5px solid #16181c; border-radius: 8px; padding: 6px 14px; font-size: 20px; font-weight: 700; white-space: nowrap; }
+  .num { font-size: 11px; color: #6b7178; text-align: right; margin-top: 4px; }
+  .texto { margin-top: 7mm; font-size: 15px; line-height: 1.9; text-align: justify; }
+  .texto b { border-bottom: 1px solid #c9ccd1; }
+  .info { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 4mm; font-size: 12.5px; color: #3b3f46; }
+  .rodape { margin-top: auto; display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; }
+  .assin { flex: 1; text-align: center; font-size: 12px; }
+  .assin .linha { border-top: 1px solid #16181c; margin-bottom: 4px; padding-top: 0; height: 0; }
+  .assin .doc { color: #4b5057; }
+  .via-nome { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: #6b7178; }
+  @media print { body { background: #fff; } .acoes { display: none; } .folha { margin: 0; box-shadow: none; width: auto; min-height: 0; padding: 0; }
+    @page { size: A4; margin: 12mm 14mm; } }
+</style>
+</head>
+<body>
+<div class="acoes">
+  <button class="imp" onclick="window.print()">Imprimir ou salvar em PDF</button>
+  <a class="vol" href="{{ url_for('financeiro') }}#contas">Voltar ao financeiro</a>
+</div>
+<div class="folha">
+{% for via in vias %}
+  {% if not loop.first %}<div class="corte"><span>✂ recorte aqui</span></div>{% endif %}
+  <div class="via">
+    <div class="topo">
+      <div>
+        <h1>RECIBO</h1>
+        <div class="cl"><b>{{ clinica_nome }}</b>{% if clinica.cidade %} · {{ clinica.cidade }}{% if clinica.estado %}/{{ clinica.estado }}{% endif %}{% endif %}</div>
+      </div>
+      <div><div class="valor">R$ {{ r.valor_txt }}</div><div class="num">Nº {{ r.numero }}</div></div>
+    </div>
+    <div class="texto">
+      Recebi de <b>{{ clinica_nome }}</b> a quantia de <b>R$ {{ r.valor_txt }} ({{ r.extenso }})</b>,
+      referente a <b>{{ r.descricao }}</b>{% if r.pago_em %}, paga em <b>{{ r.pago_em.strftime('%d/%m/%Y') }}</b>{% endif %}{% if r.forma %} por <b>{{ r.forma }}</b>{% endif %}.
+      Para clareza, firmo o presente recibo, dando plena quitação do valor acima.
+    </div>
+    <div class="info">
+      {% if r.categoria %}<span>Categoria: {{ r.categoria }}</span>{% endif %}
+      {% if r.obs %}<span>Obs.: {{ r.obs }}</span>{% endif %}
+    </div>
+    <div class="rodape">
+      <div style="font-size:13px">{{ clinica.cidade or '______________' }}, {{ (r.pago_em.strftime('%d/%m/%Y') if r.pago_em else '____/____/______') }}</div>
+      <div class="assin">
+        <div style="height:16mm"></div><div class="linha"></div>
+        <div><b>{{ r.recebedor.nome or 'Nome de quem recebeu' }}</b></div>
+        <div class="doc">{% if r.recebedor.crmv %}{{ r.recebedor.crmv }} · {% endif %}{% if r.recebedor.documento %}CPF/CNPJ {{ r.recebedor.documento|cpf }}{% else %}CPF/CNPJ: ______________________{% endif %}</div>
+      </div>
+    </div>
+    <div class="via-nome">{{ via }}</div>
+  </div>
+{% endfor %}
+</div>
+</body>
+</html>

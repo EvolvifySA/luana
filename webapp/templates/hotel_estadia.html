@@ -1,0 +1,297 @@
+{% extends "base.html" %}
+{% block title %}Hotel · {{ e.animal|title }}{% endblock %}
+{% block topbar_title %}Hospedagem de {{ e.animal|title }}{% endblock %}
+{% block topbar_sub %}{{ e.cliente }} · {{ e.acomodacao }}{% endblock %}
+
+{% block head %}
+<style>
+  .hero-h { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+  .hero-h .foto { width: 84px; height: 84px; border-radius: 50%; overflow: hidden; background: rgba(var(--acc-rgb), .2); color: var(--primary);
+    display: flex; align-items: center; justify-content: center; font-size: 2rem; flex: none; border: 3px solid var(--acc); }
+  .hero-h .foto img { width: 100%; height: 100%; object-fit: cover; }
+  .tl { list-style: none; padding: 0; margin: 0; position: relative; }
+  .tl::before { content: ""; position: absolute; left: 19px; top: 6px; bottom: 6px; width: 2px; background: var(--line); }
+  .tl li { display: flex; gap: .8rem; padding-bottom: 1rem; position: relative; }
+  .tl .ic { width: 40px; height: 40px; border-radius: 50%; background: var(--acc); color: var(--acc-fg); display: flex; align-items: center;
+    justify-content: center; flex: none; z-index: 1; border: 3px solid var(--card); }
+  .tl .box { flex: 1; border: 1px solid var(--line); border-radius: 12px; padding: .65rem .8rem; background: var(--card); min-width: 0; }
+  .tl .box img { max-width: 100%; max-height: 280px; border-radius: 10px; margin-top: .5rem; display: block; }
+  .tipos-d { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .tipos-d input { display: none; }
+  .tipos-d span { display: inline-flex; gap: .3rem; align-items: center; padding: .35rem .7rem; border: 1px solid var(--line); border-radius: 99px;
+    cursor: pointer; font-size: .8rem; font-weight: 600; }
+  .tipos-d input:checked + span { background: var(--acc); color: var(--acc-fg); border-color: var(--acc); }
+  .check-item .k { font-size: .75rem; color: var(--muted); display: flex; gap: .35rem; align-items: center; }
+  .check-item .v { white-space: pre-line; font-size: .88rem; }
+</style>
+{% endblock %}
+
+{% from "_hora.html" import select_hora %}
+{% block content %}
+<div class="mb-3"><a href="{{ url_for('hotel') }}" class="btn btn-light-soft btn-sm"><i class="bi bi-arrow-left me-1"></i>Hotel</a></div>
+
+{% if vacinas_atrasadas and e.status in ('solicitado', 'reservado', 'hospedado') %}
+<div class="alert alert-warning py-2 small"><i class="bi bi-shield-exclamation me-1"></i><b>Vacinas atrasadas:</b>
+  {% for v in vacinas_atrasadas %}{{ v.vacina }}{% if not loop.last %}, {% endif %}{% endfor %}</div>
+{% endif %}
+
+<div class="card mb-3">
+  <div class="card-body">
+    <div class="hero-h">
+      <span class="foto">{% if foto_v %}<img src="{{ url_for('portal_foto_pet', id_animal=e.id_animal, v=foto_v) }}" alt="">{% else %}<i class="bi bi-heart-fill"></i>{% endif %}</span>
+      <div class="flex-grow-1">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <h2 class="h4 mb-0">{{ e.animal|title }}</h2>
+          <span class="pill {{ e.status_classe }}">{{ e.status_label }}</span>
+          {% if e.origem == 'portal' %}<span class="pill pill-gray"><i class="bi bi-phone"></i>Pedido pelo portal{% if e.pedido_em %} em {{ e.pedido_em }}{% endif %}</span>{% endif %}
+          {% if e.atrasado %}<span class="pill pill-red"><i class="bi bi-exclamation-triangle"></i>{{ 'Check-in atrasado' if e.status == 'reservado' else 'Passou da saída' }}</span>{% endif %}
+        </div>
+        <div class="text-muted small">{{ e.especie }}{% if e.raca %} · {{ e.raca }}{% endif %} ·
+          <a href="{{ url_for('cliente', id_cliente=e.id_cliente) }}">{{ e.cliente }}</a>
+          {% if e.fone %} · {{ e.fone }}{% endif %}</div>
+        <div class="mt-2 d-flex flex-wrap gap-3 small">
+          <span><i class="bi bi-box-arrow-in-right text-azul"></i> Entrada <b>{{ e.entrada }}</b>{% if e.entrada_hora %} {{ e.entrada_hora }}{% endif %}{% if e.check_in %} <span class="text-muted">(check-in {{ e.check_in }})</span>{% endif %}</span>
+          <span><i class="bi bi-box-arrow-right text-azul"></i> Saída <b>{{ e.saida }}</b>{% if e.saida_hora %} {{ e.saida_hora }}{% endif %}{% if e.check_out %} <span class="text-muted">(check-out {{ e.check_out }})</span>{% endif %}</span>
+          <span><i class="bi bi-house text-azul"></i> {{ e.acomodacao }}</span>
+          <span><i class="bi bi-cash text-azul"></i> {{ e.diarias }} diária(s) × R$ {{ brl(e.diaria) }}{% if e.extras %} + R$ {{ brl(e.extras) }}{% endif %} = <b>R$ {{ brl(e.total_previsto) }}</b></span>
+        </div>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        {% if e.status == 'reservado' %}
+        <form method="post" action="{{ url_for('hotel_acao', estadia_id=e.id, acao='checkin') }}"><button class="btn btn-success"><i class="bi bi-box-arrow-in-right me-1"></i>Fazer check-in</button></form>
+        {% elif e.status == 'hospedado' %}
+        <form method="post" action="{{ url_for('hotel_acao', estadia_id=e.id, acao='checkout') }}"
+              onsubmit="return confirm('Fazer o check-out e gerar o ticket com as diárias até hoje?')">
+          <button class="btn btn-success"><i class="bi bi-box-arrow-right me-1"></i>Check-out e cobrar</button></form>
+        {% endif %}
+        {% if e.status in ('reservado', 'hospedado') %}
+        <a href="{{ url_for('hotel_editar', estadia_id=e.id) }}" class="btn btn-light-soft"><i class="bi bi-pencil me-1"></i>Editar</a>
+        {% endif %}
+        {% if e.status == 'reservado' %}
+        <form method="post" action="{{ url_for('hotel_acao', estadia_id=e.id, acao='cancelar') }}" onsubmit="return confirm('Cancelar esta reserva?')">
+          <button class="btn btn-outline-danger"><i class="bi bi-x-lg me-1"></i>Cancelar</button></form>
+        {% endif %}
+        {% if e.ticket_id %}<a href="{{ url_for('ver_ticket', ticket_id=e.ticket_id) }}" class="btn btn-light-soft"><i class="bi bi-receipt me-1"></i>Ver ticket</a>{% endif %}
+      </div>
+    </div>
+    {% if e.status == 'solicitado' %}
+    <div class="mt-3 p-3 rounded-3" style="background:var(--soft)">
+      <div class="fw-semibold mb-2"><i class="bi bi-hourglass-split me-1"></i>Pedido aguardando aprovação</div>
+      <div class="d-flex flex-wrap gap-2 align-items-start">
+        <form method="post" action="{{ url_for('hotel_acao', estadia_id=e.id, acao='aprovar') }}" class="d-flex flex-wrap gap-2 align-items-center m-0">
+          <select name="acomodacao" class="form-select form-select-sm" style="max-width:280px" {% if livres_pedido %}required{% endif %}>
+            {% if livres_pedido %}<option value="">Escolha a acomodação…</option>{% endif %}
+            {% for q in livres_pedido %}<option value="{{ q.id }}">{{ q.name }} · {{ q.kind }} {{ q.size }} · R$ {{ brl(q.daily_rate) }}</option>{% endfor %}
+            <option value="depois">Definir depois</option>
+          </select>
+          <input name="diaria" class="form-control form-control-sm" style="max-width:130px" inputmode="decimal" placeholder="Diária (opcional)" title="Deixe em branco para usar a diária da acomodação">
+          <button class="btn btn-sm btn-success"><i class="bi bi-check2 me-1"></i>Aprovar</button>
+        </form>
+        <form method="post" action="{{ url_for('hotel_acao', estadia_id=e.id, acao='recusar') }}" class="d-flex flex-wrap gap-2 m-0">
+          <input name="motivo" class="form-control form-control-sm" style="min-width:240px" maxlength="500" placeholder="Motivo da recusa (opcional, o tutor vê)">
+          <button class="btn btn-sm btn-outline-danger" onclick="return confirm('Recusar este pedido?')"><i class="bi bi-x-lg me-1"></i>Recusar</button>
+        </form>
+      </div>
+      {% if not livres_pedido %}<div class="small text-danger mt-1">Nenhuma acomodação livre no período.</div>{% endif %}
+    </div>
+    {% elif e.status == 'recusado' %}
+    <div class="alert alert-danger mt-3 mb-0 py-2 small"><i class="bi bi-x-circle me-1"></i>Pedido recusado{% if e.decidido_em %} em {{ e.decidido_em }}{% endif %}{% if e.decidido_por %} por {{ e.decidido_por }}{% endif %}.
+      {% if e.motivo_recusa %}Motivo: {{ e.motivo_recusa }}{% endif %}</div>
+    {% elif e.origem == 'portal' and e.decidido_por %}
+    <div class="small text-muted mt-2"><i class="bi bi-check2-circle"></i> Pedido aprovado{% if e.decidido_em %} em {{ e.decidido_em }}{% endif %} · {{ e.decidido_por }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<style>
+  .tarefa { display: flex; align-items: center; gap: .7rem; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+  .tarefa + .tarefa { margin-top: .45rem; }
+  .tarefa .hora { font: 600 1rem 'JetBrains Mono', monospace; min-width: 54px; }
+  .tarefa.feita { opacity: .65; }
+  .tarefa.feita .hora { text-decoration: line-through; }
+  .tarefa.atrasada { border-color: var(--red); background: var(--red-bg); }
+  .tarefa .ic-t { width: 34px; height: 34px; border-radius: 10px; background: rgba(var(--acc-rgb), .18); color: var(--primary);
+    display: flex; align-items: center; justify-content: center; flex: none; }
+  .chip-h { display: inline-flex; align-items: center; gap: .3rem; padding: .25rem .6rem; border-radius: 99px; background: rgba(var(--acc-rgb), .18);
+    font: 600 .8rem 'JetBrains Mono', monospace; }
+  .chip-h button { border: none; background: none; padding: 0; line-height: 1; color: inherit; }
+</style>
+
+<div class="card mb-3" id="cuidados">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-alarm me-2 text-azul"></i>Cuidados programados</span>
+    <span class="small text-muted">Comida, remédio e rotina com horário. A equipe vê a lista do dia no painel do hotel.</span>
+  </div>
+  <div class="card-body">
+    <div class="row g-3">
+      <div class="col-lg-5">
+        {% if e.status in ('reservado', 'hospedado') %}
+        <form method="post" action="{{ url_for('hotel_acao', estadia_id=e.id, acao='cuidados') }}" id="formCuidado" class="d-grid gap-2">
+          <div class="tipos-d">
+            {% for k, n, i in tipos_cuidado %}
+            <label><input type="radio" name="tipo" value="{{ k }}" {% if loop.first %}checked{% endif %}><span><i class="bi {{ i }}"></i>{{ n }}</span></label>
+            {% endfor %}
+          </div>
+          <input name="descricao" class="form-control" required placeholder="O quê e quanto. Ex.: Ração Golden 150 g · Apoquel 16 mg, 1 comprimido">
+          <div>
+            <label class="form-label mb-1">Horários</label>
+            <div class="d-flex gap-2">
+              {{ select_hora('', '', id='novoHorario', classe='form-select', vazio='Escolha o horário') }}
+              <button type="button" class="btn btn-light-soft" id="addHorario"><i class="bi bi-plus-lg"></i></button>
+            </div>
+            <div class="d-flex flex-wrap gap-1 mt-2" id="chipsHorarios"></div>
+            <div class="d-flex flex-wrap gap-1 mt-2 small">
+              <span class="text-muted me-1">Rápido:</span>
+              <button type="button" class="btn btn-xs btn-light-soft" data-preset="08:00">1x ao dia</button>
+              <button type="button" class="btn btn-xs btn-light-soft" data-preset="08:00,18:00">2x ao dia</button>
+              <button type="button" class="btn btn-xs btn-light-soft" data-preset="08:00,14:00,20:00">3x ao dia</button>
+              <button type="button" class="btn btn-xs btn-light-soft" data-preset="06:00,14:00,22:00">a cada 8 h</button>
+              <button type="button" class="btn btn-xs btn-light-soft" data-preset="08:00,20:00">a cada 12 h</button>
+            </div>
+          </div>
+          <input name="obs" class="form-control form-control-sm" placeholder="Observação (opcional): ex.: dar junto com a comida">
+          <button class="btn btn-success"><i class="bi bi-alarm me-1"></i>Programar</button>
+        </form>
+        {% endif %}
+        {% if cuidados %}
+        <div class="mt-3">
+          <div class="form-label">Programação</div>
+          {% for c in cuidados %}
+          <div class="d-flex align-items-start gap-2 py-2" style="border-top:1px solid var(--line)">
+            <i class="bi {{ c.icone }} text-azul mt-1"></i>
+            <div class="flex-grow-1">
+              <div class="fw-semibold">{{ c.descricao }}</div>
+              <div class="d-flex flex-wrap gap-1 mt-1">{% for h in c.horarios %}<span class="chip-h">{{ h }}</span>{% endfor %}</div>
+              {% if c.obs %}<div class="small text-muted mt-1">{{ c.obs }}</div>{% endif %}
+            </div>
+            {% if e.status in ('reservado', 'hospedado') %}
+            <form method="post" action="{{ url_for('hotel_cuidado_remover', item_id=c.id) }}" onsubmit="return confirm('Remover este cuidado da programação?')">
+              <button class="btn btn-xs btn-light-soft" title="Remover"><i class="bi bi-trash"></i></button></form>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      <div class="col-lg-7">
+        <div class="form-label">Hoje</div>
+        {% if e.status != 'hospedado' %}
+        <div class="empty-state py-3"><i class="bi bi-alarm"></i>{{ 'A lista do dia começa no check-in.' if e.status == 'reservado' else 'Hospedagem encerrada.' }}</div>
+        {% elif tarefas %}
+          {% for t in tarefas %}
+          <div class="tarefa {{ 'feita' if t.feito else 'atrasada' if t.atrasado else '' }}">
+            <span class="hora">{{ t.horario }}</span>
+            <span class="ic-t"><i class="bi {{ t.icone }}"></i></span>
+            <div class="flex-grow-1" style="min-width:0">
+              <div class="fw-semibold">{{ t.descricao }}</div>
+              <div class="small text-muted">{{ t.tipo_label }}{% if t.obs %} · {{ t.obs }}{% endif %}
+                {% if t.feito %} · feito às {{ t.feito_as }}{% if t.feito_por %} por {{ t.feito_por }}{% endif %}
+                {% elif t.atrasado %} · <b class="text-danger">atrasado</b>{% endif %}</div>
+            </div>
+            <form method="post" action="{{ url_for('hotel_tarefa', item_id=t.item_id, acao='desfazer' if t.feito else 'feito') }}" class="m-0">
+              <input type="hidden" name="horario" value="{{ t.horario }}">
+              <input type="hidden" name="avisar" value="1">
+              <input type="hidden" name="voltar" value="{{ url_for('hotel_estadia', estadia_id=e.id) }}#cuidados">
+              {% if t.feito %}<button class="btn btn-xs btn-light-soft" title="Desfazer"><i class="bi bi-arrow-counterclockwise"></i></button>
+              {% else %}<button class="btn btn-sm btn-success"><i class="bi bi-check2 me-1"></i>Feito</button>{% endif %}
+            </form>
+          </div>
+          {% endfor %}
+          <div class="small text-muted mt-2"><i class="bi bi-phone"></i> Ao marcar "Feito", o tutor vê no diário do portal (ex.: "Tomou: Apoquel 16 mg").</div>
+        {% else %}
+        <div class="empty-state py-3"><i class="bi bi-alarm"></i>Nada programado para hoje.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const f = document.getElementById('formCuidado');
+    if (!f) return;
+    const chips = document.getElementById('chipsHorarios'), sel = document.getElementById('novoHorario');
+    const lista = new Set();
+    function desenhar() {
+      chips.innerHTML = '';
+      [...lista].sort().forEach(h => {
+        const c = document.createElement('span'); c.className = 'chip-h';
+        c.innerHTML = h + ' <button type="button" title="Tirar">&times;</button><input type="hidden" name="horarios" value="' + h + '">';
+        c.querySelector('button').onclick = () => { lista.delete(h); desenhar(); };
+        chips.appendChild(c);
+      });
+    }
+    document.getElementById('addHorario').onclick = () => { if (sel.value) { lista.add(sel.value); sel.value = ''; desenhar(); } };
+    sel.addEventListener('change', () => { if (sel.value) { lista.add(sel.value); sel.value = ''; desenhar(); } });
+    document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => { lista.clear(); b.dataset.preset.split(',').forEach(h => lista.add(h)); desenhar(); });
+    f.addEventListener('submit', ev => { if (!lista.size) { ev.preventDefault(); alert('Escolha pelo menos um horário.'); } });
+  })();
+</script>
+
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-header"><i class="bi bi-clipboard2-check me-2 text-azul"></i>Checklist</div>
+      <div class="card-body d-grid gap-3">
+        {% for k, ico, v in [('Alimentação', 'bi-egg-fried', e.feeding), ('Medicação', 'bi-capsule', e.medication),
+                              ('Pertences', 'bi-bag-heart', e.belongings), ('Comportamento', 'bi-emoji-smile', e.behavior),
+                              ('Observações', 'bi-chat-left-text', e.notes)] %}
+        <div class="check-item"><div class="k"><i class="bi {{ ico }}"></i>{{ k }}</div><div class="v">{{ v or '—' }}</div></div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span><i class="bi bi-journal-heart me-2 text-azul"></i>Diário do hotel</span>
+        <span class="small text-muted">O tutor acompanha pelo portal, com fotos</span>
+      </div>
+      {% if e.status in ('reservado', 'hospedado') %}
+      <form method="post" enctype="multipart/form-data" action="{{ url_for('hotel_acao', estadia_id=e.id, acao='diario') }}"
+            class="card-body d-grid gap-2" style="border-bottom:1px solid var(--line)">
+        <div class="tipos-d">
+          {% for k, n, i in tipos %}
+          <label><input type="radio" name="tipo" value="{{ k }}" {% if loop.first %}checked{% endif %}><span><i class="bi {{ i }}"></i>{{ n }}</span></label>
+          {% endfor %}
+        </div>
+        <textarea name="texto" rows="2" class="form-control" placeholder="Ex.: Comeu tudo no café da manhã e brincou bastante no pátio!"></textarea>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+          <input type="file" name="foto" accept="image/*" class="form-control form-control-sm" style="max-width:300px">
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" name="visivel" value="1" id="visivel" checked>
+            <label class="form-check-label small" for="visivel">Tutor vê no portal</label>
+          </div>
+          <button class="btn btn-success btn-sm ms-auto"><i class="bi bi-plus-lg me-1"></i>Registrar</button>
+        </div>
+      </form>
+      {% endif %}
+      <div class="card-body">
+        {% if diario %}
+        <ul class="tl">
+          {% for d in diario %}
+          <li>
+            <span class="ic"><i class="bi {{ d.icone }}"></i></span>
+            <div class="box">
+              <div class="d-flex justify-content-between gap-2 flex-wrap">
+                <b>{{ d.tipo }}</b>
+                <span class="small text-muted">{{ d.quando }}{% if d.autor %} · {{ d.autor }}{% endif %}
+                  {% if not d.visivel %}<span class="pill pill-gray ms-1"><i class="bi bi-eye-slash"></i>só equipe</span>{% endif %}</span>
+              </div>
+              {% if d.texto %}<div style="white-space:pre-line">{{ d.texto }}</div>{% endif %}
+              {% if d.tem_foto %}<a href="{{ url_for('portal_hotel_foto', log_id=d.id) }}" target="_blank"><img src="{{ url_for('portal_hotel_foto', log_id=d.id) }}" alt="Foto do diário" loading="lazy"></a>{% endif %}
+              <form method="post" action="{{ url_for('hotel_diario_apagar', log_id=d.id) }}" class="text-end mt-1" onsubmit="return confirm('Apagar este registro?')">
+                <button class="btn btn-xs btn-light-soft"><i class="bi bi-trash"></i></button></form>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div class="empty-state py-4"><i class="bi bi-journal-heart"></i>Nenhum registro ainda. Conte como foi o dia do {{ e.animal|title }}!</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

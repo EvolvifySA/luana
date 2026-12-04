@@ -186,6 +186,11 @@
     </div>
   </div>
 
+  {% with uso_card=true, uso_titulo="Medicamentos e materiais usados",
+          uso_ajuda="O que saiu do Estoque da clínica nesta consulta (ex.: Dipirona 2,5 ml, 1 seringa). Ao salvar, o sistema dá baixa; se editar depois, ele ajusta a diferença. Cancelar a consulta devolve ao estoque." %}
+  {% include "_uso_estoque.html" %}
+  {% endwith %}
+
   <div class="d-flex justify-content-between gap-2 mb-4 flex-wrap">
     <a href="{{ url_for('cliente', id_cliente=id_cliente, animal=id_animal, secao='consultas') }}" class="btn btn-light-soft">
       <i class="bi bi-arrow-left me-1"></i>Cancelar

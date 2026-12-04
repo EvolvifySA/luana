@@ -78,6 +78,21 @@ def register_gestao_routes(app, periodo_request):
             flash("Não foi possível apagar o agendamento.", "danger")
         return _voltar(url_for("agendamentos"))
 
+    @app.route("/retornos/<vacina_id>/recusado", methods=["POST"])
+    def retorno_recusado(vacina_id):
+        from flask import session
+        u = session.get("usuario") or {}
+        try:
+            gestao_db.recusar_retorno_vacina(vacina_id, u.get("nome") or u.get("username") or "",
+                                             request.form.get("motivo"))
+            flash("Anotado: o cliente não quer fazer. O retorno saiu da lista e dos lembretes.", "success")
+        except ValueError as e:
+            flash(str(e), "warning")
+        except Exception:
+            log.exception("retornos: falha ao marcar recusa")
+            flash("Não foi possível marcar agora.", "danger")
+        return _voltar(url_for("dashboard"))
+
     # ─── Contas a pagar ───────────────────────────────────────────────────────
     @app.route("/financeiro/contas", methods=["POST"])
     def conta_nova():
@@ -118,3 +133,57 @@ def register_gestao_routes(app, periodo_request):
             log.exception("contas: falha ao apagar")
             flash("Não foi possível apagar a conta.", "danger")
         return _voltar(url_for("financeiro") + "#contas")
+
+    # ─── Fornecedores ─────────────────────────────────────────────────────────
+    @app.route("/financeiro/fornecedores", methods=["GET", "POST"])
+    def fornecedores():
+        editar = request.args.get("editar") or ""
+        form = gestao_db.get_fornecedor(editar) if editar else None
+        if request.method == "POST":
+            try:
+                gestao_db.salvar_fornecedor(request.form, request.form.get("id") or None)
+                flash("Fornecedor salvo.", "success")
+                return redirect(url_for("fornecedores"))
+            except ValueError as e:
+                flash(str(e), "warning")
+                form = request.form.to_dict()
+            except Exception:
+                log.exception("fornecedores: falha ao salvar")
+                flash("Não foi possível salvar o fornecedor.", "danger")
+                form = request.form.to_dict()
+        try:
+            lista = gestao_db.listar_fornecedores(incluir_inativos=True)
+        except Exception:
+            log.exception("fornecedores: falha ao listar")
+            flash("Não foi possível carregar os fornecedores.", "danger")
+            lista = []
+        return render_template("fornecedores.html", lista=lista, form=form or {},
+                               cat_despesa=gestao_db.CATEGORIAS_DESPESA)
+
+    @app.route("/financeiro/fornecedores/<forn_id>/ativo", methods=["POST"])
+    def fornecedor_alternar(forn_id):
+        try:
+            gestao_db.alternar_fornecedor(forn_id)
+        except Exception:
+            log.exception("fornecedores: falha ao ativar/desativar")
+            flash("Não foi possível alterar o fornecedor.", "danger")
+        return redirect(url_for("fornecedores"))
+
+    # ─── Recibo de pagamento (para assinar) ───────────────────────────────────
+    @app.route("/financeiro/contas/<conta_id>/recibo")
+    def conta_recibo(conta_id):
+        import config
+        r = gestao_db.dados_recibo(conta_id)
+        if not r:
+            flash("Conta não encontrada.", "warning")
+            return redirect(url_for("financeiro") + "#contas")
+        if not r["paga"]:
+            flash("O recibo sai depois que a conta é marcada como paga.", "info")
+            return redirect(url_for("financeiro") + "#contas")
+        try:
+            from .aparencia import nome_clinica
+            clinica_nome = nome_clinica()
+        except Exception:
+            clinica_nome = config.CLINICA.get("nome") or ""
+        return render_template("recibo.html", r=r, clinica=config.CLINICA, clinica_nome=clinica_nome,
+                               vias=["Via da clínica", "Via de quem recebeu"])

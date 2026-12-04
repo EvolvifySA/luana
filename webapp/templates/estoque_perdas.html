@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% block title %}Perdas e baixas · {{ S.modulo }}{% endblock %}
+{% block topbar_title %}Perdas e baixas{% endblock %}
+{% block topbar_sub %}{{ S.modulo }} · {{ de|data_br }} a {{ ate|data_br }}{% endblock %}
+
+{% block head %}
+<style>
+  .kpi .rot { color: var(--muted); font-size: .76rem; font-weight: 600; }
+  .kpi .val { font-family: Sora, Inter, sans-serif; font-size: 1.45rem; font-weight: 600; line-height: 1.2; }
+  .kpi .sub { color: var(--muted); font-size: .74rem; }
+  .per-chips { display: flex; gap: .35rem; flex-wrap: wrap; }
+  .per-chips a { font-size: .76rem; font-weight: 600; padding: .3rem .7rem; border-radius: 20px; border: 1px solid var(--line);
+    color: var(--ink); background: var(--card); text-decoration: none; }
+  .per-chips a.on { background: rgba(var(--acc-rgb), .18); border-color: var(--acc); color: var(--primary); }
+  .mot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .8rem; padding: .55rem 0; border-top: 1px solid var(--line); }
+  .mot:first-child { border-top: 0; padding-top: 0; }
+  .mot .barra { grid-column: 1 / -1; height: 7px; border-radius: 5px; background: var(--soft); overflow: hidden; }
+  .mot .barra span { display: block; height: 100%; border-radius: 5px; }
+  .mot .n { color: var(--muted); font-size: .74rem; font-weight: 500; }
+  .mes-chart { display: flex; align-items: flex-end; gap: 6px; height: 170px; padding-top: 18px; }
+  .mes-chart .c { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; min-width: 0; }
+  .mes-chart .b { width: 70%; max-width: 46px; background: var(--red); opacity: .8; border-radius: 6px 6px 0 0; min-height: 2px; }
+  .mes-chart .v { font-size: .62rem; color: var(--muted); font-weight: 700; white-space: nowrap; }
+  .mes-chart .l { font-size: .68rem; color: var(--muted); }
+  .tb-perdas td, .tb-perdas th { white-space: nowrap; }
+  .tb-perdas td.wrap { white-space: normal; min-width: 180px; }
+  .mot-pill { display: inline-flex; align-items: center; gap: .3rem; font-size: .72rem; font-weight: 600; padding: .2rem .55rem;
+    border-radius: 20px; background: var(--soft); }
+  .mot-pill i { color: var(--c); }
+</style>
+{% endblock %}
+
+{% block content %}
+{% include S.abas %}
+{% include "estoque_perdas_nav.html" %}
+
+<form method="get" class="card mb-3">
+  <div class="card-body d-flex flex-wrap gap-2 align-items-end">
+    <div><label class="form-label small mb-1">De</label><input type="date" name="de" value="{{ de }}" class="form-control form-control-sm"></div>
+    <div><label class="form-label small mb-1">Até</label><input type="date" name="ate" value="{{ ate }}" class="form-control form-control-sm"></div>
+    <button class="btn btn-sm btn-primary"><i class="bi bi-funnel me-1"></i>Filtrar</button>
+    <span class="flex-grow-1"></span>
+    <a href="{{ url_for(S.ep_csv, de=de, ate=ate) }}" class="btn btn-sm btn-light-soft"><i class="bi bi-filetype-csv me-1"></i>Exportar CSV</a>
+    <a href="{{ url_for(S.ep_print, de=de, ate=ate) }}" target="_blank" class="btn btn-sm btn-light-soft"><i class="bi bi-printer me-1"></i>Imprimir</a>
+    <a href="{{ url_for(S.ep_lancar) }}" class="btn btn-sm btn-danger"><i class="bi bi-trash3 me-1"></i>Lançar perda</a>
+  </div>
+  <div class="card-body pt-0">
+    <div class="per-chips">
+      {% for rot, i, f in rapidos %}
+      <a href="{{ url_for(S.ep_rel, de=i.isoformat(), ate=f.isoformat()) }}" class="{{ 'on' if de == i.isoformat() and ate == f.isoformat() }}">{{ rot }}</a>
+      {% endfor %}
+    </div>
+  </div>
+</form>
+
+<div class="row g-2 mb-3">
+  <div class="col-6 col-lg-3"><div class="card h-100 kpi"><div class="card-body py-2 px-3">
+    <div class="rot"><i class="bi bi-cash-stack me-1"></i>Perdido no período</div>
+    <div class="val text-danger">R$ {{ rel.total_txt }}</div>
+    <div class="sub">pelo custo{% if rel.sem_custo %} · {{ rel.sem_custo }} sem custo cadastrado{% endif %}</div>
+  </div></div></div>
+  <div class="col-6 col-lg-3"><div class="card h-100 kpi"><div class="card-body py-2 px-3">
+    <div class="rot"><i class="bi bi-box-arrow-up me-1"></i>Quantidade baixada</div>
+    <div class="val">{{ rel.n }} <span style="font-size:.85rem;font-weight:500">lançamento{{ 's' if rel.n != 1 }}</span></div>
+    <div class="sub">{{ rel.qtd_unidades|join(' · ') or 'nada no período' }}</div>
+  </div></div></div>
+  <div class="col-6 col-lg-3"><a class="card h-100 kpi text-reset text-decoration-none" href="#risco"><div class="card-body py-2 px-3">
+    <div class="rot"><i class="bi bi-calendar-x me-1"></i>Vencidos ainda no estoque</div>
+    <div class="val {{ 'text-danger' if risco.vencidos }}">{{ risco.vencidos|length }}</div>
+    <div class="sub">R$ {{ risco.valor_vencidos_txt }} parados</div>
+  </div></a></div>
+  <div class="col-6 col-lg-3"><a class="card h-100 kpi text-reset text-decoration-none" href="#risco"><div class="card-body py-2 px-3">
+    <div class="rot"><i class="bi bi-hourglass-split me-1"></i>Vencem em 30 dias</div>
+    <div class="val {{ 'text-warning' if risco.vencendo }}">{{ risco.vencendo|length }}</div>
+    <div class="sub">R$ {{ risco.valor_vencendo_txt }} em risco</div>
+  </div></a></div>
+</div>
+{% if rel.sobras %}
+<div class="text-muted small mb-3" style="margin-top:-.4rem"><i class="bi bi-plus-circle me-1 text-success"></i>Sobras encontradas no inventário: R$ {{ rel.total_sobras_txt }} ({{ rel.sobras|length }} item{{ 's' if rel.sobras|length != 1 }}). Perda líquida: <strong>R$ {{ rel.liquido_txt }}</strong>.</div>
+{% endif %}
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi bi-pie-chart me-2 text-azul"></i>Por motivo</div>
+      <div class="card-body">
+        {% for m in rel.motivos %}
+        <div class="mot">
+          <div class="fw-semibold small"><i class="bi {{ m.icone }} me-1" style="color:{{ m.cor }}"></i>{{ m.rotulo }} <span class="n">· {{ m.n }} lanç.</span></div>
+          <div class="fw-bold small text-end">R$ {{ m.valor_txt }} <span class="n">{{ '%.0f'|format(m.pct) }}%</span></div>
+          <div class="barra"><span style="width:{{ '%.1f'|format(m.pct) }}%;background:{{ m.cor }}"></span></div>
+        </div>
+        {% else %}
+        <div class="empty-state py-3"><i class="bi bi-emoji-smile"></i>Nenhuma perda no período.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi bi-bar-chart me-2 text-azul"></i>Por mês (R$)</div>
+      <div class="card-body">
+        {% set ms = rel.meses[-12:] %}
+        <div class="mes-chart">
+          {% for m in ms %}
+          <div class="c" title="{{ m.rotulo }}: R$ {{ m.valor_txt }} ({{ m.n }} lançamentos)">
+            <div class="v">{{ m.valor_txt if m.valor else '' }}</div>
+            <div class="b" style="height:{{ '%.1f'|format(m.pct * 0.8) }}%"></div>
+            <div class="l">{{ m.rotulo }}</div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header"><i class="bi bi-box-seam me-2 text-azul"></i>Por produto</div>
+  <div class="card-body p-0">
+    {% if rel.produtos %}
+    <div class="table-responsive">
+      <table class="table mb-0 tb-perdas">
+        <thead><tr><th>Produto</th><th class="text-end">Quantidade</th><th class="text-end">Valor (custo)</th><th>Motivos</th></tr></thead>
+        <tbody>
+        {% for p in rel.produtos %}
+        <tr><td class="wrap"><a href="{{ url_for(S.ep_produto, produto_id=p.id) }}" class="text-reset fw-semibold">{{ p.nome }}</a></td>
+          <td class="text-end">{{ p.qtd_txt }} {{ p.unidade }}</td><td class="text-end fw-semibold">R$ {{ p.valor_txt }}</td>
+          <td class="wrap small text-muted">{{ p.motivos }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<div class="empty-state py-4"><i class="bi bi-inbox"></i>Nenhuma perda no período.</div>{% endif %}
+  </div>
+</div>
+
+<div class="card mb-3" id="risco">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-exclamation-triangle me-2 text-danger"></i>Vencidos e vencendo (estoque atual)</span>
+    <span class="small text-muted">Valor em risco: <strong>R$ {{ risco.valor_vencidos_txt }}</strong> vencido · <strong>R$ {{ risco.valor_vencendo_txt }}</strong> em 30 dias</span>
+  </div>
+  <div class="card-body p-0">
+    {% set lista_risco = risco.vencidos + risco.vencendo %}
+    {% if lista_risco %}
+    <div class="table-responsive">
+      <table class="table mb-0 tb-perdas">
+        <thead><tr><th>Produto</th><th>Validade</th><th class="text-end">Em estoque</th><th class="text-end">Valor (custo)</th><th style="width:1%"></th></tr></thead>
+        <tbody>
+        {% for p in lista_risco %}
+        <tr>
+          <td class="wrap"><a href="{{ url_for(S.ep_produto, produto_id=p.id) }}" class="text-reset fw-semibold">{{ p.nome }}</a>{% if p.lote %}<div class="small text-muted">Lote {{ p.lote }}</div>{% endif %}</td>
+          <td>{% if p.validade == 'vencido' %}<span class="pill pill-red"><i class="bi bi-calendar-x"></i>{{ p.validade_txt }}</span>
+              <div class="small text-muted">venceu há {{ -p.dias_validade }} dia{{ 's' if -p.dias_validade != 1 }}</div>
+              {% else %}<span class="pill pill-amber"><i class="bi bi-hourglass-split"></i>{{ p.validade_txt }}</span>
+              <div class="small text-muted">{{ 'vence hoje' if p.dias_validade == 0 else 'em ' ~ p.dias_validade ~ ' dia' ~ ('s' if p.dias_validade != 1 else '') }}</div>{% endif %}</td>
+          <td class="text-end">{{ p.qtd_txt }} {{ p.unidade }}</td>
+          <td class="text-end fw-semibold">{{ ('R$ ' ~ p.valor_txt) if p.valor_txt else '—' }}</td>
+          <td class="text-end">
+            {% if p.validade == 'vencido' %}
+            <form method="post" action="{{ url_for(S.ep_vencido, produto_id=p.id) }}" class="m-0"
+                  onsubmit='return confirm({{ ("Dar baixa como vencido em " ~ p.qtd_txt ~ " " ~ p.unidade ~ " de " ~ p.nome ~ "?\n\nO saldo do produto fica zerado e a perda entra no relatório.")|tojson }})'>
+              <button class="btn btn-xs btn-danger text-nowrap"><i class="bi bi-trash3 me-1"></i>Dar baixa como vencido</button>
+            </form>
+            {% else %}
+            <a href="{{ url_for(S.ep_lancar, produto=p.id) }}" class="btn btn-xs btn-light-soft text-nowrap">Lançar perda</a>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<div class="empty-state py-4"><i class="bi bi-check2-circle"></i>Nada vencido nem vencendo nos próximos 30 dias.</div>{% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center"><span><i class="bi bi-list-ul me-2 text-azul"></i>Lançamentos</span><span class="small text-muted">{{ rel.n + rel.sobras|length }}</span></div>
+  <div class="card-body p-0">
+    {% if rel.lancamentos %}
+    <div class="table-responsive">
+      <table class="table mb-0 tb-perdas">
+        <thead><tr><th>Data</th><th>Produto</th><th>Motivo</th><th class="text-end">Qtd.</th><th class="text-end">Valor</th><th>Observação</th><th>Lançado por</th></tr></thead>
+        <tbody>
+        {% for m in rel.lancamentos %}
+        <tr>
+          <td class="small">{{ m.quando }}</td>
+          <td class="wrap"><a href="{{ url_for(S.ep_produto, produto_id=m.produto_id) }}" class="text-reset">{{ m.produto }}</a></td>
+          <td><span class="mot-pill" style="--c:{{ m.cor }}"><i class="bi {{ m.motivo_icone }}"></i>{{ m.motivo_rotulo }}</span></td>
+          <td class="text-end {{ 'text-success' if m.sobra }}">{{ '+' if m.sobra else '−' }}{{ m.qtd_txt }} {{ m.unidade }}</td>
+          <td class="text-end fw-semibold {{ 'text-success' if m.sobra }}">{{ ('R$ ' ~ m.valor_txt) if m.valor_txt else '—' }}</td>
+          <td class="wrap small text-muted">{{ m.obs }}</td>
+          <td class="small">{{ m.por or '—' }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<div class="empty-state py-4"><i class="bi bi-inbox"></i>Nenhum lançamento no período.</div>{% endif %}
+  </div>
+</div>
+{% endblock %}

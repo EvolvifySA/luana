@@ -28,6 +28,7 @@
 </style>
 {% endblock %}
 
+{% from "_hora.html" import select_hora %}
 {% block conteudo %}
 <div class="card">
   {% if animais %}
@@ -56,7 +57,7 @@
       </div>
       <div>
         <label for="hora">Horário aproximado <span class="muted" style="font-weight:400">(opcional)</span></label>
-        <input type="time" id="hora" name="hora" value="{{ form.hora }}" step="900">
+        {{ select_hora('hora', form.hora, id='hora', classe='', vazio='Tanto faz', de=6, ate=23) }}
         <div class="small muted" style="margin-top:.3rem">Um horário que fica bom para você. A veterinária confirma.</div>
       </div>
       <div>

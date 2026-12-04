@@ -33,9 +33,12 @@
     <button class="btn" type="submit">Receber código por e-mail</button>
   </form>
   <p class="small muted" style="margin:1rem 0 0">
-    Use o mesmo e-mail que você passou para a clínica. Se não tiver passado nenhum,
-    peça pelo WhatsApp para incluírem no seu cadastro.
+    Use o mesmo e-mail que você passou para a clínica.
   </p>
+  <a class="btn-sm" href="{{ url_for('portal_cpf') }}"
+     style="display:flex;justify-content:center;margin-top:.9rem;padding:.7rem;font-size:.9rem">
+    <i class="bi bi-person-vcard"></i> Não tenho e-mail cadastrado? Entrar com CPF
+  </a>
 {% endif %}
 </div>
 {% endblock %}
@@ -48,6 +51,6 @@
     c.value = c.value.replace(/\D/g, '').slice(0, 6);
     if (c.value.length === 6) f.requestSubmit();
   });
-  f.addEventListener('submit', () => { f.querySelector('.btn').disabled = true; });
+  f.addEventListener('submit', () => { f.querySelector('button.btn').disabled = true; });
 </script>
 {% endblock %}

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Pedidos de demonstração{% endblock %}
+{% block topbar_title %}Pedidos de demonstração{% endblock %}
+{% block topbar_sub %}Quem pediu demonstração pelo site do AtraVet{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+  <a href="{{ url_for('site_demo_pedidos') }}" class="btn btn-sm {{ 'btn-primary' if not filtro else 'btn-light-soft' }}">Todos</a>
+  {% for k, nome in STATUS.items() %}
+  <a href="{{ url_for('site_demo_pedidos', status=k) }}" class="btn btn-sm {{ 'btn-primary' if filtro == k else 'btn-light-soft' }}">{{ nome }} <span class="ms-1 opacity-75">{{ contagem[k] }}</span></a>
+  {% endfor %}
+  <a href="{{ url_for('site_inicio') }}" target="_blank" class="btn btn-sm btn-light-soft ms-auto"><i class="bi bi-box-arrow-up-right me-1"></i>Ver o site</a>
+</div>
+
+<div class="card">
+  {% if pedidos %}
+  <div class="list-group list-group-flush">
+    {% for p in pedidos %}
+    <div class="list-group-item p-3">
+      <div class="d-flex flex-wrap justify-content-between gap-3">
+        <div class="flex-grow-1" style="min-width:0">
+          <div class="fw-semibold">{{ p.name }}{% if p.company %} <span class="text-muted fw-normal">· {{ p.company }}</span>{% endif %}
+            <span class="pill {{ {'novo':'pill-amber','contatado':'pill-blue','agendado':'pill-green','descartado':'pill-gray'}.get(p.status, 'pill-gray') }} ms-1">{{ STATUS.get(p.status, p.status) }}</span>
+          </div>
+          <div class="text-muted" style="font-size:.82rem">
+            <i class="bi bi-clock-history"></i> {{ p.created_at.strftime('%d/%m/%Y %H:%M') if p.created_at }}
+            · <i class="bi bi-hospital"></i> {{ p.tipo_nome }}
+            {% if p.city or p.state %}· <i class="bi bi-geo-alt"></i> {{ p.city or '' }}{% if p.state %}/{{ p.state }}{% endif %}{% endif %}
+            {% if p.best_time %}· <i class="bi bi-alarm"></i> {{ p.best_time }}{% endif %}
+          </div>
+          <div class="mt-1" style="font-size:.88rem">
+            <i class="bi bi-whatsapp text-success"></i> {{ p.whatsapp | fone }}
+            {% if p.email %} · <i class="bi bi-envelope"></i> <a href="mailto:{{ p.email }}">{{ p.email }}</a>{% endif %}
+          </div>
+          {% if p.message %}<div class="mt-2 p-2 rounded" style="background:#f6f7f3;font-size:.88rem;white-space:pre-line">{{ p.message }}</div>{% endif %}
+          <div class="text-muted mt-2" style="font-size:.74rem">
+            <i class="bi bi-shield-check"></i> Consentimento em {{ p.consent_at.strftime('%d/%m/%Y %H:%M') if p.consent_at }}{% if p.ip %} · IP {{ p.ip }}{% endif %}
+            · Novidades: {{ 'sim' if p.marketing_opt_in else 'não' }}
+          </div>
+        </div>
+        <div class="d-flex flex-column gap-2" style="min-width:180px">
+          {% if p.whats_link %}<a class="btn btn-sm btn-success" href="{{ p.whats_link }}" target="_blank" rel="noopener"><i class="bi bi-whatsapp me-1"></i>Chamar no WhatsApp</a>{% endif %}
+          <form method="post" action="{{ url_for('site_demo_status', pedido_id=p.id, status=filtro or None) }}" class="d-flex gap-1">
+            <select name="status" class="form-select form-select-sm">
+              {% for k, nome in STATUS.items() %}<option value="{{ k }}" {% if p.status == k %}selected{% endif %}>{{ nome }}</option>{% endfor %}
+            </select>
+            <button class="btn btn-sm btn-light-soft" title="Salvar"><i class="bi bi-check2"></i></button>
+          </form>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="card-body text-center text-muted py-5"><i class="bi bi-inbox fs-2 d-block mb-2"></i>Nenhum pedido{% if filtro %} com esse status{% endif %} ainda.</div>
+  {% endif %}
+</div>
+{% endblock %}

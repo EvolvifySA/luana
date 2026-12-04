@@ -1,0 +1,40 @@
+{# Mini-gráficos da monitoração trans-operatória (um por parâmetro, cada um com a sua escala).
+   Usado na ficha da cirurgia e no relatório em PDF. Faixa verde = referência aproximada;
+   ponto vermelho = fora da faixa. Passe o mouse no ponto para ver hora e valor. #}
+{% macro graficos_svg(graficos) %}
+<div class="cg-grid">
+  {% for g in graficos %}
+  <figure class="cg">
+    <figcaption><b>{{ g.rotulo }}</b> <span class="cg-un">{{ g.unidade }}</span>
+      <span class="cg-ult">último: <b>{{ g.ultimo }}</b>{% if g.fora %} · <span class="cg-fora">{{ g.fora }} fora da faixa</span>{% endif %}</span></figcaption>
+    <svg viewBox="0 0 {{ g.w }} {{ g.h }}" width="100%" role="img" aria-label="{{ g.rotulo }} ao longo da cirurgia, de {{ g.x0 }} a {{ g.x1 }}">
+      <rect x="{{ g.l }}" y="{{ g.faixa.y1 }}" width="{{ g.w - g.l - g.r }}" height="{{ g.faixa.y2 - g.faixa.y1 }}" fill="rgba(22,163,74,.13)">
+        <title>Referência aproximada: {{ g.faixa.txt }} {{ g.unidade }}</title></rect>
+      {% for t in g.ticks %}
+      <line x1="{{ g.l }}" x2="{{ g.w - g.r }}" y1="{{ t.y }}" y2="{{ t.y }}" stroke="#94a3b8" stroke-opacity=".3" stroke-width="1"/>
+      <text x="{{ g.l - 5 }}" y="{{ t.y + 3 }}" text-anchor="end" font-size="9" style="fill:var(--muted,#64748b)">{{ t.rot }}</text>
+      {% endfor %}
+      {% if g.pontos|length > 1 %}<path d="{{ g.path }}" fill="none" stroke="#2563eb" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>{% endif %}
+      {% for p in g.pontos %}
+      <g><circle cx="{{ p.x }}" cy="{{ p.y }}" r="4" fill="{{ '#dc2626' if p.fora else '#2563eb' }}" style="stroke:var(--card,#fff)" stroke-width="2"/>
+        <circle cx="{{ p.x }}" cy="{{ p.y }}" r="10" fill="transparent"><title>{{ p.hora }} · {{ g.rotulo }} {{ p.v }} {{ g.unidade }}{{ ' (fora da faixa)' if p.fora }}</title></circle></g>
+      {% endfor %}
+      <text x="{{ g.l }}" y="{{ g.h - 6 }}" font-size="9" style="fill:var(--muted,#64748b)">{{ g.x0 }}</text>
+      {% if g.x1 != g.x0 %}<text x="{{ g.w - g.r }}" y="{{ g.h - 6 }}" text-anchor="end" font-size="9" style="fill:var(--muted,#64748b)">{{ g.x1 }}</text>{% endif %}
+    </svg>
+  </figure>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% macro graficos_css() %}
+<style>
+  .cg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .7rem; }
+  .cg { margin: 0; border: 1px solid var(--line, #ddd); border-radius: 12px; padding: .45rem .55rem .2rem; page-break-inside: avoid; break-inside: avoid; }
+  .cg figcaption { font-size: .78rem; display: flex; flex-wrap: wrap; gap: .3rem; align-items: baseline; }
+  .cg .cg-un { color: var(--muted, #666); font-size: .7rem; }
+  .cg .cg-ult { margin-left: auto; color: var(--muted, #666); font-size: .7rem; }
+  .cg .cg-fora { color: #dc2626; font-weight: 600; }
+  .cg svg { display: block; overflow: visible; }
+</style>
+{% endmacro %}

@@ -1,0 +1,115 @@
+{#
+  Escolher um profissional da Equipe num formulário (nome + CRMV).
+
+  {% from "_profissional.html" import campo_profissional %}
+  <div class="row g-3">
+    {{ campo_profissional('cirurgiao_nome', 'cirurgiao_crmv', 'Cirurgião(ã)', funcao=['cirurgiao','veterinario'],
+                          valor=form.cirurgiao_nome, crmv=form.cirurgiao_crmv) }}
+  </div>
+
+  * Gera duas colunas (nome e CRMV) para ficar dentro de um .row.
+  * A lista vem da Equipe (só ativos); quem tem a função pedida aparece primeiro.
+  * Escolheu da lista → o CRMV é preenchido sozinho e fica travado (para não digitar errado).
+  * Digitou um nome que não está na Equipe → o CRMV fica livre para escrever.
+  * campo_id (opcional): nome de um campo escondido que recebe o id do profissional escolhido
+    (vazio quando o nome é avulso). O servidor que não conhece o campo simplesmente o ignora.
+  * extras: lista de {nome, crmv} para sugerir também (ex.: nomes já usados antes).
+
+  Parâmetros: nome_campo, crmv_campo, rotulo, funcao (str ou lista), valor, crmv, campo_id,
+  obrigatorio, col_nome, col_crmv, extras, placeholder, mostrar_crmv (False = só o nome).
+#}
+{% macro campo_profissional(nome_campo, crmv_campo, rotulo, funcao=none, valor='', crmv='', campo_id=none,
+                            obrigatorio=false, col_nome='col-md-5', col_crmv='col-md-3', extras=none,
+                            placeholder='Escolha da equipe ou escreva o nome', mostrar_crmv=true) %}
+{%- set lista = profissionais(funcao) if profissionais is defined else [] -%}
+{%- set uid = 'prof_' ~ nome_campo|replace('[', '_')|replace(']', '_') -%}
+{%- set nomes = lista|map(attribute='nome')|list -%}
+<div class="{{ col_nome }}">
+  <label class="form-label" for="{{ uid }}">{{ rotulo }}{% if obrigatorio %} *{% endif %}</label>
+  <div class="input-group prof-grupo">
+    <span class="input-group-text"><i class="bi bi-person-vcard"></i></span>
+    <input type="text" id="{{ uid }}" name="{{ nome_campo }}" class="form-control prof-nome" list="{{ uid }}_lista"
+           maxlength="120" value="{{ valor or '' }}" placeholder="{{ placeholder }}" autocomplete="off"
+           {% if obrigatorio %}required{% endif %}
+           data-crmv="{{ uid }}_crmv" {% if campo_id %}data-id="{{ uid }}_id"{% endif %}>
+  </div>
+  <datalist id="{{ uid }}_lista">
+    {%- for p in lista %}<option value="{{ p.nome }}" data-crmv="{{ p.crmv }}" data-id="{{ p.id }}">{{ p.rotulo }}{% if p.crmv %} · {{ p.crmv }}{% endif %}</option>{% endfor -%}
+    {%- for e in (extras or []) if e.nome and e.nome not in nomes %}<option value="{{ e.nome }}" data-crmv="{{ e.crmv or '' }}" data-avulso="1">usado antes{% if e.crmv %} · {{ e.crmv }}{% endif %}</option>{% endfor -%}
+  </datalist>
+  {% if campo_id %}<input type="hidden" name="{{ campo_id }}" id="{{ uid }}_id" value="">{% endif %}
+  <div class="form-text prof-dica" id="{{ uid }}_dica">{% if not lista %}Cadastre a equipe em Recepção → Equipe para escolher da lista.{% endif %}</div>
+</div>
+{% if mostrar_crmv %}
+<div class="{{ col_crmv }}">
+  <label class="form-label" for="{{ uid }}_crmv">CRMV</label>
+  <input type="text" id="{{ uid }}_crmv" name="{{ crmv_campo }}" class="form-control prof-crmv" maxlength="40"
+         value="{{ crmv or '' }}" placeholder="ex.: CRMV-PB 0000">
+</div>
+{% else %}
+<input type="hidden" id="{{ uid }}_crmv" name="{{ crmv_campo }}" value="{{ crmv or '' }}">
+{% endif %}
+{{ _profissional_js() }}
+{% endmacro %}
+
+{# O script vai uma vez só por página, não importa quantos campos existam. #}
+{% macro _profissional_js() %}
+<script>
+(function () {
+  if (window.__profissionalJS) return;
+  window.__profissionalJS = true;
+  function achar(el) {
+    var dl = document.getElementById(el.getAttribute('list'));
+    if (!dl) return null;
+    var v = (el.value || '').trim().toLowerCase();
+    if (!v) return null;
+    var ops = dl.querySelectorAll('option');
+    for (var i = 0; i < ops.length; i++) {
+      if ((ops[i].value || '').trim().toLowerCase() === v) return ops[i];
+    }
+    return null;
+  }
+  function sincronizar(el, inicial) {
+    var crmv = document.getElementById(el.dataset.crmv);
+    var hid = el.dataset.id ? document.getElementById(el.dataset.id) : null;
+    var dica = document.getElementById(el.id + '_dica');
+    var op = achar(el);
+    var daEquipe = op && !op.dataset.avulso;
+    if (op) el.value = op.value;                       // corrige maiúsculas/minúsculas
+    if (hid) hid.value = daEquipe ? (op.dataset.id || '') : '';
+    if (crmv) {
+      if (daEquipe) {
+        if (op.dataset.crmv) { crmv.value = op.dataset.crmv; }
+        else if (!inicial && crmv.dataset.auto === '1') { crmv.value = ''; }
+        crmv.readOnly = !!op.dataset.crmv;
+        crmv.dataset.auto = op.dataset.crmv ? '1' : '';
+      } else {
+        if (op && op.dataset.crmv && !crmv.value) { crmv.value = op.dataset.crmv; }
+        else if (!inicial && crmv.dataset.auto === '1') { crmv.value = ''; }
+        crmv.readOnly = false;
+        crmv.dataset.auto = '';
+      }
+      crmv.classList.toggle('bg-body-secondary', crmv.readOnly);
+      crmv.title = crmv.readOnly ? 'Vem do cadastro da Equipe' : '';
+    }
+    if (dica && el.value.trim()) {
+      dica.innerHTML = daEquipe ? '<i class="bi bi-check2-circle text-success"></i> Da equipe' :
+        '<i class="bi bi-pencil"></i> Nome avulso (não está na Equipe): escreva o CRMV';
+    } else if (dica && el.list && el.list.options.length) {
+      dica.textContent = '';
+    }
+  }
+  function ligar(raiz) {
+    (raiz || document).querySelectorAll('input.prof-nome').forEach(function (el) {
+      if (el.dataset.ligado) return;
+      el.dataset.ligado = '1';
+      ['input', 'change'].forEach(function (ev) { el.addEventListener(ev, function () { sincronizar(el, false); }); });
+      sincronizar(el, true);
+    });
+  }
+  window.ligarCamposProfissional = ligar;
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { ligar(); });
+  else ligar();
+})();
+</script>
+{% endmacro %}

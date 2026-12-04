@@ -1,0 +1,95 @@
+{# Peças do relatório de comissões (usadas em comissoes.html e comissoes_minha.html). #}
+
+{% macro estilos() %}
+<style>
+  .com-tab td.num, .com-tab th.num { text-align: right; white-space: nowrap; }
+  .com-tab .sub { font-size: .74rem; color: var(--muted); }
+  .com-tab .regra { font-size: .74rem; color: var(--muted); max-width: 340px; }
+  .com-tab .pill { white-space: nowrap; }
+  .com-tab tfoot td { background: var(--soft); }
+  .com-chip { display: inline-flex; gap: .35rem; align-items: baseline; background: var(--soft); border: 1px solid var(--line);
+    border-radius: 10px; padding: .35rem .6rem; font-size: .78rem; }
+  .com-chip b { font-family: 'JetBrains Mono', monospace; font-size: .78rem; }
+  .com-val { font-weight: 700; white-space: nowrap; }
+  .stat .num.num-sm { font-size: 1.35rem; }
+  .com-filtro .form-control { max-width: 170px; }
+  @media (max-width: 767.98px) {
+    .com-tab thead { display: none; }
+    .com-tab, .com-tab tbody, .com-tab tr, .com-tab td { display: block; width: 100%; }
+    .com-tab tr { border-bottom: 1px solid var(--line); padding: .55rem .2rem; }
+    .com-tab td { border: none !important; padding: .15rem .6rem !important; text-align: left !important; }
+    .com-tab td[data-label]::before { content: attr(data-label) ": "; font-size: .72rem; font-weight: 600; color: var(--muted); }
+    .com-tab td.td-acoes { padding-top: .45rem !important; }
+    .com-tab tfoot tr { background: var(--soft); }
+    .com-filtro .form-control { max-width: none; }
+  }
+</style>
+{% endmacro %}
+
+{# Link para a origem da linha (ticket, cirurgia ou banho e tosa), respeitando as permissões. #}
+{% macro origem(l, editar=false) -%}
+{%- if l.origem == 'ticket' and l.ticket_id -%}
+  {%- if pode('atendimento') -%}
+  <a href="{{ url_for('editar_ticket', ticket_id=l.ticket_id) if editar else url_for('ver_ticket', ticket_id=l.ticket_id) }}" title="Abrir o ticket"><i class="bi bi-receipt"></i> {{ 'Corrigir ticket' if editar else 'Ticket' }}</a>
+  {%- else %}<span class="text-muted"><i class="bi bi-receipt"></i> Ticket</span>{%- endif -%}
+  {%- if l.caso_id and pode('cirurgia') %} · <a href="{{ url_for('cirurgia_ver', caso_id=l.caso_id) }}"><i class="bi bi-scissors"></i> Cirurgia</a>{% endif -%}
+{%- elif l.origem == 'cirurgia' -%}
+  {%- if pode('cirurgia') %}<a href="{{ url_for('cirurgia_ver', caso_id=l.caso_id) }}"><i class="bi bi-scissors"></i> Cirurgia</a>{% else %}<span class="text-muted"><i class="bi bi-scissors"></i> Cirurgia</span>{% endif -%}
+{%- elif l.origem == 'banho' -%}
+  {%- if pode('petshop') %}<a href="{{ url_for('petshop_servicos', dia=l.data.isoformat()) }}"><i class="bi bi-droplet-half"></i> Banho e tosa</a>{% else %}<span class="text-muted"><i class="bi bi-droplet-half"></i> Banho e tosa</span>{% endif -%}
+{%- endif -%}
+{%- endmacro %}
+
+{% macro extrato(itens, vazio='Nenhum item pago neste período.', mostrar_total=true) %}
+{% if itens %}
+<table class="table com-tab mb-0">
+  <thead><tr>
+    <th>Data</th><th>Pet / tutor</th><th>Descrição</th><th>Tipo</th><th class="num">Valor base</th><th>Regra aplicada</th><th class="num">Comissão</th>
+  </tr></thead>
+  <tbody>
+  {% for l in itens %}
+  <tr>
+    <td data-label="Data" class="text-nowrap">{{ l.data.strftime('%d/%m/%Y') }}</td>
+    <td data-label="Pet"><span class="fw-semibold">{{ (l.pet or '')|title }}</span>{% if l.tutor %}<div class="sub">{{ l.tutor|title }}</div>{% endif %}</td>
+    <td data-label="Descrição">{{ l.descricao }}{% if l.papel %} <span class="pill pill-soft">{{ l.papel }}</span>{% endif %}
+      <div class="sub">{{ origem(l) }}{% if l.qtd and l.qtd > 1 %} · {{ l.qtd }} un.{% endif %}{% if l.quem %} · {{ l.quem }}{% endif %}</div></td>
+    <td data-label="Tipo"><span class="pill pill-gray">{{ l.tipo_nome.split(' (')[0] }}</span></td>
+    <td data-label="Valor base" class="num">R$ {{ l.base|reais }}{% if l.bruto != l.liquido %}<div class="sub">bruto R$ {{ l.bruto|reais }}</div>{% endif %}</td>
+    <td data-label="Regra" class="regra">{{ l.regra_aplicada }}</td>
+    <td data-label="Comissão" class="num com-val {{ 'text-success' if l.comissao > 0 else 'text-muted' }}">R$ {{ l.comissao|reais }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+  {% if mostrar_total %}
+  <tfoot><tr class="fw-bold">
+    <td colspan="4" data-label="Total">{{ itens|length }} {{ 'item' if itens|length == 1 else 'itens' }}</td>
+    <td class="num" data-label="Base">R$ {{ itens|sum(attribute='base')|reais }}</td>
+    <td class="d-none d-md-table-cell"></td>
+    <td class="num com-val" data-label="Comissão">R$ {{ itens|sum(attribute='comissao')|reais }}</td>
+  </tr></tfoot>
+  {% endif %}
+</table>
+{% else %}
+<div class="empty-state py-4"><i class="bi bi-inbox"></i>{{ vazio }}</div>
+{% endif %}
+{% endmacro %}
+
+{% macro por_tipo(p) %}
+{% if p.por_tipo %}
+<div class="d-flex flex-wrap gap-2">
+  {% for t in p.por_tipo %}
+  <span class="com-chip">{{ t.nome.split(' (')[0] }} <span class="text-muted">{{ t.qtd }}×</span> <b>R$ {{ t.comissao|reais }}</b></span>
+  {% endfor %}
+</div>
+{% endif %}
+{% endmacro %}
+
+{# Situação do fechamento (lançado no Contas a pagar?). #}
+{% macro situacao(p) %}
+{% if p.fechado %}
+  {% if p.todo_pago %}<span class="pill pill-green"><i class="bi bi-check2-all"></i>Pago</span>
+  {% else %}<span class="pill pill-blue"><i class="bi bi-journal-check"></i>Lançado</span>{% endif %}
+  {% if p.diferenca != 0 %}<div class="sub text-warning mt-1"><i class="bi bi-exclamation-triangle"></i> mudou {{ '+' if p.diferenca > 0 else '-' }}R$ {{ (p.diferenca|abs)|reais }}</div>{% endif %}
+{% elif p.comissao > 0 %}<span class="pill pill-amber">A lançar</span>
+{% else %}<span class="pill pill-gray">Sem valor</span>{% endif %}
+{% endmacro %}

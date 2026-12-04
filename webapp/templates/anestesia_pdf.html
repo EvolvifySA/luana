@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+{% from "cirurgia_graficos_macro.html" import graficos_svg, graficos_css %}
+{% macro cx(marcado) %}<span class="cx{{ ' on' if marcado }}"></span>{% endmacro %}
+{% macro vazio(v) %}{{ v if v else '' }}{% endmacro %}
+{% macro crmv(x) %}{{ '' if (x[:4])|upper == 'CRMV' else 'CRMV ' }}{{ x }}{% endmacro %}
+{% macro pessoa(m) %}{% if m and m.nome %}{{ m.nome }}{% if m.crmv %} <span class="crmv">{{ crmv(m.crmv) }}</span>{% endif %}{% endif %}{% endmacro %}
+{% macro dose(i) %}{% if i.volume_ml %}<b>{{ i.volume_ml }} ml{{ '/h' if i.dose_unidade.endswith('/h') }}</b> <span class="sub">({{ i.dose_valor }} {{ i.dose_unidade }}{% if i.total_mg and i.dose_unidade not in ('mg', 'ml') %} = {{ i.total_mg }} mg{{ '/h' if i.dose_unidade.endswith('/h') }}{% endif %}{% if i.conc %}; {{ i.conc }} mg/ml{% endif %})</span>{% else %}{{ i.dose }}{% endif %}{% endmacro %}
+{% set R = r or {} %}
+{% set mpa = farmacos.mpa %}{% set ind = farmacos.inducao %}{% set tr = farmacos.trans %}
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Ficha anestésica{% if R.numero %} Nº {{ R.numero }}{% endif %}{% if c.pet %} — {{ c.pet|title }}{% endif %}</title>
+  {{ graficos_css() }}
+  <style>
+    @page { size: A4; margin: 10mm 10mm 11mm; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; font-size: 10px; color: #111; line-height: 1.3; background: #fff; }
+    .pagina { max-width: 190mm; margin: 0 auto; }
+    .barra { background: #f0f4f8; padding: 10px 14px; display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .barra button, .barra a { padding: 8px 18px; border: none; border-radius: 6px; font-size: 13px; cursor: pointer; text-decoration: none; color: #fff; font-family: inherit; }
+    .topo { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+    .topo img { height: 30px; max-width: 90px; object-fit: contain; }
+    .topo .clin { flex: 1; font-size: 9.5px; color: #444; }
+    .topo .clin b { font-size: 11px; color: #111; }
+    .topo .em { font-size: 9px; color: #666; text-align: right; }
+    .box { border: 1px solid #222; border-radius: 7px; overflow: hidden; margin-bottom: 7px; page-break-inside: avoid; break-inside: avoid; }
+    .box table { width: 100%; border-collapse: collapse; border-style: hidden; table-layout: fixed; }
+    .box td, .box th { border: 1px solid #8a8a8a; padding: 2px 5px; vertical-align: top; overflow-wrap: anywhere; }
+    .box th { background: #efefef; font-weight: normal; text-align: left; font-size: 9.5px; }
+    .lbl td { background: #efefef; font-size: 9.5px; }
+    .val td { height: 17px; font-weight: bold; font-size: 10.5px; }
+    .tit { background: #efefef; border-bottom: 1px solid #8a8a8a; text-align: center; font-weight: bold; font-size: 10.5px; padding: 3px 6px; position: relative; }
+    .tit.esq { text-align: left; }
+    .tit .hora { position: absolute; right: 8px; top: 3px; font-weight: normal; }
+    .tit .hora u { text-decoration: none; border-bottom: 1px solid #333; display: inline-block; min-width: 52px; text-align: center; font-weight: bold; }
+    .tit .compl { font-weight: normal; font-size: 8.5px; color: #555; margin-left: 4px; }
+    .num-ficha { font-weight: bold; font-size: 10.5px; }
+    .num-ficha .n { font-size: 15px; margin-left: 4px; color: #b91c1c; }
+    .crmv { font-weight: normal; font-size: 8.5px; color: #444; }
+    .proc { font-weight: bold; font-size: 11px; }
+    .asa span.op { display: inline-block; min-width: 17px; text-align: center; padding: 0 2px; margin: 0 1px; border: 1px solid transparent; border-radius: 9px; }
+    .asa span.op.on { border-color: #111; font-weight: bold; background: #e5e7eb; }
+    .cx { display: inline-block; width: 9px; height: 9px; border: 1px solid #222; vertical-align: -1px; margin-right: 3px; position: relative; background: #fff; }
+    .cx.on::after { content: ""; position: absolute; left: 1.5px; top: 1.5px; right: 1.5px; bottom: 1.5px; background: #111; }
+    .ops { line-height: 1.55; }
+    .vert { writing-mode: vertical-rl; text-orientation: upright; font-weight: bold; font-size: 8.5px; letter-spacing: -1px; }
+    .aval { display: flex; gap: 10px; padding: 5px 8px; }
+    .aval .grupo { display: flex; gap: 8px; align-items: center; flex: 0 0 auto; min-width: 33%; }
+    .aval .obs { flex: 1; border-left: 1px solid #ccc; padding-left: 8px; font-size: 9.5px; }
+    .sub { font-weight: normal; font-size: 8.5px; color: #444; }
+    .rot { color: #555; font-size: 9px; }
+    .farm td { height: 16px; }
+    .farm td.f { font-weight: bold; }
+    .farm td.pequeno { font-size: 9px; }
+    .texto { white-space: pre-line; }
+    .muted { color: #666; }
+    .alerta { color: #b91c1c; font-weight: bold; }
+    .lab-fora { color: #b91c1c; font-weight: bold; }
+    .lab-ref td { font-size: 7.5px; color: #666; height: auto; font-weight: normal; padding-top: 0; }
+    .cg-grid { grid-template-columns: repeat(3, 1fr); gap: 5px; padding: 5px; }
+    .cg { border-color: #ccc; border-radius: 6px; padding: 3px 4px 0; }
+    .cg figcaption { font-size: 9px; }
+    .cg .cg-ult, .cg .cg-un { font-size: 8px; }
+    .vit td, .vit th { font-size: 8.8px; padding: 1px 4px; text-align: center; }
+    .vit td.l, .vit th.l { text-align: left; }
+    .linhas td { height: 15px; }
+    .kv { display: flex; flex-wrap: wrap; gap: 3px 16px; padding: 4px 8px; }
+    .kv span b { font-size: 10.5px; }
+    .assin { display: flex; justify-content: space-between; gap: 30px; margin-top: 30px; page-break-inside: avoid; }
+    .assin > div { flex: 1; text-align: center; border-top: 1px solid #111; padding-top: 3px; font-size: 9.5px; }
+    .assin .nome { font-weight: bold; font-size: 10px; }
+    .assin .conf { font-size: 8px; color: #555; }
+    .fotos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .fotos figure { border: 1px solid #ccc; border-radius: 6px; padding: 5px; page-break-inside: avoid; }
+    .fotos img { width: 100%; max-height: 95mm; object-fit: contain; }
+    .fotos figcaption { font-size: 9px; color: #555; margin-top: 3px; }
+    h2 { font-size: 11px; margin: 12px 0 2px; text-transform: uppercase; letter-spacing: .04em; }
+    .rodape { margin-top: 10px; font-size: 8px; color: #888; text-align: center; }
+    body.branco .val td { height: 15px; }
+    body.branco .farm td, body.branco .linhas td { height: 14px; }
+    body.branco .assin { margin-top: 22px; }
+    @media print { .barra { display: none !important; } }
+    @media screen { body { background: #e9ecef; } .pagina { background: #fff; padding: 10mm; margin: 0 auto 20px; box-shadow: 0 2px 10px rgba(0,0,0,.12); } }
+    @media screen and (max-width: 800px) { .pagina { padding: 4mm; } }
+  </style>
+</head>
+<body class="{{ 'branco' if branco }}">
+{% if tela %}
+<div class="barra">
+  <button onclick="window.print()" style="background:#0d6efd">Imprimir</button>
+  {% if c.id %}
+  <a href="{{ url_for('anestesia_pdf', caso_id=c.id, baixar=1) }}" style="background:#198754">Baixar PDF</a>
+  <a href="{{ url_for('anestesia_ver', caso_id=c.id) }}" style="background:#6c757d">Voltar para a ficha</a>
+  {% else %}
+  <a href="{{ url_for('anestesia_branco') }}" style="background:#198754">Baixar PDF</a>
+  <a href="{{ url_for('anestesia_painel') }}" style="background:#6c757d">Voltar</a>
+  {% endif %}
+</div>
+{% endif %}
+<div class="pagina">
+  <div class="topo">
+    {% if logo_src %}<img src="{{ logo_src }}" alt="">{% endif %}
+    <div class="clin"><b>{{ clinica.nome }}</b>{% if clinica.tel1 %} · {{ clinica.tel1 }}{% endif %}{% if clinica.endereco %}<br>{{ clinica.endereco }}{% endif %}</div>
+    <div class="em">{% if emitido %}Emitida em {{ emitido }}{% endif %}{% if c.status_rotulo and not branco %}<br>{{ c.status_rotulo }}{% if c.so_anestesia %} · só anestesia / sedação{% endif %}{% endif %}</div>
+  </div>
+
+  <!-- 1. Cabeçalho -->
+  <div class="box">
+    <table class="cab">
+      <colgroup><col style="width:27%"><col style="width:13%"><col style="width:16%"><col style="width:10%"><col style="width:9%"><col style="width:25%"></colgroup>
+      <tr class="lbl"><td>Nome do Paciente</td><td>Espécie</td><td>Raça</td><td>Idade</td><td>Peso</td>
+        <td class="num-ficha" style="background:#fff">FICHA ANESTÉSICA Nº<span class="n">{{ R.numero or '' }}</span></td></tr>
+      <tr class="val"><td style="text-transform:uppercase">{{ c.pet }}</td><td>{{ especie }}</td><td>{{ animal.raca if animal else '' }}</td>
+        <td>{{ animal.idade if animal else '' }}</td><td>{{ (c.peso ~ ' kg') if c.peso else '' }}</td>
+        <td class="lbl" style="background:#efefef;font-weight:normal;font-size:9.5px">Procedimento</td></tr>
+      <tr class="lbl"><td colspan="2">Anestesista</td><td colspan="3">Auxiliar</td>
+        <td rowspan="4" class="proc" style="background:#fff">{{ c.procedimento }}{% if c.urgente %} <span class="alerta">(urgência)</span>{% endif %}</td></tr>
+      <tr class="val"><td colspan="2">{{ pessoa(equipe.anestesista) }}</td><td colspan="3">{{ pessoa(equipe.aux_anestesia) }}</td></tr>
+      <tr class="lbl"><td colspan="2">Cirurgião</td><td colspan="3">Auxiliar</td></tr>
+      <tr class="val"><td colspan="2">{{ pessoa(equipe.cirurgiao) }}</td><td colspan="3">{{ pessoa(equipe.auxiliar) }}</td></tr>
+      <tr><td colspan="5" style="height:30px;font-size:9.5px">
+          {% if not branco %}
+          <span class="rot">Tutor(a):</span> {{ c.tutor or '—' }}{% if c.fone %} · {{ c.fone }}{% endif %}
+          {% if animal and animal.sexo %} · <span class="rot">Sexo:</span> {{ animal.sexo }}{% endif %}
+          <br><span class="rot">Data:</span> {{ c.t.induction_at.quando[:10] if c.t.induction_at.quando else c.previsto[:10] }}
+          {% if c.anestesia %} · <span class="rot">Manutenção:</span> {{ c.anestesia }}{% endif %}
+          {% if c.via_aerea %} · <span class="rot">Via aérea:</span> {{ c.via_aerea }}{% endif %}
+          {% if c.jejum_solido %} · <span class="rot">Jejum:</span> {{ c.jejum_solido }} h sólido{% if c.jejum_hidrico %} / {{ c.jejum_hidrico }} h hídrico{% endif %}{% endif %}
+          {% if c.alergias %}<br><span class="rot">Alergias:</span> <span class="alerta">{{ c.alergias }}</span>{% endif %}
+          {% else %}<span class="rot">Tutor(a):</span><br><span class="rot">Data:</span>{% endif %}
+        </td>
+        <td class="asa" style="vertical-align:middle">ASA:
+          {% for k in asa_lista %}<span class="op{{ ' on' if c.asa == k }}">{{ k }}</span>{% endfor %}
+          <span class="op{{ ' on' if c.asa_e }}">E</span></td></tr>
+    </table>
+  </div>
+
+  <!-- 2. Exames laboratoriais -->
+  <div class="box">
+    <div class="tit esq">Exames Laboratoriais{% if R.labs_data %}<span class="compl">({{ R.labs_data }})</span>{% endif %}</div>
+    <table>
+      <colgroup>{% for l in labs %}<col style="width:{{ '9%' if l.chave != 'ureia' else '10%' }}">{% endfor %}<col></colgroup>
+      <tr class="lbl">{% for l in labs %}<td>{{ l.rotulo }}</td>{% endfor %}<td>Outros</td></tr>
+      <tr class="val">{% for l in labs %}<td class="{{ 'lab-fora' if l.estado in ('alto', 'baixo') }}">{{ l.valor }}{% if l.estado == 'alto' %} ↑{% elif l.estado == 'baixo' %} ↓{% endif %}</td>{% endfor %}
+        <td style="font-weight:normal;font-size:9px">{{ R.labs.outros if R.labs else '' }}</td></tr>
+      {% if not branco %}<tr class="lab-ref">{% for l in labs %}<td>{{ l.ref }} {{ l.unidade }}</td>{% endfor %}<td>ref. aprox. {{ 'gato' if 'gat' in especie|lower or 'fel' in especie|lower else 'cão' }}</td></tr>{% endif %}
+    </table>
+  </div>
+
+  <!-- 3. Avaliação pré-anestésica -->
+  <div class="box">
+    <div class="tit">Avaliação Pré-Anestésica<span class="hora">Hora: <u>{{ R.aval_hora or '' }}</u></span></div>
+    <div class="aval">
+      <div class="grupo"><span class="vert">ESTADO</span>
+        <div class="ops">{% for e in estados %}<div>{{ cx(R.estado == e) }}{{ e }}</div>{% endfor %}</div></div>
+      <div class="grupo"><span class="vert">DOR</span>
+        <div class="ops">{% for d in dores %}<div>{{ cx(R.dor == d) }}{{ d }}</div>{% endfor %}</div></div>
+      <div class="obs"><span class="rot">Obs:</span> <span class="texto">{{ R.aval_obs or '' }}</span>
+        {% if not branco and (c.fc or c.fr or c.temperatura or c.mucosas or c.tpc) %}
+        <div style="margin-top:4px"><span class="rot">Exame físico (pré-op.):</span>
+          {% if c.fc != '' %}FC {{ c.fc }} bpm · {% endif %}{% if c.fr != '' %}FR {{ c.fr }} mpm · {% endif %}{% if c.temperatura %}T {{ c.temperatura }} °C · {% endif %}{% if c.tpc %}TPC {{ c.tpc }} · {% endif %}{% if c.mucosas %}mucosas {{ c.mucosas|lower }}{% endif %}{% if c.hidratacao %} · {{ c.hidratacao|lower }}{% endif %}</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Medicações pré-anestésicas -->
+  {% set n = [mpa|length, 5]|max %}
+  <div class="box">
+    <div class="tit">Medicações Pré-Anestésicas<span class="hora">Hora: <u>{{ R.mpa_hora or '' }}</u></span></div>
+    <table class="farm">
+      <colgroup><col style="width:33%"><col style="width:23%"><col style="width:10%"><col style="width:14%"><col style="width:20%"></colgroup>
+      <tr class="lbl"><td>Fármaco</td><td>Dose</td><td>Via</td><td style="text-align:center">Sedação</td><td>Obs:</td></tr>
+      {% for k in range(n) %}{% set i = mpa[k] if k < mpa|length else none %}
+      <tr>
+        <td class="f">{{ i.nome if i else '' }}{% if i and i.hora and i.hora != R.mpa_hora %} <span class="sub">({{ i.hora }})</span>{% endif %}{% if i and i.obs %}<div class="sub">{{ i.obs }}</div>{% endif %}</td>
+        <td class="pequeno">{{ dose(i) if i else '' }}</td><td class="pequeno">{{ i.via if i else '' }}</td>
+        {% if loop.first %}
+        <td rowspan="{{ n }}" class="ops" style="padding-top:4px">{% for s in sedacoes %}<div>{{ cx(R.sedacao == s) }}{{ s }}</div>{% endfor %}</td>
+        <td rowspan="{{ n }}" class="texto" style="font-size:9px">{{ R.mpa_obs or '' }}</td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  <!-- 5. Indução -->
+  {% set n = [ind|length, 4]|max %}
+  <div class="box">
+    <div class="tit">Indução<span class="hora">Hora: <u>{{ c.t.induction_at.hora or '' }}</u></span></div>
+    <table class="farm">
+      <colgroup><col style="width:33%"><col style="width:23%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:16%"></colgroup>
+      <tr class="lbl"><td>Fármaco</td><td>Dose</td><td>Via</td>
+        <td colspan="2">Intubação: &nbsp;S {{ cx(R.intubado == 'S') }} N {{ cx(R.intubado == 'N') }}</td><td>Obs:</td></tr>
+      {% for k in range(n) %}{% set i = ind[k] if k < ind|length else none %}
+      <tr>
+        <td class="f">{{ i.nome if i else '' }}{% if i and i.obs %}<div class="sub">{{ i.obs }}</div>{% endif %}</td><td class="pequeno">{{ dose(i) if i else '' }}</td><td class="pequeno">{{ i.via if i else '' }}</td>
+        {% if k == 0 %}<td colspan="2" style="font-size:9px"><span class="rot">Nº sonda:</span> <b>{{ R.sonda or '' }}</b></td>
+        {% elif k == 1 %}<td class="rot">Fluido</td><td class="rot">Veloc.</td>
+        {% elif k == 2 %}<td style="font-size:9px"><b>{{ R.fluido or '' }}</b></td><td style="font-size:9px"><b>{{ R.fluido_vel or '' }}</b></td>
+        {% else %}<td colspan="2"></td>{% endif %}
+        {% if loop.first %}<td rowspan="{{ n }}" class="texto" style="font-size:9px">{{ R.inducao_obs or '' }}</td>{% endif %}
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  <!-- 6. Medicação transanestésica + 7. Anestesia local -->
+  {% set n = [tr|length, 5]|max %}
+  <div class="box">
+    <div class="tit">Medicação Transanestésica</div>
+    <table class="farm">
+      <colgroup><col style="width:25%"><col style="width:20%"><col style="width:9%"><col style="width:8%"><col style="width:19%"><col style="width:19%"></colgroup>
+      <tr class="lbl"><td>Fármaco</td><td>Dose</td><td>Via</td><td>Hora</td>
+        <td colspan="2" style="text-align:center;background:#fff">Anestesia Local &nbsp;Hora: <b style="border-bottom:1px solid #333;display:inline-block;min-width:36px">{{ R.local_hora or '' }}</b></td></tr>
+      {% for k in range(n) %}{% set i = tr[k] if k < tr|length else none %}
+      <tr>
+        <td class="f">{{ i.nome if i else '' }}{% if i and i.tipo == 'manutencao' %} <span class="sub">(manut.)</span>{% elif i and i.tipo == 'emergencia' %} <span class="sub alerta">(emerg.)</span>{% endif %}{% if i and i.obs %}<div class="sub">{{ i.obs }}</div>{% endif %}</td>
+        <td class="pequeno">{{ dose(i) if i else '' }}</td><td class="pequeno">{{ i.via if i else '' }}</td><td>{{ i.hora if i else '' }}</td>
+        {% if k == 0 %}
+        <td style="font-size:9px"><span class="rot">Técnica:</span> <b>{{ R.local_tecnica or '' }}</b></td>
+        <td style="font-size:9px"><span class="rot">Vol:</span> <b>{{ R.local_volume or '' }}</b></td>
+        {% elif k == 1 %}
+        <td rowspan="{{ n - 1 }}" style="font-size:9px;line-height:1.7">
+          Lidocaína <b>{{ R.lido_pct or '' }}</b> % {{ cx(R.lido) }}<br>
+          Bupivacaína <b>{{ R.bupi_pct or '' }}</b> % {{ cx(R.bupi) }}
+          {% for i2 in farmacos.local %}<div class="sub">{{ i2.nome }} — {{ i2.dose }}{% if i2.via %} · {{ i2.via }}{% endif %}</div>{% endfor %}</td>
+        <td rowspan="{{ n - 1 }}" style="font-size:9px;line-height:1.5">Êxito &nbsp;S {{ cx(R.local_exito == 'S') }} N {{ cx(R.local_exito == 'N') }}<br>
+          <span class="rot">Obs:</span> <span class="texto">{{ R.local_obs or '' }}</span></td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  <!-- Complementos: monitoração, recuperação, intercorrências -->
+  <div class="box">
+    <div class="tit esq">Monitoração Transanestésica <span class="compl">(registro a cada 5–10 min)</span>
+      <span class="hora">Indução <u>{{ c.t.induction_at.hora or '' }}</u> · Extubação <u>{{ c.t.extubation_at.hora or '' }}</u> · Tempo anestésico <u>{{ c.tempo_anestesia or '' }}</u></span></div>
+    {% if graficos %}{{ graficos_svg(graficos) }}{% endif %}
+    <table class="vit linhas">
+      <colgroup><col style="width:8%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:12%"><col style="width:7%"><col style="width:14%"><col></colgroup>
+      <tr class="lbl"><td>Hora</td><td>FC</td><td>FR</td><td>SpO₂</td><td>ETCO₂</td><td>PA (PAM)</td><td>T °C</td><td>Plano</td><td class="l">Fluido / obs.</td></tr>
+      {% for s in sinais %}
+      <tr><td><b>{{ s.hora }}</b></td><td>{{ s.fc if s.fc is not none else '' }}</td><td>{{ s.fr if s.fr is not none else '' }}</td>
+        <td>{{ s.spo2 if s.spo2 is not none else '' }}</td><td>{{ s.etco2 if s.etco2 is not none else '' }}</td>
+        <td>{{ s.pa or '' }}{% if s.pam is not none %} ({{ s.pam }}){% endif %}</td><td>{{ s.temp or '' }}</td>
+        <td style="font-size:8px">{{ s.plano|replace(' (plano cirúrgico)', '') }}</td><td class="l" style="font-size:8px">{{ s.fluido }}{% if s.fluido and s.obs %} · {% endif %}{{ s.obs }}</td></tr>
+      {% endfor %}
+      {% for k in range([0, (7 if branco else 3) - sinais|length]|max) %}<tr>{% for x in range(9) %}<td></td>{% endfor %}</tr>{% endfor %}
+    </table>
+  </div>
+
+  <div class="box">
+    <div class="tit esq">Recuperação Anestésica</div>
+    <div class="kv">
+      <span><span class="rot">Extubação:</span> <b>{{ c.t.extubation_at.hora or '____' }}</b></span>
+      <span><span class="rot">Decúbito esternal:</span> <b>{{ R.esternal_hora or '____' }}</b>{% if rec.tempo_esternal %} <span class="sub">({{ rec.tempo_esternal }} após a extubação)</span>{% endif %}</span>
+      <span><span class="rot">Temperatura:</span> <b>{{ (R.rec_temp ~ ' °C') if R.rec_temp else '____ °C' }}</b></span>
+      <span><span class="rot">Qualidade:</span> {% for q in qualidades %}{{ cx(R.rec_qualidade == q) }}{{ q }}&nbsp;&nbsp;{% endfor %}</span>
+      {% if R.rec_obs %}<span style="flex-basis:100%"><span class="rot">Obs:</span> {{ R.rec_obs }}</span>{% endif %}
+    </div>
+  </div>
+
+  <div class="box">
+    <div class="tit esq">Intercorrências Anestésicas</div>
+    <div style="padding:4px 8px;min-height:{{ '30px' if branco else '18px' }}" class="texto {{ 'alerta' if R.intercorrencias }}">{% if R.intercorrencias %}{{ R.intercorrencias }}{% elif not branco %}Sem intercorrências.{% endif %}</div>
+  </div>
+
+  <!-- 8. Assinaturas -->
+  <div class="assin">
+    <div>Assinatura do Anestesista
+      {% if equipe.anestesista.nome %}<div class="nome">{{ equipe.anestesista.nome }}{% if equipe.anestesista.crmv %} · {{ crmv(equipe.anestesista.crmv) }}{% endif %}</div>{% endif %}
+      {% if R.ass_anest_por %}<div class="conf">Conferido no sistema por {{ R.ass_anest_por }} em {{ R.ass_anest_em }}</div>{% endif %}</div>
+    <div>Assinatura do Cirurgião{% if c.so_anestesia %} / Responsável{% endif %}
+      {% if equipe.cirurgiao.nome %}<div class="nome">{{ equipe.cirurgiao.nome }}{% if equipe.cirurgiao.crmv %} · {{ crmv(equipe.cirurgiao.crmv) }}{% endif %}</div>{% endif %}
+      {% if R.ass_cir_por %}<div class="conf">Conferido no sistema por {{ R.ass_cir_por }} em {{ R.ass_cir_em }}</div>{% endif %}</div>
+  </div>
+
+  {% if fotos %}
+  <h2 style="page-break-before:always">Fotos anexadas à ficha{% if R.numero %} Nº {{ R.numero }}{% endif %} — {{ c.pet|title }}</h2>
+  <div class="fotos">{% for f in fotos %}<figure><img src="{{ f.src }}" alt=""><figcaption>{{ f.legenda or f.nome }} · {{ f.quando }}</figcaption></figure>{% endfor %}</div>
+  {% endif %}
+  {% set pdfs = anexos|selectattr('pdf')|list %}
+  {% if pdfs %}<p style="margin-top:6px;font-size:9px;color:#555"><b>PDFs anexados no sistema:</b> {% for a in pdfs %}{{ a.legenda or a.nome }} ({{ a.quando }}){{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+  <div class="rodape">{% if branco %}Ficha anestésica — {{ PLATAFORMA or 'AtraVet' }}{% else %}Ficha anestésica gerada em {{ emitido }} pelo sistema {{ PLATAFORMA or 'AtraVet' }}.{% endif %}</div>
+</div>
+</body>
+</html>

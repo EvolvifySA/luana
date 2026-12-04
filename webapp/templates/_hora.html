@@ -1,0 +1,14 @@
+{# Seletor de horário no formato 24h (07:00, 14:30...), sem AM/PM.
+   O <input type="time"> segue o idioma do computador e pode mostrar AM/PM. #}
+{% macro select_hora(name, value='', id='', classe='form-select', vazio='Sem horário', de=0, ate=24, passo=30, extra='') %}
+<select name="{{ name }}" {% if id %}id="{{ id }}"{% endif %} class="{{ classe }}" {{ extra|safe }}>
+  {% if vazio %}<option value="">{{ vazio }}</option>{% endif %}
+  {% set ns = namespace(achou=false) %}
+  {% for h in range(de, ate) %}{% for m in range(0, 60, passo) %}
+    {% set v = '%02d:%02d'|format(h, m) %}
+    {% if v == value %}{% set ns.achou = true %}{% endif %}
+    <option value="{{ v }}" {% if v == value %}selected{% endif %}>{{ v }}</option>
+  {% endfor %}{% endfor %}
+  {% if value and not ns.achou %}<option value="{{ value }}" selected>{{ value }}</option>{% endif %}
+</select>
+{% endmacro %}

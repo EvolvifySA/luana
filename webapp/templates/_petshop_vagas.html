@@ -1,0 +1,47 @@
+{# Vagas do banho e tosa por dia. Uso:
+   {% from "_petshop_vagas.html" import estilo_vagas, dias_vagas %}
+   {{ estilo_vagas() }} {{ dias_vagas(vagas) }} #}
+{% macro estilo_vagas() %}
+<style>
+  .vg-dias { display: grid; grid-template-columns: repeat(7, minmax(92px, 1fr)); gap: .5rem; overflow-x: auto; padding-bottom: .2rem; }
+  .vg-dia { display: block; border: 1px solid var(--line); border-radius: 12px; padding: .55rem .6rem; background: var(--card); color: var(--ink); min-width: 92px; }
+  a.vg-dia:hover { border-color: var(--muted); color: var(--ink); }
+  .vg-dia .d { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; font-weight: 600; }
+  .vg-dia .n { font-size: 1.35rem; font-weight: 700; line-height: 1.15; margin-top: .15rem; }
+  .vg-dia .s { font-size: .72rem; color: var(--muted); }
+  .vg-dia .barra { height: 5px; border-radius: 99px; background: var(--line); margin-top: .4rem; overflow: hidden; }
+  .vg-dia .barra i { display: block; height: 100%; background: var(--acc, #84cc16); border-radius: 99px; }
+  .vg-dia.hoje { border-color: var(--acc, #84cc16); box-shadow: 0 0 0 1px var(--acc, #84cc16) inset; }
+  .vg-dia.fechado { background: var(--soft, #f1f5f9); }
+  .vg-dia.fechado .n { font-size: .95rem; color: var(--muted); padding: .25rem 0 .2rem; }
+  .vg-dia.lotado .n { color: #dc2626; }
+  .vg-dia.poucas .n { color: #d97706; }
+  .vg-dia.poucas .barra i { background: #f59e0b; }
+  .vg-dia.lotado .barra i { background: #ef4444; }
+  .vg-slots { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .vg-slot { border: 1px solid var(--line); border-radius: 8px; padding: .25rem .5rem; font-size: .78rem; background: var(--card); white-space: nowrap; }
+  .vg-slot b { font-weight: 700; }
+  .vg-slot.cheio { background: rgba(239, 68, 68, .08); border-color: rgba(239, 68, 68, .35); }
+  .vg-slot.passou { opacity: .45; }
+  @media (max-width: 767px) { .vg-dias { grid-template-columns: repeat(7, 92px); } }
+</style>
+{% endmacro %}
+
+{% macro dias_vagas(vagas, link=true, hoje_iso='') %}
+<div class="vg-dias">
+  {% for v in vagas %}
+  {% set cls = 'fechado' if v.fechado else ('lotado' if v.livres == 0 else ('poucas' if v.livres <= 2 else '')) %}
+  {% if link %}<a href="{{ url_for('petshop_servicos', dia=v.iso) }}"{% else %}<div{% endif %} class="vg-dia {{ cls }} {{ 'hoje' if v.iso == hoje_iso }}" title="{{ v.dia_semana_longo }}, {{ v.rotulo }}">
+    <div class="d">{{ 'Hoje' if v.iso == hoje_iso else v.dia_semana }} · {{ v.rotulo }}</div>
+    {% if v.fechado %}
+      <div class="n">{{ v.motivo|truncate(14, true, '…') }}</div>
+      <div class="s">sem vagas</div>
+    {% else %}
+      <div class="n">{{ v.livres }}</div>
+      <div class="s">{% if v.encerrado %}encerrado{% else %}livre{{ 's' if v.livres != 1 }} de {{ v.capacidade }}{% endif %}</div>
+      <div class="barra"><i style="width:{{ v.pct }}%"></i></div>
+    {% endif %}
+  {% if link %}</a>{% else %}</div>{% endif %}
+  {% endfor %}
+</div>
+{% endmacro %}

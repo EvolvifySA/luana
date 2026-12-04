@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Acomodações do hotel{% endblock %}
+{% block topbar_title %}Acomodações{% endblock %}
+{% block topbar_sub %}Baias, canis, gatis e suítes do hotel{% endblock %}
+
+{% block content %}
+<div class="mb-3"><a href="{{ url_for('hotel') }}" class="btn btn-light-soft btn-sm"><i class="bi bi-arrow-left me-1"></i>Voltar ao hotel</a></div>
+
+<form method="post" class="card mb-3">
+  <div class="card-header"><i class="bi bi-plus-circle me-2 text-azul"></i>Nova acomodação</div>
+  <div class="card-body row g-2 align-items-end">
+    <div class="col-md-3"><label class="form-label">Nome <span class="text-danger">*</span></label>
+      <input name="nome" class="form-control" required placeholder="Ex.: Baia 1, Suíte Luxo"></div>
+    <div class="col-6 col-md-2"><label class="form-label">Tipo</label>
+      <select name="tipo" class="form-select">{% for t in tipos %}<option>{{ t }}</option>{% endfor %}</select></div>
+    <div class="col-6 col-md-2"><label class="form-label">Porte</label>
+      <select name="porte" class="form-select">{% for p in portes %}<option {% if p == 'Todos' %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
+    <div class="col-6 col-md-2"><label class="form-label">Diária (R$) <span class="text-danger">*</span></label>
+      <input name="diaria" class="form-control" required inputmode="decimal" placeholder="80,00"></div>
+    <div class="col-6 col-md-3"><button class="btn btn-success w-100"><i class="bi bi-check-lg me-1"></i>Adicionar</button></div>
+    <div class="col-12"><input name="obs" class="form-control form-control-sm" placeholder="Observação (opcional): ex.: área externa, com ar-condicionado"></div>
+  </div>
+</form>
+
+<div class="card">
+  <div class="card-header"><i class="bi bi-grid-3x3-gap me-2 text-azul"></i>Acomodações ({{ quartos|length }})</div>
+  <div class="card-body p-0">
+    {% if quartos %}
+    <div class="table-responsive">
+      <table class="table mb-0 align-middle">
+        <tbody>
+          {% for q in quartos %}
+          <tr>
+            <td colspan="6" class="p-0">
+              <form method="post" class="d-flex flex-wrap align-items-center gap-2 px-3 py-2">
+                <input type="hidden" name="room_id" value="{{ q.id }}">
+                <input name="nome" class="form-control form-control-sm" style="max-width:200px" value="{{ q.name }}" required>
+                <select name="tipo" class="form-select form-select-sm" style="max-width:120px">{% for t in tipos %}<option {% if t == q.kind %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+                <select name="porte" class="form-select form-select-sm" style="max-width:100px">{% for p in portes %}<option {% if p == q.size %}selected{% endif %}>{{ p }}</option>{% endfor %}</select>
+                <div class="input-group input-group-sm" style="max-width:140px"><span class="input-group-text">R$</span>
+                  <input name="diaria" class="form-control" value="{{ brl(q.daily_rate) }}" required></div>
+                <input name="obs" class="form-control form-control-sm" style="max-width:240px" value="{{ q.notes or '' }}" placeholder="Observação">
+                {% if q.active %}<span class="pill pill-green">Ativa</span>{% else %}<span class="pill pill-gray">Desativada</span>{% endif %}
+                <button class="btn btn-xs btn-light-soft ms-auto" title="Salvar alterações"><i class="bi bi-check-lg"></i> Salvar</button>
+                <button class="btn btn-xs btn-light-soft" formaction="{{ url_for('hotel_acomodacao_alternar', room_id=q.id) }}"
+                        formnovalidate title="{{ 'Desativar' if q.active else 'Ativar' }}">{{ 'Desativar' if q.active else 'Ativar' }}</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state py-4"><i class="bi bi-grid-3x3-gap"></i>Nenhuma acomodação ainda.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

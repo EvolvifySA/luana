@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Hotel no portal{% endblock %}
+{% block topbar_title %}Hotel no Portal do Tutor{% endblock %}
+{% block topbar_sub %}O que o tutor vê e pode fazer ao reservar o hotelzinho{% endblock %}
+
+{% block content %}
+<div class="mb-3"><a href="{{ url_for('hotel') }}" class="btn btn-light-soft btn-sm"><i class="bi bi-arrow-left me-1"></i>Voltar ao hotel</a></div>
+
+<form method="post" class="card mb-3" style="max-width:820px">
+  <div class="card-header"><i class="bi bi-sliders me-2 text-azul"></i>Reservas pelo portal</div>
+  <div class="card-body d-grid gap-4">
+
+    <div class="form-check form-switch">
+      <input class="form-check-input" type="checkbox" role="switch" id="ativo" name="ativo" value="1" {% if cfg.ativo %}checked{% endif %}>
+      <label class="form-check-label fw-semibold" for="ativo">Tutor pode pedir reserva pelo portal</label>
+      <div class="text-muted small">Desligado, o tutor não vê o formulário (continua vendo os pedidos e reservas que já tem).
+        {% if link_portal %}<br>Página do tutor: <code>{{ link_portal }}</code>{% endif %}</div>
+    </div>
+
+    <div>
+      <div class="form-label fw-semibold mb-2">Aprovação dos pedidos</div>
+      <div class="form-check">
+        <input class="form-check-input" type="radio" name="aprovacao" id="apr-manual" value="manual" {% if cfg.aprovacao == 'manual' %}checked{% endif %}>
+        <label class="form-check-label" for="apr-manual"><b>Manual</b> — o pedido fica "aguardando aprovação" no painel do hotel; a equipe aprova escolhendo a acomodação, ou recusa.</label>
+      </div>
+      <div class="form-check">
+        <input class="form-check-input" type="radio" name="aprovacao" id="apr-auto" value="automatica" {% if cfg.aprovacao == 'automatica' %}checked{% endif %}>
+        <label class="form-check-label" for="apr-auto"><b>Automática</b> — se houver vaga, vira reserva confirmada na hora (sem acomodação definida; escolha depois em Editar).</label>
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-md-6">
+        <div class="form-label fw-semibold mb-2">Vagas</div>
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="mostrar_vagas" id="vg-simples" value="simples" {% if cfg.mostrar_vagas == 'simples' %}checked{% endif %}>
+          <label class="form-check-label" for="vg-simples">Só "tem vaga" ou "lotado"</label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="mostrar_vagas" id="vg-numero" value="numero" {% if cfg.mostrar_vagas == 'numero' %}checked{% endif %}>
+          <label class="form-check-label" for="vg-numero">Mostrar o número de vagas livres</label>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="form-label fw-semibold mb-2">Preço</div>
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" role="switch" id="mostrar_preco" name="mostrar_preco" value="1" {% if cfg.mostrar_preco %}checked{% endif %}>
+          <label class="form-check-label" for="mostrar_preco">Mostrar o preço da diária</label>
+          <div class="text-muted small">Aparece "diária a partir de R$ X" (a menor diária entre as acomodações livres) e o total estimado.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-6 col-md-4">
+        <label class="form-label fw-semibold" for="antecedencia_min">Antecedência mínima</label>
+        <div class="input-group"><input type="number" class="form-control" id="antecedencia_min" name="antecedencia_min" min="0" max="365" value="{{ cfg.antecedencia_min }}">
+          <span class="input-group-text">dias</span></div>
+        <div class="text-muted small">0 = pode pedir para hoje; 1 = a partir de amanhã.</div>
+      </div>
+      <div class="col-6 col-md-4">
+        <label class="form-label fw-semibold" for="antecedencia_max">Antecedência máxima</label>
+        <div class="input-group"><input type="number" class="form-control" id="antecedencia_max" name="antecedencia_max" min="1" max="730" value="{{ cfg.antecedencia_max }}">
+          <span class="input-group-text">dias</span></div>
+        <div class="text-muted small">Até quantos dias à frente o tutor pode reservar.</div>
+      </div>
+      <div class="col-md-4 small text-muted d-flex align-items-end">Pelo portal, cada pedido tem no máximo {{ max_diarias }} diárias.</div>
+    </div>
+
+    <div class="form-check form-switch">
+      <input class="form-check-input" type="checkbox" role="switch" id="exigir_vacinas" name="exigir_vacinas" value="1" {% if cfg.exigir_vacinas %}checked{% endif %}>
+      <label class="form-check-label fw-semibold" for="exigir_vacinas">Exigir vacinas em dia</label>
+      <div class="text-muted small">Se o pet tiver vacina atrasada, o tutor vê o aviso e não consegue pedir a reserva.</div>
+    </div>
+
+    <div><button class="btn btn-success"><i class="bi bi-check-lg me-1"></i>Salvar</button></div>
+  </div>
+</form>
+{% endblock %}

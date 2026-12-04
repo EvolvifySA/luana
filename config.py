@@ -8,10 +8,32 @@ e preencha com seus valores.
 import os
 
 # Carrega o .env, se python-dotenv estiver instalado
+# ENV_FILE=.env.teste (opcional) carrega primeiro um arquivo de outra clínica: o que estiver
+# nele vale, e o resto vem do .env normal. Assim a mesma pasta roda mais de uma clínica,
+# cada uma com o próprio banco, nome e plano (ex.: a Clínica Atrator Teste na porta 5002).
+_ENV_EXTRA = os.environ.get("ENV_FILE", "").strip()
+if _ENV_EXTRA and not os.path.isabs(_ENV_EXTRA):
+    _ENV_EXTRA = os.path.join(os.path.dirname(os.path.abspath(__file__)), _ENV_EXTRA)
+
+
+def _ler_env_manual(caminho):
+    if os.path.exists(caminho):
+        with open(caminho, encoding="utf-8") as _f:
+            for _line in _f:
+                _line = _line.strip()
+                if _line and not _line.startswith("#") and "=" in _line:
+                    _k, _v = _line.split("=", 1)
+                    os.environ.setdefault(_k.strip(), _v.strip())
+
+
 try:
     from dotenv import load_dotenv
+    if _ENV_EXTRA:
+        load_dotenv(_ENV_EXTRA)
     load_dotenv()
 except ImportError:
+    if _ENV_EXTRA:
+        _ler_env_manual(_ENV_EXTRA)
     # Fallback: lê o .env manualmente (sem dependência externa)
     _env_path = os.path.join(os.path.dirname(__file__), ".env")
     if os.path.exists(_env_path):
@@ -25,6 +47,17 @@ except ImportError:
 
 def _get(chave, padrao=""):
     return os.environ.get(chave, padrao)
+
+
+# Fuso horário da clínica (padrão Brasília). Vale para o Python (date.today(), datetime.now())
+# e para a sessão do banco. Na VPS o sistema roda em UTC, então isto é necessário.
+FUSO = _get("FUSO", "America/Sao_Paulo")
+os.environ["TZ"] = FUSO
+try:
+    import time as _time
+    _time.tzset()          # Linux/VPS; no Windows não existe e o relógio já é o local
+except AttributeError:
+    pass
 
 
 # ─── NuvemVet (scrapers) ──────────────────────────────────────
@@ -42,6 +75,12 @@ LIMIT = int(_get("SCRAPER_LIMIT", "500"))
 
 # ─── Web app (Evolvify) ───────────────────────────────────────
 SECRET_KEY = _get("SECRET_KEY", "dev-secret-trocar")
+# Nome do cookie de sessão: cada clínica no mesmo endereço precisa de um diferente,
+# senão entrar numa (ex.: localhost:5002) derruba o login da outra (localhost:5001).
+SESSAO_COOKIE = _get("SESSAO_COOKIE", "session")
+# Módulos contratados (planos). Ligue com 1 no .env de cada clínica.
+MODULO_HOTEL = _get("MODULO_HOTEL", "0") == "1"
+
 # Depois de quantas horas o login da equipe expira e pede a senha de novo.
 SESSAO_EQUIPE_HORAS = float(_get("SESSAO_EQUIPE_HORAS", "10"))
 FLASK_PORT = int(_get("FLASK_PORT", "5001"))

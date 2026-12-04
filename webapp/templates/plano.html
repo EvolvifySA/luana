@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Meu plano{% endblock %}
+{% block topbar_title %}Meu plano{% endblock %}
+{% block topbar_sub %}O que está liberado na sua clínica e o que dá para liberar.{% endblock %}
+
+{% block head %}
+<style>
+  .pl-atual { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; justify-content: space-between; }
+  .pl-atual .nome { font-family: Sora, Inter, sans-serif; font-size: 1.5rem; font-weight: 600; }
+  .pl-badge { display: inline-flex; align-items: center; gap: .35rem; font-size: .72rem; font-weight: 700; letter-spacing: .05em;
+    text-transform: uppercase; padding: .28rem .65rem; border-radius: 20px; background: rgba(var(--acc-rgb), .18); color: var(--primary); }
+  .mod { display: flex; gap: .85rem; align-items: flex-start; height: 100%; }
+  .mod .ic { width: 42px; height: 42px; border-radius: 12px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; }
+  .mod.on .ic { background: rgba(var(--acc-rgb), .18); color: var(--primary); }
+  .mod.off .ic { background: var(--bs-secondary-bg); color: var(--muted); }
+  .mod .t { font-weight: 600; }
+  .mod .d { color: var(--muted); font-size: .83rem; }
+  .mod .st { font-size: .78rem; font-weight: 600; margin-top: .35rem; }
+  .plano-card { border-radius: 16px; height: 100%; }
+  .plano-card.atual { outline: 2px solid var(--acc); }
+  .plano-card ul { padding-left: 1.1rem; margin: .6rem 0 0; font-size: .85rem; color: var(--muted); }
+  .demo-box { border: 1px dashed rgba(var(--acc-rgb), .8); border-radius: 16px; }
+  .demo-box .opt { display: flex; flex-wrap: wrap; gap: .5rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="card mb-3"><div class="card-body pl-atual">
+  <div>
+    <div class="text-muted small">{% if PLANO.vendo_outro %}Você está vendo como{% else %}Seu plano{% endif %}</div>
+    <div class="nome">{{ nome_atual }}</div>
+  </div>
+  <span class="pl-badge"><i class="bi bi-check2-circle"></i>{{ modulos|selectattr('liberado')|list|length }} de {{ modulos|length }} módulos extras liberados</span>
+</div></div>
+
+{% if demo %}
+<div class="card demo-box mb-3"><div class="card-body">
+  <div class="fw-semibold mb-1"><i class="bi bi-eye me-1"></i>Ver como outro plano (só nesta clínica de teste)</div>
+  <div class="text-muted small mb-3">Escolha um plano para ver o menu e as telas como aquele cliente vê: o que não está no plano aparece com cadeado e leva ao upgrade. Não muda nada no banco.</div>
+  <form method="post" action="{{ url_for('plano_ver') }}" class="opt">
+    {% for p in planos_lista %}
+    <button class="btn btn-sm {% if p.chave == atual %}btn-primary{% else %}btn-outline-secondary{% endif %}" name="plano"
+            value="{{ '' if p.chave == contratado else p.chave }}" type="submit">
+      {{ p.nome }}{% if p.chave == contratado %} (contratado){% endif %}
+    </button>
+    {% endfor %}
+  </form>
+</div></div>
+{% endif %}
+
+<h2 class="h6 text-uppercase text-muted mb-2 mt-4">Módulos</h2>
+<div class="row g-3 mb-4">
+  {% for m in modulos %}
+  <div class="col-md-6 col-xl-4">
+    <div class="card h-100"><div class="card-body mod {{ 'on' if m.liberado else 'off' }}">
+      <div class="ic"><i class="bi {{ m.icone if m.liberado else 'bi-lock-fill' }}"></i></div>
+      <div class="flex-grow-1">
+        <div class="t">{{ m.nome }}</div>
+        <div class="d">{{ m.texto }}</div>
+        {% if m.liberado %}
+          <div class="st text-success"><i class="bi bi-check-circle-fill me-1"></i>Liberado</div>
+        {% else %}
+          <div class="st"><span class="text-muted">A partir do plano {{ m.minimo }} ·</span>
+            <a href="{{ url_for('plano_upgrade', modulo=m.chave) }}">Ver o que vem <i class="bi bi-arrow-right"></i></a></div>
+        {% endif %}
+      </div>
+    </div></div>
+  </div>
+  {% endfor %}
+</div>
+
+<h2 class="h6 text-uppercase text-muted mb-2">Planos</h2>
+<div class="row g-3">
+  {% for p in planos_lista %}
+  <div class="col-md-6 col-xl">
+    <div class="card plano-card {{ 'atual' if p.chave == atual }}"><div class="card-body d-flex flex-column">
+      <div class="d-flex justify-content-between align-items-start gap-2">
+        <div class="fw-semibold">{{ p.nome }}</div>
+        {% if p.chave == atual %}<span class="pl-badge">Atual</span>{% endif %}
+      </div>
+      <div class="text-muted small">{{ p.para }}</div>
+      <ul class="flex-grow-1">{% for i in p.itens %}<li>{{ i }}</li>{% endfor %}</ul>
+      {% if p.chave != atual %}
+      <a class="btn btn-sm btn-outline-secondary mt-3" target="_blank" rel="noopener" href="{{ p.link }}"><i class="bi bi-whatsapp me-1"></i>Falar sobre este plano</a>
+      {% endif %}
+    </div></div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

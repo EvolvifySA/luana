@@ -1,0 +1,97 @@
+{# Itens que saíram do Estoque da clínica (consulta, vacina…).
+   Espera: estoque (estoque_uso.produtos_clinica), uso_itens (baixas já feitas, na edição),
+   uso_titulo, uso_ajuda, uso_card (true = card próprio), uso_inicial (abre com 1 linha).
+   Envia uso_produto[] e uso_qtd[]. Ao escolher um item dispara o evento "uso:escolheu" no #usoEstoque. #}
+{% if mod is not defined or mod.estoque %}
+{% set uso_itens = uso_itens or [] %}
+<div id="usoEstoque" class="{{ 'card mb-3' if uso_card else '' }}">
+  {% if uso_card %}
+  <div class="card-header"><i class="bi bi-box-seam me-2 text-azul"></i>{{ uso_titulo }}</div>
+  <div class="card-body">
+  {% else %}
+  <label class="form-label d-block mb-1"><i class="bi bi-box-seam me-1 text-azul"></i>{{ uso_titulo }}</label>
+  {% endif %}
+    {% if uso_ajuda %}<div class="text-muted small mb-2">{{ uso_ajuda }}</div>{% endif %}
+    {% if estoque %}
+    <div id="usoLinhas"></div>
+    <button type="button" class="btn btn-sm btn-light-soft" id="usoAdd"><i class="bi bi-plus-lg me-1"></i>Adicionar item do estoque</button>
+    {% else %}
+    <div class="text-muted small">Nenhum item cadastrado no Estoque da clínica ainda.
+      <a href="{{ url_for('estoque_item_novo') }}" target="_blank">Cadastrar item</a></div>
+    {% endif %}
+  {% if uso_card %}</div>{% endif %}
+</div>
+
+{% if estoque %}
+<template id="usoTpl">
+  <div class="row g-2 align-items-start uso-linha mb-2">
+    <div class="col-md-7 col-12">
+      <select name="uso_produto[]" class="form-select uso-sel">
+        <option value="">Escolha o item do estoque…</option>
+        {% for p in estoque %}
+        <option value="{{ p.id }}" data-un="{{ p.un }}" data-saldo="{{ p.saldo }}" data-padrao="{{ p.padrao }}"
+                data-nome="{{ p.nome }}" data-lote="{{ p.lote }}">{{ p.nome }} — {{ p.saldo_txt }} {{ p.un }}{% if p.lote %} · lote {{ p.lote }}{% endif %}{% if p.vencido %} · VENCIDO{% endif %}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-4 col-9">
+      <div class="input-group">
+        <input name="uso_qtd[]" class="form-control uso-qtd" inputmode="decimal" placeholder="quanto usou">
+        <span class="input-group-text uso-un">un</span>
+      </div>
+    </div>
+    <div class="col-md-1 col-3 text-end">
+      <button type="button" class="btn btn-outline-danger uso-del" title="Tirar"><i class="bi bi-x-lg"></i></button>
+    </div>
+    <div class="col-12 small uso-info text-muted" style="margin-top:-2px"></div>
+  </div>
+</template>
+<script>
+(function () {
+  var box = document.getElementById('usoEstoque'), linhas = document.getElementById('usoLinhas');
+  var tpl = document.getElementById('usoTpl');
+  var INICIAIS = {{ uso_itens | tojson }};
+  // O que este registro já tinha baixado volta a ficar disponível ao editar.
+  var JA = {};
+  INICIAIS.forEach(function (u) { JA[u.produto_id] = (JA[u.produto_id] || 0) + num(u.qtd); });
+  function num(v) { v = String(v || '').trim(); if (v.indexOf(',') >= 0) v = v.replace(/\./g, '').replace(',', '.'); var n = parseFloat(v); return isNaN(n) ? 0 : n; }
+  function fmt(n) { return (Math.round(n * 1000) / 1000).toLocaleString('pt-BR', {maximumFractionDigits: 3}); }
+  function info(l) {
+    var sel = l.querySelector('.uso-sel'), o = sel.options[sel.selectedIndex], el = l.querySelector('.uso-info');
+    var un = (o && o.dataset.un) || 'un';
+    l.querySelector('.uso-un').textContent = un;
+    if (!sel.value) { el.textContent = ''; return; }
+    var disp = num(o.dataset.saldo) + (JA[sel.value] || 0), q = num(l.querySelector('.uso-qtd').value);
+    if (q > disp) {
+      el.className = 'col-12 small uso-info text-danger';
+      el.innerHTML = '<i class="bi bi-exclamation-triangle me-1"></i>Disponível: ' + fmt(disp) + ' ' + un +
+        '. A baixa é feita mesmo assim e o saldo fica negativo (' + fmt(disp - q) + ' ' + un + '): confira a contagem.';
+    } else {
+      el.className = 'col-12 small uso-info text-muted';
+      el.textContent = 'Disponível: ' + fmt(disp) + ' ' + un + (q ? ' · fica ' + fmt(disp - q) + ' ' + un : '');
+    }
+  }
+  function nova(pid, qtd) {
+    var l = tpl.content.firstElementChild.cloneNode(true);
+    var sel = l.querySelector('.uso-sel'), q = l.querySelector('.uso-qtd');
+    if (pid) sel.value = pid;
+    if (qtd) q.value = qtd;
+    sel.addEventListener('change', function () {
+      var o = sel.options[sel.selectedIndex];
+      if (sel.value && !q.value && o.dataset.padrao) q.value = o.dataset.padrao;
+      info(l);
+      if (sel.value) { q.focus(); box.dispatchEvent(new CustomEvent('uso:escolheu', {detail: {nome: o.dataset.nome, lote: o.dataset.lote}})); }
+    });
+    q.addEventListener('input', function () { info(l); });
+    l.querySelector('.uso-del').addEventListener('click', function () { l.remove(); });
+    linhas.appendChild(l);
+    info(l);
+    return l;
+  }
+  document.getElementById('usoAdd').addEventListener('click', function () { nova().querySelector('.uso-sel').focus(); });
+  INICIAIS.forEach(function (u) { nova(u.produto_id, u.qtd); });
+  {% if uso_inicial %}if (!INICIAIS.length) nova();{% endif %}
+})();
+</script>
+{% endif %}
+{% endif %}

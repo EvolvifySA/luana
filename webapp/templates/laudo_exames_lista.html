@@ -1,0 +1,51 @@
+{# Aba Exames do histórico do pet (cliente.html). Precisa de id_cliente e id_animal_ativo. #}
+{% set exs = laudos_exames_pet(id_cliente, id_animal_ativo) %}
+{% if exs is none %}
+<div class="empty-state"><i class="bi bi-exclamation-circle"></i>Não foi possível carregar os exames agora.</div>
+{% elif exs %}
+<style>
+  .ex-item { display: flex; gap: .8rem; padding: .8rem 1rem; border-top: 1px solid var(--line); align-items: flex-start; flex-wrap: wrap; }
+  .ex-item:first-child { border-top: 0; }
+  .ex-item .dt { min-width: 84px; font-weight: 700; font-size: .84rem; }
+  .ex-item .corpo { flex: 1 1 260px; min-width: 0; }
+  .ex-item .tp { font-weight: 700; }
+  .ex-item .sub { font-size: .78rem; color: var(--muted); }
+  .ex-item .alts { margin-top: .3rem; display: flex; flex-wrap: wrap; gap: .3rem; }
+  .ex-item .alts span { background: var(--red-bg); color: var(--red); border-radius: 14px; padding: .12rem .55rem; font-size: .74rem; font-weight: 600; }
+  .ex-item .acoes { display: flex; gap: .35rem; flex-wrap: wrap; align-items: center; }
+</style>
+<div>
+  {% for e in exs %}
+  <div class="ex-item">
+    <div class="dt">{{ e.data or '—' }}</div>
+    <div class="corpo">
+      <div class="tp">{{ e.tipo }}
+        {% if e.laudo %}<span class="pill {{ e.laudo.status_classe }} ms-1"><i class="bi {{ e.laudo.status_icone }}"></i>Laudo {{ e.laudo.status_rotulo|lower }}</span>{% endif %}
+      </div>
+      {% if e.veterinario %}<div class="sub"><i class="bi bi-person-vcard me-1"></i>{{ e.veterinario }}</div>{% endif %}
+      {% if e.laudo and e.laudo.alterados %}
+      <div class="alts">{% for a in e.laudo.alterados %}<span>{{ a }}</span>{% endfor %}</div>
+      {% elif e.laudo and e.laudo.conclusao %}
+      <div class="sub mt-1 text-truncate" style="max-width:520px">{{ e.laudo.conclusao }}</div>
+      {% elif e.obs %}
+      <div class="sub mt-1">{{ e.obs }}</div>
+      {% endif %}
+    </div>
+    <div class="acoes">
+      {% if e.laudo %}
+      <a href="{{ url_for('laudo_ver', exam_id=e.id) }}" class="btn btn-xs btn-primary"><i class="bi bi-file-earmark-medical me-1"></i>Ver laudo</a>
+      <a href="{{ url_for('laudo_pdf', exam_id=e.id, ver=1) }}" target="_blank" class="btn btn-xs btn-light-soft" title="Imprimir laudo"><i class="bi bi-printer"></i></a>
+      {% else %}
+      <a href="{{ url_for('laudo_editar', exam_id=e.id) }}" class="btn btn-xs btn-light-soft"><i class="bi bi-pencil-square me-1"></i>Laudar exame</a>
+      {% endif %}
+      {% if e.arquivo and not e.requer_navegador %}<a href="{{ e.arquivo if e.arquivo.startswith('http') else url_for('ver_pdf', f=e.arquivo) }}" target="_blank" class="btn btn-xs btn-light-soft"><i class="bi bi-file-earmark-pdf text-danger"></i> Arquivo</a>
+      {% elif e.requer_navegador %}<span class="text-muted" style="font-size:.72rem"><i class="bi bi-x-circle"></i> Arquivo indisponível</span>{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-state"><i class="bi bi-inbox"></i>Nenhum exame para este animal.
+  <div class="mt-2"><a href="{{ url_for('laudo_novo', id_cliente=id_cliente, id_animal=id_animal_ativo) }}" class="btn btn-sm btn-primary"><i class="bi bi-file-earmark-medical me-1"></i>Novo exame com laudo</a></div>
+</div>
+{% endif %}

@@ -1,7 +1,7 @@
 """
 webapp/petshop_routes.py — Telas do Acesso Pet (módulo do upgrade).
 
-Sem o módulo liberado (config.MODULO_PETSHOP), o item "Acesso Pet" continua
+Sem o módulo liberado (planos.liberado("petshop")), o item "Acesso Pet" continua
 no menu, com cadeado, e qualquer rota do módulo leva à tela de upgrade.
 """
 
@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from flask import flash, redirect, render_template, request, session, url_for
 
 import config
+from . import planos
 from . import db, petshop_db as pdb
 
 log = logging.getLogger(__name__)
@@ -54,14 +55,14 @@ def register_petshop_routes(app, periodo_vendas):
 
     @app.context_processor
     def injetar_petshop():
-        return {"petshop_liberado": config.MODULO_PETSHOP}
+        return {"petshop_liberado": planos.liberado("petshop")}
 
     @app.before_request
     def travar_petshop():
         ep = request.endpoint or ""
         if not ep.startswith("petshop_") or ep == "petshop_upgrade":
             return
-        if not config.MODULO_PETSHOP:
+        if not planos.liberado("petshop"):
             return redirect(url_for("petshop_upgrade"))
 
     def _ctx(S=SETOR_PETSHOP):
@@ -175,9 +176,9 @@ def register_petshop_routes(app, periodo_vendas):
     # ─── Upgrade (tela que aparece sem o módulo) ──────────────────────────────
     @app.route("/acesso-pet/upgrade")
     def petshop_upgrade():
-        if config.MODULO_PETSHOP:
+        if planos.liberado("petshop"):
             return redirect(url_for("petshop_painel"))
-        return render_template("petshop_upgrade.html")
+        return redirect(url_for("plano_upgrade", modulo="petshop"))
 
     # ─── Painel ───────────────────────────────────────────────────────────────
     @app.route("/acesso-pet")
@@ -188,7 +189,16 @@ def register_petshop_routes(app, periodo_vendas):
             log.exception("petshop: falha ao carregar o painel")
             flash("Não foi possível carregar o Acesso Pet agora.", "danger")
             return redirect(url_for("dashboard"))
-        return render_template("petshop_painel.html", d=d, **_ctx())
+        return render_template("petshop_painel.html", d=d, **_vagas_ctx(), **_ctx())
+
+    def _vagas_ctx(dias=7):
+        """Vagas de hoje e dos próximos dias + pedidos do portal (não derruba a tela se falhar)."""
+        try:
+            return {"vagas": pdb.vagas_periodo(dias=dias), "pendentes": pdb.pedidos_pendentes(),
+                    "cfg_banho": pdb.config_banho()}
+        except Exception:
+            log.exception("petshop: falha ao calcular as vagas")
+            return {"vagas": [], "pendentes": [], "cfg_banho": None}
 
     # ─── Estoque ──────────────────────────────────────────────────────────────
     @app.route("/acesso-pet/estoque")
@@ -305,10 +315,85 @@ def register_petshop_routes(app, periodo_vendas):
             "prontos": sum(1 for s in ativos if s["status"] == "pronto"),
             "valor": sum(float(s["preco"] or 0) for s in ativos),
         }
+        try:
+            vagas_dia = pdb.vagas_periodo(dia, 1)[0]
+            pendentes = pdb.pedidos_pendentes()
+        except Exception:
+            log.exception("petshop: falha ao calcular as vagas do dia")
+            vagas_dia, pendentes = None, []
         return render_template("petshop_servicos.html", lista=lista, proximos=proximos, resumo=resumo,
                                dia=dia, hoje=date.today(), anterior=dia - timedelta(days=1),
                                seguinte=dia + timedelta(days=1), status=pdb.STATUS_SERVICO,
-                               formas=pdb.FORMAS_PAGAMENTO)
+                               formas=pdb.FORMAS_PAGAMENTO, vagas_dia=vagas_dia, pendentes=pendentes)
+
+    @app.route("/acesso-pet/banho-e-tosa/<servico_id>/confirmar", methods=["POST"])
+    def petshop_servico_confirmar(servico_id):
+        """Confirma o pedido feito pelo tutor no portal (pode acertar o valor)."""
+        try:
+            pdb.confirmar_servico(servico_id, request.form.get("preco"))
+            flash("Pedido confirmado. Avise o tutor pelo WhatsApp, se quiser.", "success")
+        except ValueError as e:
+            flash(str(e), "warning")
+        except Exception:
+            log.exception("petshop: falha ao confirmar pedido do portal")
+            flash("Não foi possível confirmar o pedido.", "danger")
+        return _voltar(url_for("petshop_servicos"))
+
+    # ─── Vagas do banho e tosa + regras do portal do tutor ────────────────────
+    @app.route("/acesso-pet/banho-e-tosa/vagas", methods=["GET", "POST"])
+    def petshop_vagas():
+        cfg = None
+        if request.method == "POST":
+            acao = request.form.get("acao") or "salvar"
+            try:
+                if acao == "fechar_dia":
+                    dia = pdb.fechar_dia(request.form.get("dia"), request.form.get("motivo"), _usuario())
+                    flash(f"Banho e tosa fechado em {dia.strftime('%d/%m/%Y')}.", "success")
+                elif acao == "abrir_dia":
+                    pdb.abrir_dia(request.form.get("dia"))
+                    flash("Dia reaberto para banho e tosa.", "success")
+                else:
+                    pdb.salvar_config_banho(request.form)
+                    flash("Vagas e regras do portal salvas.", "success")
+                return redirect(url_for("petshop_vagas") + ("#fechados" if acao != "salvar" else ""))
+            except ValueError as e:
+                flash(str(e), "warning")
+                if acao == "salvar":
+                    # Mantém na tela o que foi digitado.
+                    cfg = pdb._normalizar_config(_cfg_do_form(request.form))
+            except Exception:
+                log.exception("petshop: falha ao salvar vagas")
+                flash("Não foi possível salvar agora.", "danger")
+        try:
+            cfg = cfg or pdb.config_banho()
+            hoje = pdb.agora_local().date()
+            fechados = pdb.dias_fechados(hoje)
+            vagas = pdb.vagas_periodo(dias=14, cfg=pdb.config_banho())
+        except Exception:
+            log.exception("petshop: falha ao abrir a configuração de vagas")
+            flash("Não foi possível carregar as vagas agora.", "danger")
+            return redirect(url_for("petshop_servicos"))
+        return render_template(
+            "petshop_vagas.html", cfg=cfg, fechados=fechados, vagas=vagas, hoje=hoje,
+            dias_semana=pdb.DIAS_SEMANA, intervalos=pdb.INTERVALOS, antecedencias=pdb.ANTECEDENCIAS,
+            prazos=pdb.PRAZOS_MINIMOS, servicos=pdb.SERVICOS, por_dia=pdb.vagas_por_dia_semana(cfg),
+            portal_pronto="portal_banho" in app.view_functions)
+
+    def _cfg_do_form(form):
+        """O formulário de vagas no formato da configuração (para reexibir após erro)."""
+        grade = [{"aberto": form.get(f"aberto_{i}") == "1", "inicio": form.get(f"inicio_{i}"),
+                  "fim": form.get(f"fim_{i}"), "intervalo": form.get(f"intervalo_{i}"),
+                  "vagas": form.get(f"vagas_{i}"), "pausa_ini": form.get(f"pausa_ini_{i}") or "",
+                  "pausa_fim": form.get(f"pausa_fim_{i}") or ""} for i in range(7)]
+        return {"configurado": True, "grade": grade, "portal_ativo": form.get("portal_ativo") == "1",
+                "exige_aprovacao": form.get("exige_aprovacao") == "1",
+                "mostrar_precos": form.get("mostrar_precos") == "1",
+                "mostrar_vagas": form.get("mostrar_vagas"),
+                "antecedencia_dias": form.get("antecedencia_dias"),
+                "prazo_min_horas": form.get("prazo_min_horas"),
+                "servicos_portal": form.getlist("servicos_portal"),
+                "precos": {s: form.get(f"preco_{i}") for i, s in enumerate(pdb.SERVICOS)},
+                "aviso_portal": form.get("aviso_portal") or ""}
 
     @app.route("/acesso-pet/banho-e-tosa/novo", methods=["GET", "POST"])
     def petshop_servico_novo():

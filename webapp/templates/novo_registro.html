@@ -23,16 +23,25 @@
         </div>
         <div class="col-12">
           <label class="form-label" id="descricaoLabel">Descrição / Nome</label>
-          <input type="text" name="descricao" id="descricaoInput" class="form-control" placeholder="Ex.: Vacina V8, Consulta de rotina...">
+          <input type="text" name="descricao" id="descricaoInput" class="form-control" placeholder="Ex.: Vacina V8, Consulta de rotina..." value="{{ (form or {}).get('descricao', '') }}">
           <div class="form-text" id="descricaoAjuda"></div>
+        </div>
+        <div class="col-12" id="boxEstoqueVacina" style="display:none">
+          <div class="p-3" style="border:1px dashed var(--line);border-radius:12px">
+          {% with uso_card=false, uso_inicial=true, uso_itens=[],
+                  uso_titulo="Saiu do Estoque da clínica?",
+                  uso_ajuda="Escolha a vacina do estoque: ao salvar, o sistema dá baixa (1 dose, ou a quantidade que você puser) e anota o lote. Deixe em branco se não saiu do estoque." %}
+          {% include "_uso_estoque.html" %}
+          {% endwith %}
+          </div>
         </div>
         <div class="col-12">
           <label class="form-label">Veterinário responsável</label>
-          <input type="text" name="veterinario" class="form-control" value="Luana Feitosa">
+          <input type="text" name="veterinario" class="form-control" value="{{ (form or {}).get('veterinario') or 'Luana Feitosa' }}">
         </div>
         <div class="col-12">
           <label class="form-label">Observações / Resultado</label>
-          <textarea name="observacao" class="form-control" rows="4" placeholder="Detalhes, dosagens, resultado do exame..."></textarea>
+          <textarea name="observacao" class="form-control" rows="4" placeholder="Detalhes, dosagens, resultado do exame...">{{ (form or {}).get('observacao', '') }}</textarea>
         </div>
         <div class="col-12">
           <label class="form-label">Anexar arquivo (PDF, imagem)</label>
@@ -53,6 +62,8 @@
 <script>
 (function () {
   var h = new Date();
+  var anterior = {{ (form or {}).get('data', '') | tojson }};
+  if (anterior) { document.getElementById('dataReg').value = anterior; return; }
   document.getElementById('dataReg').value =
     h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') + '-' + String(h.getDate()).padStart(2, '0');
 })();
@@ -60,6 +71,13 @@
 // No tipo "Pesagens" o valor da "Descrição" É o peso (kg) — deixa isso óbvio.
 function ajustarCampoDescricao() {
   const tipoSel = document.querySelector('select[name="tipo"]');
+  // Vacina: mostra o "saiu do estoque"; nos outros tipos os campos do estoque ficam vazios.
+  const boxEst = document.getElementById('boxEstoqueVacina');
+  if (boxEst) {
+    const vac = tipoSel.value === 'vacinas';
+    boxEst.style.display = vac ? '' : 'none';
+    boxEst.querySelectorAll('select, input').forEach(el => { el.disabled = !vac; });
+  }
   const label = document.getElementById('descricaoLabel');
   const input = document.getElementById('descricaoInput');
   const ajuda = document.getElementById('descricaoAjuda');
@@ -76,6 +94,12 @@ function ajustarCampoDescricao() {
   }
 }
 document.querySelector('select[name="tipo"]').addEventListener('change', ajustarCampoDescricao);
+// Escolheu a vacina do estoque e a descrição está vazia: usa o nome do item.
+const usoBox = document.getElementById('usoEstoque');
+if (usoBox) usoBox.addEventListener('uso:escolheu', function (ev) {
+  const d = document.getElementById('descricaoInput');
+  if (!d.value.trim()) d.value = ev.detail.nome || '';
+});
 ajustarCampoDescricao();
 </script>
 {% endblock %}

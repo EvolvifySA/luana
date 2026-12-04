@@ -4,12 +4,7 @@
     <strong>Cookies</strong>
     A gente usa só cookies essenciais: para manter você conectado com segurança e lembrar suas preferências.
     Não usamos cookies de propaganda nem de rastreamento.
-    <a href="#" id="ckMais">Saiba mais</a>
-    <div class="ck-det" id="ckDet" hidden>
-      <b>Sessão</b>: mantém o login ativo (a equipe é desconectada depois de 10 horas).
-      <b>Preferências</b>: modo claro ou escuro e este aviso, guardados no seu navegador.
-      As fontes do site vêm do Google Fonts.
-    </div>
+    <a href="/privacidade" id="ckMais">Saiba mais</a>
   </div>
   <button type="button" class="ck-ok" id="ckOk">Aceitar</button>
 </div>
@@ -38,10 +33,6 @@
     document.getElementById('ckOk').addEventListener('click', function () {
       try { localStorage.setItem('atrator-cookies', new Date().toISOString()); } catch (e) {}
       aviso.hidden = true;
-    });
-    document.getElementById('ckMais').addEventListener('click', function (e) {
-      e.preventDefault();
-      var d = document.getElementById('ckDet'); d.hidden = !d.hidden;
     });
   })();
 </script>

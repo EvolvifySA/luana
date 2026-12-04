@@ -43,6 +43,41 @@
   {% endfor %}
 </div>
 
+{% from "_petshop_vagas.html" import estilo_vagas, dias_vagas %}
+{{ estilo_vagas() }}
+{% if pendentes %}
+<div class="card mb-3" style="border-color:#f59e0b;background:rgba(245,158,11,.08)">
+  <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+    <i class="bi bi-phone text-warning"></i>
+    <div class="flex-grow-1 small"><strong>{{ pendentes|length }} pedido{{ 's' if pendentes|length != 1 }} de banho/tosa pelo portal</strong> aguardando a equipe confirmar.</div>
+    <a href="{{ url_for('petshop_servicos') }}#pedidos" class="btn btn-sm btn-success"><i class="bi bi-check2 me-1"></i>Ver pedidos</a>
+  </div>
+</div>
+{% endif %}
+{% if vagas %}
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-calendar2-week me-2 text-azul"></i>Vagas de banho e tosa · hoje e próximos dias</span>
+    <span class="d-flex gap-2 align-items-center">
+      {% if cfg_banho %}<span class="pill {{ 'pill-green' if cfg_banho.portal_ativo else 'pill-gray' }}"><i class="bi bi-phone"></i>Portal {{ 'ligado' if cfg_banho.portal_ativo else 'desligado' }}</span>{% endif %}
+      <a href="{{ url_for('petshop_vagas') }}" class="small"><i class="bi bi-sliders"></i> configurar</a>
+    </span>
+  </div>
+  <div class="card-body">
+    {% set h = vagas[0] %}
+    {% set prox = vagas[1:]|sum(attribute='livres') %}
+    <div class="small text-muted mb-2">
+      {% if h.fechado %}Hoje o banho e tosa está fechado.
+      {% elif h.encerrado %}Os horários de hoje já acabaram.
+      {% else %}Restam <strong class="text-reset">{{ h.livres }} vaga{{ 's' if h.livres != 1 }}</strong> hoje.{% endif %}
+      Nos próximos {{ vagas|length - 1 }} dias: <strong class="text-reset">{{ prox }}</strong> vaga{{ 's' if prox != 1 }}.
+      {% if cfg_banho and not cfg_banho.configurado %}<a href="{{ url_for('petshop_vagas') }}">Ajuste os horários e quantos pets cabem por horário.</a>{% endif %}
+    </div>
+    {{ dias_vagas(vagas, hoje_iso=vagas[0].iso) }}
+  </div>
+</div>
+{% endif %}
+
 {% if not e.itens %}
 <div class="card mb-3">
   <div class="card-body d-flex flex-wrap align-items-center gap-3">

@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Lançar perda · {{ S.modulo }}{% endblock %}
+{% block topbar_title %}Lançar perda{% endblock %}
+{% block topbar_sub %}{{ S.modulo }} · vencido, quebrado, contaminado, extravio, uso interno ou doação{% endblock %}
+
+{% block content %}
+{% include S.abas %}
+{% include "estoque_perdas_nav.html" %}
+
+<div class="row"><div class="col-lg-8 col-xl-7">
+<form method="post" class="card">
+  <div class="card-body">
+    <div class="row g-3">
+      <div class="col-12">
+        <label class="form-label" for="produto">Produto *</label>
+        <select name="produto" id="produto" class="form-select" required>
+          <option value="">Escolha o produto…</option>
+          {% for p in produtos %}
+          <option value="{{ p.id }}" data-un="{{ p.unidade }}" data-saldo="{{ p.qtd }}" data-saldo-txt="{{ p.qtd_txt }}"
+                  data-custo="{{ p.custo if p.custo is not none else '' }}" data-validade="{{ p.validade }}" data-val-txt="{{ p.validade_txt }}"
+                  {{ 'selected' if form.produto == p.id }}>{{ p.nome }} · {{ p.qtd_txt }} {{ p.unidade }}{% if p.validade == 'vencido' %} · VENCIDO{% endif %}</option>
+          {% endfor %}
+        </select>
+        <div class="form-text" id="info-prod"></div>
+      </div>
+      <div class="col-12">
+        <label class="form-label">Motivo *</label>
+        <div class="d-flex flex-wrap gap-2">
+          {% for k, (rot, ic, cor) in motivos %}
+          <input type="radio" class="btn-check" name="motivo" id="m_{{ k }}" value="{{ k }}" {{ 'checked' if form.motivo == k }} required>
+          <label class="btn btn-sm btn-light-soft" for="m_{{ k }}"><i class="bi {{ ic }} me-1" style="color:{{ cor }}"></i>{{ rot }}</label>
+          {% endfor %}
+        </div>
+        <div class="form-text">Diferença de contagem: use o <a href="{{ url_for(S.ep_inv) }}">Inventário rápido</a>, que calcula sozinho.</div>
+      </div>
+      <div class="col-sm-5">
+        <label class="form-label" for="quantidade">Quantidade *</label>
+        <div class="input-group">
+          <input type="text" inputmode="decimal" name="quantidade" id="quantidade" class="form-control" value="{{ form.quantidade }}" required placeholder="ex.: 1">
+          <span class="input-group-text" id="un">un</span>
+        </div>
+        <button type="button" class="btn btn-link btn-sm p-0 mt-1" id="tudo">Baixar todo o saldo</button>
+      </div>
+      <div class="col-sm-7">
+        <label class="form-label">Valor da perda (pelo custo)</label>
+        <div class="form-control bg-body-secondary fw-bold" id="valor">—</div>
+      </div>
+      <div class="col-12">
+        <label class="form-label" for="obs">Observação</label>
+        <input type="text" name="obs" id="obs" class="form-control" maxlength="300" value="{{ form.obs }}" placeholder="ex.: frasco caiu na bancada; lote 2231">
+      </div>
+    </div>
+  </div>
+  <div class="card-footer d-flex gap-2 flex-wrap justify-content-end" style="background:var(--card)">
+    <button type="submit" name="outro" value="1" class="btn btn-light-soft"><i class="bi bi-plus-lg me-1"></i>Lançar e lançar outra</button>
+    <button type="submit" class="btn btn-danger"><i class="bi bi-trash3 me-1"></i>Lançar perda</button>
+  </div>
+</form>
+{% if not produtos %}<div class="alert alert-info mt-3">Nenhum produto com saldo neste estoque.</div>{% endif %}
+</div></div>
+
+<script>
+(function () {
+  var sel = document.getElementById('produto'), q = document.getElementById('quantidade');
+  var un = document.getElementById('un'), val = document.getElementById('valor'), info = document.getElementById('info-prod');
+  function num(t) { t = (t || '').trim(); if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.'); var n = parseFloat(t); return isNaN(n) ? null : n; }
+  function brl(n) { return n.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+  function atualizar() {
+    var o = sel.options[sel.selectedIndex];
+    if (!o || !o.value) { un.textContent = 'un'; val.textContent = '—'; info.textContent = ''; return; }
+    un.textContent = o.dataset.un;
+    var c = o.dataset.custo ? parseFloat(o.dataset.custo) : null;
+    info.innerHTML = 'Saldo: <b>' + o.dataset.saldoTxt + ' ' + o.dataset.un + '</b>' + (c !== null ? ' · custo R$ ' + brl(c) + '/' + o.dataset.un : ' · sem custo cadastrado')
+      + (o.dataset.valTxt ? ' · validade ' + o.dataset.valTxt + (o.dataset.validade === 'vencido' ? ' <span class="text-danger fw-bold">(vencido)</span>' : '') : '');
+    var n = num(q.value);
+    val.textContent = (n !== null && c !== null) ? 'R$ ' + brl(n * c) : '—';
+    if (o.dataset.validade === 'vencido' && !document.querySelector('input[name=motivo]:checked')) document.getElementById('m_vencido').checked = true;
+  }
+  sel.addEventListener('change', atualizar); q.addEventListener('input', atualizar);
+  document.getElementById('tudo').addEventListener('click', function () {
+    var o = sel.options[sel.selectedIndex]; if (o && o.value) { q.value = o.dataset.saldoTxt; atualizar(); }
+  });
+  atualizar();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar profissional' if pessoa else 'Novo profissional' }}{% endblock %}
+{% block topbar_title %}{{ pessoa.name if pessoa else 'Novo profissional' }}{% endblock %}
+{% block topbar_sub %}Recepção → Equipe{% endblock %}
+
+{% block head %}
+<style>
+  .func-opts { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .func-opts .btn { font-size: .85rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row"><div class="col-lg-9 col-xl-8">
+<form method="post" class="card">
+  <div class="card-body">
+    <div class="sec-label">Dados</div>
+    <div class="row g-3 mb-3">
+      <div class="col-md-8"><label class="form-label">Nome *</label>
+        <input name="nome" class="form-control" required maxlength="120" value="{{ form.nome or '' }}" placeholder="ex.: Dra. Camila Andrade" autofocus></div>
+      <div class="col-md-4"><label class="form-label">Situação</label>
+        <select name="ativo" class="form-select">
+          <option value="1" {{ 'selected' if form.ativo != '0' }}>Ativo</option>
+          <option value="0" {{ 'selected' if form.ativo == '0' }}>Inativo</option>
+        </select></div>
+      <div class="col-12"><label class="form-label">Função * <span class="text-muted fw-normal">(pode marcar mais de uma)</span></label>
+        <div class="func-opts">
+          {% for c, n, ic in funcoes %}
+          <input type="checkbox" class="btn-check" name="funcoes" value="{{ c }}" id="f_{{ c }}" {{ 'checked' if c in (form.funcoes or []) }}>
+          <label class="btn btn-light-soft" for="f_{{ c }}"><i class="bi {{ ic }} me-1"></i>{{ n }}</label>
+          {% endfor %}
+        </div></div>
+    </div>
+
+    <div id="blocoCrmv">
+    <div class="sec-label">Registro profissional</div>
+    <div class="row g-3 mb-3">
+      <div class="col-5 col-md-3"><label class="form-label">UF do CRMV</label>
+        <select name="crmv_uf" class="form-select">
+          <option value="">—</option>
+          {% for uf in ufs %}<option {{ 'selected' if form.crmv_uf == uf }}>{{ uf }}</option>{% endfor %}
+        </select></div>
+      <div class="col-7 col-md-3"><label class="form-label">Número do CRMV</label>
+        <input name="crmv" class="form-control" maxlength="20" inputmode="numeric" value="{{ form.crmv or '' }}" placeholder="ex.: 1234"></div>
+      <div class="col-md-6"><label class="form-label">Especialidade</label>
+        <input name="especialidade" class="form-control" maxlength="120" value="{{ form.especialidade or '' }}" placeholder="ex.: Anestesiologia, Ortopedia" list="esps">
+        <datalist id="esps"><option value="Clínica geral"><option value="Cirurgia de tecidos moles"><option value="Ortopedia"><option value="Anestesiologia"><option value="Dermatologia"><option value="Cardiologia"><option value="Oftalmologia"><option value="Odontologia"><option value="Felinos"><option value="Animais silvestres"><option value="Diagnóstico por imagem"></datalist></div>
+    </div>
+    </div>
+
+    <div class="sec-label">Contato</div>
+    <div class="row g-3 mb-3">
+      <div class="col-md-5"><label class="form-label">Celular</label>
+        <input name="celular" class="form-control" value="{{ form.celular or '' }}" placeholder="(83) 99999-0000"></div>
+      <div class="col-md-7"><label class="form-label">E-mail</label>
+        <input name="email" type="email" class="form-control" maxlength="160" value="{{ form.email or '' }}" placeholder="nome@exemplo.com"></div>
+      <div class="col-12"><label class="form-label">Observação</label>
+        <textarea name="observacao" class="form-control" rows="2" maxlength="1000" placeholder="ex.: plantão de terça e quinta; volante nas cirurgias">{{ form.observacao or '' }}</textarea></div>
+    </div>
+  </div>
+  <div class="card-footer d-flex flex-wrap gap-2 py-3">
+    <button class="btn btn-success"><i class="bi bi-check2 me-1"></i>{{ 'Salvar' if pessoa else 'Cadastrar' }}</button>
+    <a href="{{ url_for('equipe') }}" class="btn btn-light-soft">Cancelar</a>
+    {% if pessoa and pode('financeiro') %}
+    <a href="{{ url_for('comissoes_regra', pid=pessoa.id, voltar=request.path) }}" class="btn btn-light-soft"><i class="bi bi-percent me-1"></i>Comissão</a>
+    {% endif %}
+    {% if pessoa and eh_admin and not pessoa.login %}
+    <a href="{{ url_for('usuarios_novo', profissional=pessoa.id) }}" class="btn btn-light-soft ms-md-auto"><i class="bi bi-key me-1"></i>Dar login no sistema</a>
+    {% endif %}
+  </div>
+</form>
+</div></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  // O bloco de CRMV só aparece para quem tem função de veterinário (ou se já tiver CRMV).
+  var comCrmv = {{ crmv_funcoes|tojson }};
+  var bloco = document.getElementById('blocoCrmv');
+  var crmv = document.querySelector('[name=crmv]');
+  function atualizar() {
+    var marcado = comCrmv.some(function (f) { var el = document.getElementById('f_' + f); return el && el.checked; });
+    bloco.style.display = (marcado || crmv.value) ? '' : 'none';
+  }
+  document.querySelectorAll('[name=funcoes]').forEach(function (el) { el.addEventListener('change', atualizar); });
+  atualizar();
+})();
+</script>
+{% endblock %}

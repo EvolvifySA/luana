@@ -791,3 +791,166 @@ def apagar_anexo(anexo_id):
         with conn.cursor() as cur:
             cur.execute("delete from public.animal_attachments where id = %s::uuid", (anexo_id,))
         conn.commit()
+
+
+# ─── Entrar com CPF (primeiro acesso de quem não tem e-mail no cadastro) ─────
+#
+# O tutor digita o CPF + os 4 últimos números do WhatsApp/celular que a clínica
+# tem no cadastro. Batendo, ele informa um e-mail, recebe um código e só depois
+# de confirmar o código o e-mail é gravado no(s) cadastro(s) daquele CPF.
+# Cada erro fica em public.portal_cpf_attempts (só hash do CPF, nunca o CPF).
+
+CPF_ERROS_SESSAO = 5        # por sessão do navegador, na última hora
+CPF_ERROS_IP_HORA = 10      # por IP, na última hora
+CPF_ERROS_CPF_HORA = 10     # por CPF, na última hora (contra quem troca de IP)
+
+_CPF_PRONTO = False
+
+
+def _init_cpf():
+    global _CPF_PRONTO
+    if _CPF_PRONTO:
+        return
+    _init()
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                create table if not exists public.portal_cpf_attempts (
+                    id uuid primary key default gen_random_uuid(),
+                    ip text,
+                    session_key text,
+                    cpf_hash text,
+                    created_at timestamptz not null default now()
+                )
+            """)
+            cur.execute("create index if not exists idx_portal_cpf_attempts_created "
+                        "on public.portal_cpf_attempts (created_at desc)")
+            cur.execute("alter table public.portal_cpf_attempts enable row level security")
+        conn.commit()
+    _CPF_PRONTO = True
+
+
+def cpf_valido(cpf):
+    """CPF com 11 dígitos e dígitos verificadores corretos."""
+    d = so_digitos(cpf)
+    if len(d) != 11 or d == d[0] * 11:
+        return False
+    for n in (9, 10):
+        soma = sum(int(d[i]) * (n + 1 - i) for i in range(n))
+        dv = (soma * 10) % 11 % 10
+        if dv != int(d[n]):
+            return False
+    return True
+
+
+def _hash_cpf(cpf):
+    chave = (config.SECRET_KEY or "").encode()
+    return hmac.new(chave, f"cpf:{so_digitos(cpf)}".encode(), hashlib.sha256).hexdigest()
+
+
+def cpf_bloqueado(ip, sessao, cpf=None):
+    """True se essa sessão, esse IP ou esse CPF já erraram demais na última hora."""
+    _init_cpf()
+    r = db._pg_fetchone(
+        """select
+             count(*) filter (where session_key = %s) as por_sessao,
+             count(*) filter (where ip = %s) as por_ip,
+             count(*) filter (where cpf_hash = %s) as por_cpf
+           from public.portal_cpf_attempts
+          where created_at > now() - interval '1 hour'""",
+        (sessao or "-", ip or "-", _hash_cpf(cpf) if cpf else "-"),
+    )
+    return (r["por_sessao"] >= CPF_ERROS_SESSAO or r["por_ip"] >= CPF_ERROS_IP_HORA
+            or r["por_cpf"] >= CPF_ERROS_CPF_HORA)
+
+
+def registrar_erro_cpf(ip, sessao, cpf):
+    _init_cpf()
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "insert into public.portal_cpf_attempts (ip, session_key, cpf_hash) values (%s, %s, %s)",
+                (ip or "", sessao or "", _hash_cpf(cpf)),
+            )
+            # Faxina: tentativas com mais de 1 dia não contam mais.
+            cur.execute("delete from public.portal_cpf_attempts where created_at < now() - interval '1 day'")
+        conn.commit()
+
+
+_SQL_CLIENTES_CPF = """
+    select c.id, c.name, c.email, c.mobile, c.phone
+      from public.clients c
+ left join public.portal_client_settings s on s.client_id = c.id
+     where coalesce(s.blocked, false) = false
+"""
+
+
+def clientes_do_cpf(cpf, final_celular):
+    """Todos os cadastros (não bloqueados) com esse CPF, se os 4 últimos dígitos
+    do WhatsApp/celular baterem com algum deles. Senão, lista vazia."""
+    _init_cpf()
+    cpf, final = so_digitos(cpf), so_digitos(final_celular)
+    if not cpf_valido(cpf) or len(final) != 4 or not get_config_global()["ativo"]:
+        return []
+    rows = db._pg_fetchall(
+        _SQL_CLIENTES_CPF + r" and regexp_replace(coalesce(c.cpf, ''), '\D', '', 'g') = %s order by c.created_at",
+        (cpf,),
+    )
+    for r in rows:
+        for fone in (r.get("mobile"), r.get("phone")):
+            d = so_digitos(fone)
+            if len(d) >= 8 and hmac.compare_digest(d[-4:], final):
+                return rows
+    return []
+
+
+def clientes_por_ids(ids):
+    """Recarrega os cadastros do fluxo do CPF (corta se foram bloqueados no meio)."""
+    _init()
+    ids = [i for i in (ids or []) if db._uuid_or_none(i)]
+    if not ids or not get_config_global()["ativo"]:
+        return []
+    return db._pg_fetchall(_SQL_CLIENTES_CPF + " and c.id = any(%s::uuid[]) order by c.created_at", (ids,))
+
+
+def emails_dos_clientes(clientes):
+    """E-mails válidos já cadastrados, sem repetir, na ordem dos cadastros."""
+    vistos = []
+    for c in clientes:
+        e = normalizar_email(c.get("email"))
+        if email_valido(e) and e not in vistos:
+            vistos.append(e)
+    return vistos
+
+
+def mascarar_email(email):
+    """leonardo4@gmail.com -> l*******4@gmail.com"""
+    email = normalizar_email(email)
+    if "@" not in email:
+        return ""
+    local, dominio = email.split("@", 1)
+    if len(local) <= 2:
+        local = local[:1] + "*"
+    else:
+        local = local[0] + "*" * (len(local) - 2) + local[-1]
+    return f"{local}@{dominio}"
+
+
+def gravar_email_cpf(ids, email):
+    """Grava o e-mail (já confirmado pelo código) nos cadastros do CPF que estão
+    sem e-mail. Nunca troca um e-mail que já existe. Retorna os cadastros alterados."""
+    email = normalizar_email(email)
+    ids = [i for i in (ids or []) if db._uuid_or_none(i)]
+    if not ids or not email_valido(email):
+        return []
+    with db._pg_conn() as conn:
+        with conn.cursor(cursor_factory=db.RealDictCursor) as cur:
+            cur.execute(
+                """update public.clients set email = %s, updated_at = now()
+                    where id = any(%s::uuid[]) and coalesce(trim(email), '') = ''
+                returning id, name""",
+                (email, ids),
+            )
+            alterados = cur.fetchall()
+        conn.commit()
+    return alterados

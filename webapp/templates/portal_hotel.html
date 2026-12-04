@@ -1,0 +1,239 @@
+{% extends "portal_base.html" %}
+{% block title %}Hotelzinho{% endblock %}
+
+{% block topo_acao %}<a href="{{ url_for('portal_inicio') }}"><i class="bi bi-arrow-left"></i> Meus animais</a>{% endblock %}
+
+{% block cabecalho %}
+  <h1><i class="bi bi-house-heart"></i> Hotelzinho</h1>
+  <p>Escolha as datas, veja se tem vaga e peça a hospedagem do seu pet.</p>
+{% endblock %}
+
+{% block estilo %}
+<style>
+  .campos { display: grid; gap: .9rem; }
+  .duas { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  select, textarea { width: 100%; padding: .8rem .9rem; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--field); color: var(--ink); font: inherit; font-size: 1rem; }
+  .pets { display: flex; gap: .6rem; overflow-x: auto; padding-bottom: .2rem; }
+  .pets label { margin: 0; flex: none; }
+  .pets input { display: none; }
+  .pets span { display: inline-flex; align-items: center; gap: .4rem; padding: .55rem .9rem; border: 1px solid var(--line); border-radius: 99px;
+    background: var(--field); cursor: pointer; font-weight: 600; }
+  .pets input:checked + span { border-color: var(--primary); color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, #fff); }
+  .qtd { display: flex; gap: .4rem; }
+  .qtd button { flex: none; width: 46px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); font-size: 1.2rem; cursor: pointer; color: var(--ink); }
+  .qtd input { text-align: center; }
+  .disp { border-radius: 12px; padding: .8rem .9rem; display: flex; gap: .7rem; align-items: flex-start; font-size: .92rem; }
+  .disp i { font-size: 1.3rem; line-height: 1; }
+  .disp.tem { background: var(--green-bg); color: var(--green); }
+  .disp.lotado { background: var(--red-bg); color: var(--red); }
+  .disp.aviso { background: var(--amber-bg); color: var(--amber); }
+  .disp .preco { color: var(--ink); font-size: .82rem; margin-top: .2rem; }
+  .vacina { background: var(--red-bg); color: var(--red); border-radius: 12px; padding: .8rem .9rem; font-size: .88rem; }
+  .sub { font-size: .8rem; font-weight: 400; color: var(--muted); }
+  details summary { cursor: pointer; font-weight: 600; font-size: .9rem; color: var(--primary); }
+  details[open] summary { margin-bottom: .7rem; }
+  .motivo { margin-top: .35rem; font-size: .82rem; background: var(--red-bg); color: var(--red); border-radius: 8px; padding: .4rem .6rem; }
+</style>
+{% endblock %}
+
+{% from "_hora.html" import select_hora %}
+{% block conteudo %}
+{% if not ativo %}
+<div class="card">
+  <h2><i class="bi bi-house-heart"></i> Reservas pelo portal</h2>
+  <div class="vazio" style="text-align:left">As reservas do hotelzinho pelo portal não estão abertas no momento. Fale com a clínica para reservar.</div>
+</div>
+{% elif not animais %}
+<div class="card"><div class="vazio">Nenhum pet no seu cadastro ainda.</div></div>
+{% else %}
+<div class="card">
+  <h2><i class="bi bi-calendar-range"></i> Pedir hospedagem</h2>
+  <form method="post" id="form" novalidate>
+    <div class="campos">
+      <div>
+        <label>Pet</label>
+        <div class="pets">
+          {% for a in animais %}
+          <label><input type="radio" name="id_animal" value="{{ a.id_animal }}" {% if form.id_animal == a.id_animal %}checked{% endif %}>
+            <span><i class="bi bi-heart-fill"></i> {{ a.nome|title }}</span></label>
+          {% endfor %}
+        </div>
+      </div>
+
+      {% for id_animal, lista in vacinas.items() %}
+      <div class="vacina" data-vacina-pet="{{ id_animal }}" {% if form.id_animal != id_animal %}hidden{% endif %}>
+        <b><i class="bi bi-shield-exclamation"></i> Vacinas atrasadas</b><br>
+        Para hospedar, as vacinas precisam estar em dia: {{ lista|join(', ') }}.
+        Agende a vacina com a clínica e depois faça o pedido.
+      </div>
+      {% endfor %}
+
+      <div class="duas">
+        <div>
+          <label for="entrada">Entrada</label>
+          <input type="date" id="entrada" name="entrada" min="{{ minimo }}" max="{{ maximo }}" value="{{ form.entrada }}" required>
+        </div>
+        <div>
+          <label for="entrada_hora">Horário de entrada</label>
+          {{ select_hora('entrada_hora', form.entrada_hora, id='entrada_hora', classe='', vazio='Tanto faz') }}
+        </div>
+      </div>
+      <div>
+        <label for="diarias">Quantas diárias</label>
+        <div class="qtd">
+          <button type="button" id="menos" aria-label="Menos uma diária">−</button>
+          <input type="number" id="diarias" name="diarias" min="1" max="{{ max_diarias }}" inputmode="numeric" value="{{ form.diarias or 1 }}">
+          <button type="button" id="mais" aria-label="Mais uma diária">+</button>
+        </div>
+        <div class="small muted" style="margin-top:.3rem">Mude as diárias e a saída é calculada sozinha (ou escolha a data de saída).</div>
+      </div>
+      <div class="duas">
+        <div>
+          <label for="saida">Saída</label>
+          <input type="date" id="saida" name="saida" min="{{ minimo }}" value="{{ form.saida }}" required>
+        </div>
+        <div>
+          <label for="saida_hora">Horário de saída</label>
+          {{ select_hora('saida_hora', form.saida_hora, id='saida_hora', classe='', vazio='Tanto faz') }}
+        </div>
+      </div>
+
+      <div id="disp" class="disp {% if disp and disp.ok %}{{ 'tem' if disp.tem_vaga else 'lotado' }}{% elif disp %}aviso{% endif %}" {% if not disp %}hidden{% endif %} aria-live="polite">
+        <i class="bi {% if disp and disp.ok %}{{ 'bi-check-circle-fill' if disp.tem_vaga else 'bi-x-circle-fill' }}{% else %}bi-info-circle-fill{% endif %}"></i>
+        <div><b id="dispTexto">{{ disp.texto if disp else '' }}</b>
+          <div class="preco" id="dispPreco" {% if not (disp and disp.preco) %}hidden{% endif %}>{{ disp.preco if disp and disp.preco else '' }}</div></div>
+      </div>
+
+      <details {% if form.alimentacao or form.medicacao or form.comportamento or form.obs %}open{% endif %}>
+        <summary><i class="bi bi-clipboard2-heart"></i> Cuidados com o pet <span class="sub">(recomendado)</span></summary>
+        <div class="campos">
+          <div>
+            <label for="alimentacao">Alimentação</label>
+            <textarea id="alimentacao" name="alimentacao" rows="2" placeholder="Ex.: ração Golden, 150 g de manhã e à noite. Vou levar a ração.">{{ form.alimentacao }}</textarea>
+          </div>
+          <div>
+            <label for="medicacao">Medicação</label>
+            <textarea id="medicacao" name="medicacao" rows="2" placeholder="Ex.: Apoquel 16 mg, 1 comprimido às 8h. Deixe em branco se não toma nada.">{{ form.medicacao }}</textarea>
+          </div>
+          <div>
+            <label for="comportamento">Comportamento</label>
+            <textarea id="comportamento" name="comportamento" rows="2" placeholder="Ex.: dócil, tem medo de trovão, não se dá bem com gatos.">{{ form.comportamento }}</textarea>
+          </div>
+          <div>
+            <label for="obs">Observações</label>
+            <textarea id="obs" name="obs" rows="2" placeholder="Algo mais que a equipe precisa saber?">{{ form.obs }}</textarea>
+          </div>
+        </div>
+      </details>
+    </div>
+    {% if erro %}<div class="err">{{ erro }}</div>{% endif %}
+    <button class="btn" type="submit" id="enviar">
+      {% if cfg.aprovacao == 'automatica' %}<i class="bi bi-check2-circle"></i> Reservar{% else %}<i class="bi bi-send"></i> Pedir reserva{% endif %}
+    </button>
+    <div class="small muted" style="margin-top:.6rem;text-align:center">
+      {% if cfg.aprovacao == 'automatica' %}A reserva é confirmada na hora, se houver vaga.
+      {% else %}A clínica confere a vaga e confirma o pedido por aqui.{% endif %}
+    </div>
+  </form>
+</div>
+{% endif %}
+
+<div class="card" id="pedidos">
+  <h2><i class="bi bi-list-check"></i> Meus pedidos e reservas</h2>
+  {% if pedidos %}
+  <ul class="lista">
+    {% for p in pedidos %}
+    {% set rotulo, classe = {
+        'solicitado': ('Aguardando confirmação', 'pill-logo'),
+        'reservado': ('Confirmado', 'pill-ok'),
+        'hospedado': ('No hotel', 'pill-ok'),
+        'finalizado': ('Concluído', 'pill-cinza'),
+        'cancelado': ('Cancelado', 'pill-cinza'),
+        'recusado': ('Recusado', 'pill-atrasada')}.get(p.status, (p.status_label, 'pill-cinza')) %}
+    <li>
+      <div style="min-width:0">
+        <div class="t">{{ p.animal|title }}</div>
+        <div class="s">{{ p.entrada }}{% if p.entrada_hora %} {{ p.entrada_hora }}{% endif %} a {{ p.saida }}{% if p.saida_hora %} {{ p.saida_hora }}{% endif %}
+          · {{ p.diarias }} diária{{ 's' if p.diarias != 1 }}</div>
+        {% if p.status == 'solicitado' %}<div class="s">Pedido feito {{ p.pedido_em }}. A clínica vai confirmar.</div>{% endif %}
+        {% if p.status in ('reservado', 'hospedado') and p.room_id %}<div class="s"><i class="bi bi-house"></i> {{ p.acomodacao }}</div>{% endif %}
+        {% if p.status == 'recusado' %}<div class="motivo">{{ p.motivo_recusa or 'A clínica não pôde aceitar este pedido. Fale com a clínica para ver outras datas.' }}</div>{% endif %}
+      </div>
+      <span class="pill {{ classe }}">{{ rotulo }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="vazio">Nenhum pedido de hotel ainda.</div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const f = document.getElementById('form');
+  if (!f) return;
+  const ent = document.getElementById('entrada'), sai = document.getElementById('saida'), qtd = document.getElementById('diarias');
+  const disp = document.getElementById('disp'), dTxt = document.getElementById('dispTexto'), dPreco = document.getElementById('dispPreco');
+  const btn = document.getElementById('enviar');
+  const MAX = {{ max_diarias }};
+  let temVaga = {{ 'false' if disp and not (disp.ok and disp.tem_vaga) else 'true' }}, timer = null, seq = 0;
+
+  function iso(d) { return d.toISOString().slice(0, 10); }
+  function soma(s, n) { const d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return iso(d); }
+  function dias(a, b) { return Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 86400000); }
+  function petAtual() { const r = f.querySelector('input[name=id_animal]:checked'); return r ? r.value : ''; }
+
+  function vacinaBloqueia() {
+    let bloqueia = false;
+    document.querySelectorAll('[data-vacina-pet]').forEach(el => {
+      const deste = el.dataset.vacinaPet === petAtual();
+      el.hidden = !deste; if (deste) bloqueia = true;
+    });
+    return bloqueia;
+  }
+  function atualizarBotao() { btn.disabled = vacinaBloqueia() || !temVaga; }
+
+  function mostrar(r) {
+    disp.hidden = false;
+    disp.className = 'disp ' + (r.ok ? (r.tem_vaga ? 'tem' : 'lotado') : 'aviso');
+    disp.querySelector('i').className = 'bi ' + (r.ok ? (r.tem_vaga ? 'bi-check-circle-fill' : 'bi-x-circle-fill') : 'bi-info-circle-fill');
+    dTxt.textContent = r.texto || '';
+    dPreco.hidden = !r.preco; dPreco.textContent = r.preco || '';
+    temVaga = !!(r.ok && r.tem_vaga);
+    atualizarBotao();
+  }
+  function consultar() {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!ent.value || !sai.value) return;
+      const meu = ++seq;
+      fetch('{{ url_for("portal_hotel_vagas") }}?entrada=' + ent.value + '&saida=' + sai.value, {credentials: 'same-origin'})
+        .then(r => r.json()).then(r => { if (meu === seq) mostrar(r); })
+        .catch(() => { temVaga = true; atualizarBotao(); });  // o servidor confere de novo ao enviar
+    }, 250);
+  }
+  function porDiarias() {
+    let n = parseInt(qtd.value, 10); if (!(n >= 1)) n = 1; if (n > MAX) n = MAX;
+    qtd.value = n; if (ent.value) sai.value = soma(ent.value, n); consultar();
+  }
+  ent.addEventListener('change', () => { sai.min = ent.value; porDiarias(); });
+  qtd.addEventListener('input', porDiarias);
+  document.getElementById('menos').onclick = () => { qtd.value = Math.max(1, (parseInt(qtd.value, 10) || 1) - 1); porDiarias(); };
+  document.getElementById('mais').onclick = () => { qtd.value = Math.min(MAX, (parseInt(qtd.value, 10) || 1) + 1); porDiarias(); };
+  sai.addEventListener('change', () => {
+    if (ent.value && sai.value) { const d = dias(ent.value, sai.value); qtd.value = Math.max(1, d); }
+    consultar();
+  });
+  f.querySelectorAll('input[name=id_animal]').forEach(r => r.addEventListener('change', atualizarBotao));
+  if (ent.value && sai.value) { const d = dias(ent.value, sai.value); if (d >= 1) qtd.value = d; }
+  atualizarBotao();
+  f.addEventListener('submit', ev => {
+    if (btn.disabled) { ev.preventDefault(); return; }
+    setTimeout(() => { btn.disabled = true; }, 0);
+  });
+})();
+</script>
+{% endblock %}

@@ -88,6 +88,7 @@
           <td class="text-end">
             <span class="qtd-big {{ 'text-danger' if p.situacao == 'zerado' else 'text-warning' if p.situacao == 'baixo' else '' }}">{{ p.qtd_txt }}</span>
             <span class="text-muted small">{{ p.unidade }}</span>
+            {% if p.emb_saldo_txt %}<div class="text-muted" style="font-size:.72rem">≈ {{ p.emb_saldo_txt }} {{ p.emb_nome }}(s)</div>{% endif %}
             {% if p.situacao == 'zerado' %}<div><span class="pill pill-red">Zerado</span></div>
             {% elif p.situacao == 'baixo' %}<div><span class="pill pill-amber">Abaixo do mínimo ({{ p.minimo_txt }})</span></div>{% endif %}
           </td>

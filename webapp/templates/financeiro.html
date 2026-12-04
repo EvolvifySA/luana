@@ -165,8 +165,11 @@
 <div class="card mb-3" id="contas">
   <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
     <span><i class="bi bi-receipt-cutoff me-2 text-azul"></i>Contas a pagar</span>
+    <span class="d-flex gap-2">
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('fornecedores') }}"><i class="bi bi-truck me-1"></i>Fornecedores</a>
     <button class="btn btn-sm btn-success" type="button" data-bs-toggle="collapse" data-bs-target="#nova-conta">
       <i class="bi bi-plus-lg me-1"></i>Adicionar conta</button>
+    </span>
   </div>
 
   <div class="collapse {% if not contas %}show{% endif %}" id="nova-conta">
@@ -181,8 +184,16 @@
         <input class="form-control" name="valor" required inputmode="decimal" placeholder="0,00"></div>
       <div class="col-6 col-md-3"><label class="form-label">Vencimento <span class="text-danger">*</span></label>
         <input class="form-control" type="date" name="vencimento" required value="{{ hoje }}"></div>
-      <div class="col-md-4"><label class="form-label">Fornecedor <span class="text-muted fw-normal">(opcional)</span></label>
-        <input class="form-control" name="fornecedor"></div>
+      <div class="col-md-4"><label class="form-label d-flex justify-content-between">
+          <span>Fornecedor <span class="text-muted fw-normal">(opcional)</span></span>
+          <a class="small fw-normal" href="{{ url_for('fornecedores') }}">Cadastrar</a></label>
+        <select class="form-select" name="fornecedor_id" id="conta-forn">
+          <option value="">Avulso / sem cadastro</option>
+          {% for f in fornecedores %}
+          <option value="{{ f.id }}" data-cat="{{ f.categoria }}" data-valor="{{ f.valor_txt }}" data-dia="{{ f.dia }}">{{ f.nome }}{% if f.categoria %} · {{ f.categoria }}{% endif %}</option>
+          {% endfor %}
+        </select>
+        <input class="form-control mt-1" name="fornecedor" id="conta-forn-avulso" placeholder="Nome do fornecedor avulso (opcional)"></div>
       <div class="col-6 col-md-3"><label class="form-label">Repetir todo mês</label>
         <select class="form-select" name="repetir">
           <option value="1">Não repetir</option>
@@ -236,6 +247,7 @@
             </td>
             <td class="text-end text-nowrap">
               {% if c.paga %}
+              <a class="btn btn-xs btn-light-soft" href="{{ url_for('conta_recibo', conta_id=c.id) }}" target="_blank" title="Recibo para assinar"><i class="bi bi-file-earmark-text me-1"></i>Recibo</a>
               <form method="post" action="{{ url_for('conta_reabrir', conta_id=c.id) }}" class="d-inline">
                 <input type="hidden" name="voltar" value="{{ request.full_path }}">
                 <button class="btn btn-xs btn-light-soft" title="Desfazer pagamento"><i class="bi bi-arrow-counterclockwise"></i></button>
@@ -271,7 +283,7 @@
     {% if tickets %}
     <div class="table-responsive">
       <table class="table mb-0">
-        <thead><tr><th>Nº</th><th>Data</th><th>Cliente</th><th>Animal</th><th class="text-end">Valor</th><th>Status</th><th>Origem</th><th></th></tr></thead>
+        <thead><tr><th>Nº</th><th>Data</th><th>Cliente</th><th>Animal</th><th>O que foi</th><th class="text-end">Valor</th><th>Status</th><th>Origem</th><th></th></tr></thead>
         <tbody>
           {% for t in tickets %}
           <tr {% if t.id %}onclick="window.location='{{ url_for('ver_ticket', ticket_id=t.id) }}'" style="cursor:pointer"{% endif %} title="{% if t.id %}Clique para abrir o ticket{% endif %}">
@@ -285,6 +297,7 @@
             <td class="text-muted">{{ t.data or '—' }}</td>
             <td class="fw-semibold">{{ t.cliente or '—' }}</td>
             <td>{{ t.animal or '—' }}</td>
+            <td class="text-muted" style="font-size:.8rem;max-width:280px">{{ t.descricao or '—' }}</td>
             <td class="text-end fw-bold">R$ {{ brl(t.valor) }}</td>
             <td>
               <div class="d-flex flex-wrap gap-2 align-items-center">
@@ -319,8 +332,10 @@
               </div>
             </td>
             <td>
-              {% if t.origem == 'offline' %}<span class="pill pill-blue">{{ APP_MARCA }}</span>
-              {% else %}<span class="pill pill-gray">importado</span>{% endif %}
+              {% if t.origem == 'hotel' %}<span class="pill pill-green"><i class="bi bi-house-heart"></i>Hotel</span>
+              {% elif t.origem == 'petshop' %}<span class="pill pill-amber"><i class="bi bi-shop"></i>Pet shop</span>
+              {% elif t.origem == 'importado' %}<span class="pill pill-gray">Importado</span>
+              {% else %}<span class="pill pill-blue">Atendimento</span>{% endif %}
             </td>
             <td onclick="event.stopPropagation()">
               {% if t.id %}
@@ -342,4 +357,34 @@
   </div>
 </div>
 
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const sel = document.getElementById('conta-forn');
+  if (!sel) return;
+  const f = sel.form, avulso = document.getElementById('conta-forn-avulso');
+  sel.addEventListener('change', function () {
+    const o = sel.selectedOptions[0];
+    avulso.style.display = sel.value ? 'none' : '';
+    if (!sel.value) return;
+    avulso.value = '';
+    const cat = f.querySelector('[name=categoria]'), val = f.querySelector('[name=valor]'), desc = f.querySelector('[name=descricao]');
+    if (o.dataset.cat && !cat.value) cat.value = o.dataset.cat;
+    if (o.dataset.valor && !val.value) val.value = o.dataset.valor;
+    if (!desc.value) desc.value = o.textContent.split(' · ')[0].trim();
+    const dia = parseInt(o.dataset.dia || '0', 10);
+    if (dia) {
+      // Próximo vencimento nesse dia (este mês, ou o próximo se já passou).
+      const h = new Date(), d = new Date(h.getFullYear(), h.getMonth(), 1);
+      if (h.getDate() > dia) d.setMonth(d.getMonth() + 1);
+      d.setDate(Math.min(dia, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+      const iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      const v = f.querySelector('[name=vencimento]');
+      v.value = iso; v.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  });
+})();
+</script>
 {% endblock %}

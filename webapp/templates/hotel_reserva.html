@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar hospedagem' if estadia else 'Nova reserva' }}{% endblock %}
+{% block topbar_title %}{{ 'Editar hospedagem' if estadia else 'Nova reserva no hotel' }}{% endblock %}
+{% block topbar_sub %}{{ animal.nome|title }} · {{ cliente.nome }}{% endblock %}
+
+{% from "_hora.html" import select_hora %}
+{% block content %}
+{% if vacinas_atrasadas %}
+<div class="alert alert-warning d-flex gap-2 align-items-start">
+  <i class="bi bi-shield-exclamation fs-5"></i>
+  <div><b>Vacinas atrasadas:</b> {% for v in vacinas_atrasadas %}{{ v.vacina }} (venceu {{ v.data }}){% if not loop.last %}, {% endif %}{% endfor %}.
+    <div class="small">Confirme com o tutor antes da hospedagem: pets com vacina vencida colocam os outros hóspedes em risco.</div></div>
+</div>
+{% endif %}
+
+<form method="post" class="row g-3">
+  <div class="col-lg-7">
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-calendar-range me-2 text-azul"></i>Período e acomodação</div>
+      <div class="card-body row g-3">
+        <div class="col-7 col-md-5"><label class="form-label">Entrada <span class="text-danger">*</span></label>
+          <input type="date" name="entrada" id="entrada" class="form-control" value="{{ form.get('entrada','') }}" required></div>
+        <div class="col-5 col-md-3"><label class="form-label">Horário</label>
+          {{ select_hora('entrada_hora', form.get('entrada_hora',''), vazio='—') }}</div>
+        <div class="col-12 col-md-4"><label class="form-label">Quantas diárias</label>
+          <div class="input-group"><button class="btn btn-light-soft" type="button" id="menosDia">−</button>
+            <input type="number" id="qtdDiarias" class="form-control text-center" min="1" max="365" value="1">
+            <button class="btn btn-light-soft" type="button" id="maisDia">+</button></div></div>
+        <div class="col-7 col-md-5"><label class="form-label">Saída <span class="text-danger">*</span></label>
+          <input type="date" name="saida" id="saida" class="form-control" value="{{ form.get('saida','') }}" required></div>
+        <div class="col-5 col-md-3"><label class="form-label">Horário</label>
+          {{ select_hora('saida_hora', form.get('saida_hora',''), vazio='—') }}</div>
+        <div class="col-md-4 small text-muted d-flex align-items-end pb-2">Digite as diárias e a saída é calculada sozinha (ou mude as datas).</div>
+        <div class="col-md-7"><label class="form-label">Acomodação</label>
+          {% set livres_ids = livres|map(attribute='id')|map('string')|list %}
+          <select name="acomodacao" id="acomodacao" class="form-select">
+            <option value="">Definir depois</option>
+            {% for q in todas %}
+            {% set livre = q.id|string in livres_ids %}
+            <option value="{{ q.id }}" data-diaria="{{ brl(q.daily_rate) }}" {% if not livre %}disabled{% endif %}
+                    {% if form.get('acomodacao') == q.id|string %}selected{% endif %}>
+              {{ q.name }} · {{ q.kind }} {{ q.size }} · R$ {{ brl(q.daily_rate) }}{% if not livre %} (ocupada no período){% endif %}</option>
+            {% endfor %}
+          </select>
+          {% if not todas %}<div class="small text-muted mt-1">Nenhuma acomodação cadastrada. <a href="{{ url_for('hotel_acomodacoes') }}">Cadastrar</a></div>{% endif %}
+          <div class="small text-muted mt-1">As ocupadas aparecem bloqueadas. Mudou as datas? Salve para atualizar a lista.</div>
+        </div>
+        <div class="col-6 col-md-5"><label class="form-label">Diária (R$) <span class="text-danger">*</span></label>
+          <input name="diaria" id="diaria" class="form-control" inputmode="decimal" required value="{{ form.get('diaria','') }}" placeholder="80,00"></div>
+        <div class="col-6 col-md-4"><label class="form-label">Extras (R$)</label>
+          <input name="extras" class="form-control" inputmode="decimal" value="{{ form.get('extras','') }}" placeholder="0,00"></div>
+        <div class="col-md-8"><label class="form-label">O que são os extras</label>
+          <input name="extras_desc" class="form-control" value="{{ form.get('extras_desc','') }}" placeholder="Ex.: banho na saída, transporte"></div>
+        <div class="col-12">
+          <div class="p-3 rounded-3 d-flex justify-content-between align-items-center" style="background:var(--soft)">
+            <span><span id="nDiarias">—</span> diária(s)</span>
+            <span class="fs-5 fw-bold" style="font-family:Sora">Total previsto: R$ <span id="totalPrev">—</span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-clipboard2-check me-2 text-azul"></i>Checklist de entrada</div>
+      <div class="card-body row g-3">
+        <div class="col-12"><label class="form-label"><i class="bi bi-egg-fried"></i> Alimentação</label>
+          <textarea name="alimentacao" rows="2" class="form-control" placeholder="Ração, quantidade, horários, petiscos">{{ form.get('alimentacao','') }}</textarea></div>
+        <div class="col-12"><label class="form-label"><i class="bi bi-capsule"></i> Medicação</label>
+          <textarea name="medicacao" rows="2" class="form-control" placeholder="Remédio, dose e horários (ou 'nenhuma')">{{ form.get('medicacao','') }}</textarea></div>
+        <div class="col-12"><label class="form-label"><i class="bi bi-bag-heart"></i> Pertences</label>
+          <textarea name="pertences" rows="2" class="form-control" placeholder="Caminha, coleira, brinquedos, ração enviada">{{ form.get('pertences','') }}</textarea></div>
+        <div class="col-12"><label class="form-label"><i class="bi bi-emoji-smile"></i> Comportamento</label>
+          <textarea name="comportamento" rows="2" class="form-control" placeholder="Convive com outros cães? Tem medo de algo?">{{ form.get('comportamento','') }}</textarea></div>
+        <div class="col-12"><label class="form-label">Observações</label>
+          <textarea name="obs" rows="2" class="form-control">{{ form.get('obs','') }}</textarea></div>
+      </div>
+    </div>
+    <div class="d-flex gap-2 justify-content-end">
+      <a href="{{ url_for('hotel_estadia', estadia_id=estadia.id) if estadia else url_for('hotel') }}" class="btn btn-light-soft">Cancelar</a>
+      <button class="btn btn-success"><i class="bi bi-check-lg me-1"></i>{{ 'Salvar alterações' if estadia else 'Confirmar reserva' }}</button>
+    </div>
+  </div>
+</form>
+
+<script>
+  (function () {
+    const ent = document.getElementById('entrada'), sai = document.getElementById('saida');
+    const dia = document.getElementById('diaria'), acom = document.getElementById('acomodacao');
+    const qtd = document.getElementById('qtdDiarias');
+    const iso = d => d.toISOString().slice(0, 10);
+    function saidaPelaQtd() {
+      const a = new Date(ent.value + 'T12:00:00'); const n = Math.max(1, parseInt(qtd.value || '1', 10));
+      if (isNaN(a)) return; a.setDate(a.getDate() + n); sai.value = iso(a); calc();
+    }
+    function qtdPelasDatas() {
+      const a = new Date(ent.value + 'T12:00:00'), b = new Date(sai.value + 'T12:00:00');
+      if (!isNaN(a) && !isNaN(b) && b >= a) qtd.value = Math.max(1, Math.round((b - a) / 86400000));
+    }
+    qtd.addEventListener('input', saidaPelaQtd);
+    document.getElementById('maisDia').addEventListener('click', () => { qtd.value = (parseInt(qtd.value || '0', 10) + 1); saidaPelaQtd(); });
+    document.getElementById('menosDia').addEventListener('click', () => { qtd.value = Math.max(1, parseInt(qtd.value || '2', 10) - 1); saidaPelaQtd(); });
+    sai.addEventListener('change', qtdPelasDatas);
+    const num = v => parseFloat(String(v || '').replace(/\./g, '').replace(',', '.')) || 0;
+    const fmt = n => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    function calc() {
+      const a = new Date(ent.value), b = new Date(sai.value);
+      if (isNaN(a) || isNaN(b) || b < a) { document.getElementById('nDiarias').textContent = '—'; document.getElementById('totalPrev').textContent = '—'; return; }
+      const n = Math.max(1, Math.round((b - a) / 86400000));
+      const extras = num(document.querySelector('[name=extras]').value);
+      document.getElementById('nDiarias').textContent = n;
+      document.getElementById('totalPrev').textContent = fmt(n * num(dia.value) + extras);
+    }
+    acom.addEventListener('change', () => {
+      const o = acom.selectedOptions[0];
+      if (o && o.dataset.diaria && !dia.value) dia.value = o.dataset.diaria;
+      if (o && o.dataset.diaria) dia.value = o.dataset.diaria;
+      calc();
+    });
+    if (!dia.value && acom.selectedOptions[0] && acom.selectedOptions[0].dataset.diaria) dia.value = acom.selectedOptions[0].dataset.diaria;
+    [ent, sai, dia, document.querySelector('[name=extras]')].forEach(el => el.addEventListener('input', calc));
+    ent.addEventListener('change', saidaPelaQtd);
+    qtdPelasDatas();
+    calc();
+  })();
+</script>
+{% endblock %}

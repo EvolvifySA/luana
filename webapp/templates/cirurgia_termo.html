@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Termo de autorização — {{ c.pet|title }}</title>
+  <style>
+    @page { size: A4; margin: 15mm 16mm 16mm; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; font-size: 11.5px; color: #1a1a1a; line-height: 1.5; background: #fff; }
+    .pagina { max-width: 180mm; margin: 0 auto; }
+    .barra { background: #f0f4f8; padding: 10px 14px; display: flex; gap: 10px; margin-bottom: 16px; }
+    .barra button, .barra a { padding: 8px 18px; border: none; border-radius: 6px; font-size: 13px; cursor: pointer; text-decoration: none; color: #fff; }
+    .topo { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #333; padding-bottom: 10px; margin-bottom: 14px; }
+    .topo .logo { width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; }
+    .topo .logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .topo .clin { flex: 1; }
+    .topo .clin h1 { font-size: 15px; }
+    .topo .clin p { font-size: 10.5px; color: #555; }
+    .titulo { text-align: center; font-size: 15.5px; font-weight: bold; margin: 2px 0 14px; text-transform: uppercase; letter-spacing: .03em; }
+    .caixa { border: 1px solid #bbb; border-radius: 7px; padding: 8px 11px; margin-bottom: 10px; }
+    .caixa .leg { font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: .05em; color: #666; margin-bottom: 4px; }
+    .kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 14px; }
+    .full { grid-column: 1 / -1; }
+    .linha { border-bottom: 1px solid #999; display: inline-block; min-width: 140px; }
+    ol { margin: 6px 0 0 18px; }
+    ol li { margin-bottom: 5px; text-align: justify; }
+    p.j { text-align: justify; margin-bottom: 6px; }
+    .marcar { display: flex; gap: 22px; margin: 6px 0; }
+    .marcar span::before { content: ""; display: inline-block; width: 11px; height: 11px; border: 1px solid #333; margin-right: 6px; vertical-align: -1px; }
+    .local { margin-top: 18px; text-align: right; }
+    .assin { display: flex; justify-content: space-between; margin-top: 46px; gap: 30px; page-break-inside: avoid; }
+    .assin div { flex: 1; text-align: center; border-top: 1px solid #333; padding-top: 4px; font-size: 10.5px; }
+    .rodape { margin-top: 16px; font-size: 9px; color: #888; text-align: center; }
+    @media print { .barra { display: none !important; } }
+  </style>
+</head>
+<body>
+{% if tela %}
+<div class="barra">
+  <button onclick="window.print()" style="background:#0d6efd">Imprimir</button>
+  <a href="{{ url_for('cirurgia_termo', caso_id=c.id) }}" style="background:#198754">Baixar PDF</a>
+  <a href="{{ url_for('cirurgia_ver', caso_id=c.id) }}#preop" style="background:#6c757d">Voltar</a>
+</div>
+{% endif %}
+<div class="pagina">
+  <div class="topo">
+    <div class="logo">{% if logo_src %}<img src="{{ logo_src }}" alt="">{% endif %}</div>
+    <div class="clin">
+      <h1>{{ clinica.nome }}</h1>
+      {% if clinica.endereco %}<p>{{ clinica.endereco }}</p>{% endif %}
+      {% if clinica.tel1 %}<p>Telefone: {{ clinica.tel1 }}</p>{% endif %}
+    </div>
+  </div>
+
+  <div class="titulo">Termo de consentimento e autorização<br>para procedimento cirúrgico e anestésico</div>
+
+  <div class="caixa">
+    <div class="leg">Tutor(a) / responsável</div>
+    <div class="kv">
+      <p class="full"><b>Nome:</b> {{ (cliente.nome if cliente else c.tutor) or '' }}</p>
+      <p><b>CPF:</b> {{ (cliente.cpf if cliente else '') or '' }}{% if not (cliente and cliente.cpf) %}<span class="linha"></span>{% endif %}</p>
+      <p><b>Telefone:</b> {{ c.fone or (cliente.celular if cliente else '') }}</p>
+      <p><b>E-mail:</b> {{ (cliente.email if cliente else '') or '' }}</p>
+      <p class="full"><b>Endereço:</b> {% if cliente and cliente.endereco %}{{ cliente.endereco }}{% if cliente.numero %}, {{ cliente.numero }}{% endif %}{% if cliente.bairro %} · {{ cliente.bairro }}{% endif %}{% if cliente.cidade %} · {{ cliente.cidade }}{% if cliente.estado %}/{{ cliente.estado }}{% endif %}{% endif %}{% else %}<span class="linha" style="min-width:380px"></span>{% endif %}</p>
+    </div>
+  </div>
+
+  <div class="caixa">
+    <div class="leg">Animal</div>
+    <div class="kv">
+      <p><b>Nome:</b> {{ c.pet|title }}</p>
+      <p><b>Espécie:</b> {{ c.especie or (animal.especie if animal else '') }}</p>
+      <p><b>Raça:</b> {{ (animal.raca if animal else '') or '—' }}</p>
+      <p><b>Sexo:</b> {{ (animal.sexo if animal else '') or '—' }}</p>
+      <p><b>Idade:</b> {{ (animal.idade if animal else '') or '—' }}</p>
+      <p><b>Peso:</b> {{ (c.peso ~ ' kg') if c.peso else '' }}{% if not c.peso %}<span class="linha" style="min-width:60px"></span> kg{% endif %}</p>
+      <p><b>Pelagem:</b> {{ (animal.pelagem if animal else '') or '—' }}</p>
+      <p class="full"><b>Microchip:</b> {{ (animal.chip if animal and animal.chip and animal.chip != 'Não informado' else '—') }}</p>
+    </div>
+  </div>
+
+  <div class="caixa">
+    <div class="leg">Procedimento</div>
+    <div class="kv">
+      <p class="full"><b>Procedimento a ser realizado:</b> {{ c.procedimento }}{% if c.detalhes %} — {{ c.detalhes }}{% endif %}</p>
+      <p><b>Data prevista:</b> {{ c.previsto }}</p>
+      <p><b>Risco anestésico:</b> {{ c.asa_curto or 'a definir na avaliação' }}</p>
+      <p><b>Orçamento:</b> {{ ('R$ ' ~ c.valor_txt) if c.valor_txt else '—' }}</p>
+      <p class="full"><b>Médico(a) veterinário(a) responsável:</b> {{ cirurgiao.nome if cirurgiao else '' }}{% if cirurgiao and cirurgiao.crmv %} — CRMV {{ cirurgiao.crmv }}{% endif %}{% if not cirurgiao %}<span class="linha" style="min-width:300px"></span>{% endif %}</p>
+    </div>
+  </div>
+
+  <p class="j">Eu, acima identificado(a), na condição de tutor(a) e/ou responsável pelo animal descrito, <b>declaro</b> que:</p>
+  <ol>
+    <li>Fui informado(a) de forma clara, pelo(a) médico(a) veterinário(a), sobre o diagnóstico ou a indicação, o procedimento cirúrgico proposto, as alternativas de tratamento e os objetivos esperados, e tive a oportunidade de fazer perguntas, que foram respondidas.</li>
+    <li>Estou ciente de que todo procedimento anestésico e cirúrgico envolve riscos — inclusive reações a medicamentos, hemorragia, infecção, deiscência de pontos, complicações cardiorrespiratórias e, em casos raros, óbito —, que podem ocorrer mesmo com todos os cuidados técnicos adequados.</li>
+    <li>Autorizo a realização da anestesia e do procedimento descrito, bem como de procedimentos adicionais, exames e medicações que a equipe julgar necessários durante a cirurgia, em caso de achados inesperados ou de emergência, para preservar a vida e o bem-estar do animal.</li>
+    <li>Fui orientado(a) sobre o jejum pré-operatório (sólido e hídrico) e informei corretamente o histórico de saúde, as medicações em uso e as alergias conhecidas do animal.</li>
+    <li>Comprometo-me a seguir as orientações pós-operatórias, administrar a medicação prescrita e comparecer aos retornos e à retirada de pontos, ciente de que o descumprimento pode comprometer a recuperação.</li>
+    <li>Estou ciente do orçamento apresentado e de que intercorrências podem gerar custos adicionais, que me serão comunicados.</li>
+  </ol>
+  <p class="j" style="margin-top:6px">Peças retiradas poderão ser enviadas para exame histopatológico, se indicado:</p>
+  <div class="marcar"><span>Autorizo o envio</span><span>Não autorizo</span><span>Decidir após a cirurgia</span></div>
+  <p class="j">Em caso de óbito, autorizo: <span class="marcar" style="display:inline-flex;margin:0 0 0 8px"><span>Necropsia</span><span>Destinação pela clínica</span><span>Retirada do corpo pelo(a) tutor(a)</span></span></p>
+
+  <p class="local">{{ clinica.cidade or '' }}{% if clinica.cidade %}{% if clinica.estado %}/{{ clinica.estado }}{% endif %}, {% endif %}{{ hoje_extenso }}.</p>
+
+  <div class="assin">
+    <div>{{ (cliente.nome if cliente else c.tutor) or 'Tutor(a)' }}<br><span style="color:#666">Tutor(a) / responsável — assinatura</span></div>
+    <div>{{ cirurgiao.nome if cirurgiao else 'Médico(a) veterinário(a)' }}{% if cirurgiao and cirurgiao.crmv %} · CRMV {{ cirurgiao.crmv }}{% endif %}<br><span style="color:#666">Médico(a) veterinário(a)</span></div>
+  </div>
+  <div class="rodape">Termo emitido em {{ emitido }} pelo sistema {{ PLATAFORMA or 'AtraVet' }} · cirurgia {{ c.id[:8] }}. Uma via fica com a clínica e outra com o(a) tutor(a).</div>
+</div>
+</body>
+</html>

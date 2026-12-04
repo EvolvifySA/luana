@@ -1,0 +1,224 @@
+{% extends "base.html" %}
+{% from "_profissional.html" import campo_profissional %}
+{% block title %}Laudar exame · {{ animal.nome|title }}{% endblock %}
+{% block topbar_title %}{{ 'Laudar exame' if exame else 'Novo exame com laudo' }}{% endblock %}
+{% block topbar_sub %}{{ m.nome }} · {{ animal.nome|title }}{% if cliente_nome %} · {{ cliente_nome }}{% endif %}{% endblock %}
+
+{% block head %}
+<style>
+  .lp-grupo { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; margin-bottom: 1rem; }
+  .lp-grupo > .tit { background: var(--soft); padding: .55rem 1rem; font-weight: 700; font-size: .84rem; display: flex; justify-content: space-between; }
+  .lp-row { display: grid; grid-template-columns: minmax(0, 1.3fr) 150px minmax(0, 1fr); gap: .35rem .9rem; align-items: center;
+    padding: .45rem 1rem; border-top: 1px solid var(--line); }
+  .lp-row:first-of-type { border-top: 0; }
+  .lp-row .rot { font-weight: 600; font-size: .86rem; }
+  .lp-row .un { color: var(--muted); font-size: .74rem; font-weight: 500; margin-left: .25rem; }
+  .lp-row .ref { color: var(--muted); font-size: .78rem; }
+  .lp-row input { font-weight: 600; }
+  .lp-row.fora input { border-color: var(--red); color: var(--red); background: var(--red-bg); }
+  .lp-row .flag { display: none; font-weight: 700; color: var(--red); font-size: .76rem; margin-left: .35rem; }
+  .lp-row.fora .flag { display: inline; }
+  .esp-gato .ref-cao, .esp-cao .ref-gato { display: none; }
+  .sec-txt textarea { min-height: 84px; }
+  .barra-acoes { position: sticky; bottom: 0; z-index: 5; background: var(--card); border-top: 1px solid var(--line);
+    padding: .75rem 1rem; display: flex; gap: .5rem; flex-wrap: wrap; justify-content: flex-end; border-radius: 0 0 14px 14px; }
+  @media (max-width: 575.98px) {
+    .lp-row { grid-template-columns: minmax(0, 1fr) 120px; }
+    .lp-row .ref { grid-column: 1 / -1; margin-top: -.2rem; }
+    .barra-acoes .btn { flex: 1 1 auto; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+{% set esp = form.especie or 'cao' %}
+<div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+  {% if exame and laudo %}
+  <a href="{{ url_for('laudo_ver', exam_id=exame.id) }}" class="btn btn-sm btn-light-soft"><i class="bi bi-arrow-left me-1"></i>Voltar ao laudo</a>
+  {% else %}
+  <a href="{{ url_for('cliente', id_cliente=id_cliente, animal=id_animal, secao='exames') }}#historico" class="btn btn-sm btn-light-soft"><i class="bi bi-arrow-left me-1"></i>Voltar ao pet</a>
+  {% endif %}
+  <div class="dropdown">
+    <button class="btn btn-sm btn-light-soft dropdown-toggle" data-bs-toggle="dropdown"><i class="bi {{ m.icone }} me-1"></i>Modelo: {{ m.nome }}</button>
+    <ul class="dropdown-menu">
+      {% for k, mm in modelos.items() %}
+      <li><a class="dropdown-item {{ 'active' if k == modelo }}" href="{{ url_for('laudo_editar', exam_id=exame.id, modelo=k) if exame else url_for('laudo_novo', id_cliente=id_cliente, id_animal=id_animal, modelo=k) }}"><i class="bi {{ mm.icone }} me-2"></i>{{ mm.nome }}</a></li>
+      {% endfor %}
+      {% if modelos_clinica %}
+      <li><hr class="dropdown-divider"></li>
+      <li><h6 class="dropdown-header">Modelos da clínica</h6></li>
+      {% for mc in modelos_clinica %}
+      <li><a class="dropdown-item" href="{{ url_for('laudo_editar', exam_id=exame.id, modelo=mc.base, mc=mc.id) if exame else url_for('laudo_novo', id_cliente=id_cliente, id_animal=id_animal, modelo=mc.base, mc=mc.id) }}"><i class="bi bi-bookmark-star me-2"></i>{{ mc.nome }}</a></li>
+      {% endfor %}
+      {% endif %}
+    </ul>
+  </div>
+  {% if laudo %}<span class="pill {{ laudo.status_classe }}"><i class="bi {{ laudo.status_icone }}"></i>{{ laudo.status_rotulo }}</span>{% endif %}
+</div>
+
+<form method="post" class="card" id="form-laudo" autocomplete="off">
+  <input type="hidden" name="modelo" value="{{ modelo }}">
+  <input type="hidden" name="id_cliente" value="{{ id_cliente }}">
+  <input type="hidden" name="id_animal" value="{{ id_animal }}">
+  <div class="card-body">
+    <div class="d-flex align-items-center gap-3 p-3 mb-3 flex-wrap" style="background:var(--soft);border-radius:12px">
+      <div class="ico ico-azul" style="width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.25rem"><i class="bi {{ m.icone }}"></i></div>
+      <div style="min-width:0;flex:1">
+        <div class="fw-bold text-capitalize">{{ animal.nome|lower }}</div>
+        <div class="text-muted small">{{ animal.especie }}{% if animal.raca %} · {{ animal.raca }}{% endif %}{% if animal.sexo %} · {{ animal.sexo }}{% endif %}{% if animal.idade %} · {{ animal.idade }}{% endif %}{% if cliente_nome %} · tutor(a) {{ cliente_nome }}{% endif %}</div>
+        {% if exame %}<div class="small mt-1"><i class="bi bi-clipboard2-data me-1"></i>Exame: <strong>{{ exame.tipo }}</strong>{% if exame.data %} de {{ exame.data }}{% endif %}{% if exame.solicitante %} · solicitado por {{ exame.solicitante }}{% endif %}</div>{% endif %}
+      </div>
+    </div>
+
+    <div class="row g-3 mb-2">
+      {% if not exame %}
+      <div class="col-md-6">
+        <label class="form-label">Nome do exame</label>
+        <input type="text" name="tipo_exame" class="form-control" maxlength="160" value="{{ form.tipo_exame or m.nome }}">
+      </div>
+      {% endif %}
+      <div class="col-md-{{ 6 if not exame else 5 }}">
+        <label class="form-label">Material</label>
+        <input type="text" name="material" class="form-control" maxlength="200" value="{{ form.material }}">
+      </div>
+      <div class="col-md-{{ 12 if not exame else 7 }}">
+        <label class="form-label">Método</label>
+        <input type="text" name="metodo" class="form-control" maxlength="300" value="{{ form.metodo }}">
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label">Data da coleta</label>
+        <input type="date" name="coleta" class="form-control" value="{{ form.coleta }}">
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label">Referência para</label>
+        <select name="especie" id="especie" class="form-select">
+          {% for k, v in especies.items() %}<option value="{{ k }}" {{ 'selected' if esp == k }}>{{ v }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="w-100 d-none d-md-block m-0"></div>
+      {{ campo_profissional('vet_nome', 'vet_crmv', 'Veterinário(a) responsável', funcao='veterinario',
+                            valor=form.vet_nome, crmv=form.vet_crmv, col_nome='col-md-6', col_crmv='col-md-3') }}
+    </div>
+  </div>
+
+  {% if m.grupos %}
+  <div class="card-body pt-0 esp-{{ esp }}" id="resultados">
+    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+      <h6 class="mb-0 fw-bold"><i class="bi bi-table me-1 text-azul"></i>Resultados</h6>
+      <span class="text-muted" style="font-size:.76rem"><i class="bi bi-info-circle me-1"></i>Valores fora da referência ficam em vermelho. Referências aproximadas: confira com o laboratório.</span>
+    </div>
+    {% for titulo, lista in m.grupos %}
+    <div class="lp-grupo">
+      <div class="tit"><span>{{ titulo }}</span></div>
+      {% for p in lista %}
+      {% set v = form.valores.get(p.chave, '') %}
+      <div class="lp-row" {% if p.tipo == 'num' %}data-cao="{{ (p.ref.cao or [])|join('|') }}" data-gato="{{ (p.ref.gato or [])|join('|') }}" data-milhar="{{ 1 if p.milhar else 0 }}"{% else %}data-normais="{{ p.normais|join('|') }}"{% endif %}>
+        <label class="rot" for="v_{{ p.chave }}">{{ p.rotulo }}{% if p.unidade %}<span class="un">{{ p.unidade }}</span>{% endif %}<span class="flag"></span></label>
+        {% if p.tipo == 'num' %}
+        <input type="text" inputmode="decimal" id="v_{{ p.chave }}" name="v_{{ p.chave }}" class="form-control form-control-sm" value="{{ v }}" maxlength="30">
+        {% else %}
+        <input type="text" id="v_{{ p.chave }}" name="v_{{ p.chave }}" class="form-control form-control-sm" value="{{ v }}" maxlength="200" list="dl_{{ p.chave }}">
+        <datalist id="dl_{{ p.chave }}">{% for s in p.sugestoes %}<option value="{{ s }}">{% endfor %}</datalist>
+        {% endif %}
+        <div class="ref">
+          {% if p.tipo == 'num' %}
+          <span class="ref-cao">Ref.: {{ ref_texto(p, 'cao') }}</span><span class="ref-gato">Ref.: {{ ref_texto(p, 'gato') }}</span>
+          {% elif p.normais %}Normal: {{ p.normais[0] }}{% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if m.secoes %}
+  <div class="card-body pt-0 sec-txt">
+    <h6 class="mb-2 fw-bold"><i class="bi bi-card-text me-1 text-azul"></i>{{ 'Descrição' if modelo == 'livre' else 'Achados por órgão / região' }}</h6>
+    <div class="row g-3">
+      {% for s in m.secoes %}
+      <div class="{{ 'col-12' if modelo == 'livre' else 'col-md-6' }}">
+        <label class="form-label" for="t_{{ s.chave }}">{{ s.rotulo }}</label>
+        <textarea id="t_{{ s.chave }}" name="t_{{ s.chave }}" class="form-control" rows="{{ 10 if modelo == 'livre' else 3 }}">{{ form.textos.get(s.chave, '') }}</textarea>
+      </div>
+      {% endfor %}
+    </div>
+    {% if modelo != 'livre' %}<div class="text-muted mt-2" style="font-size:.76rem">Seção em branco não sai no PDF.</div>{% endif %}
+  </div>
+  {% endif %}
+
+  <div class="card-body pt-0">
+    <div class="row g-3">
+      <div class="col-md-7">
+        <label class="form-label">{{ 'Impressão diagnóstica' if m.secoes and modelo != 'livre' else 'Conclusão / interpretação' }}</label>
+        <textarea name="conclusao" class="form-control" rows="4" placeholder="Ex.: Azotemia (ureia e creatinina elevadas). Sugere-se correlacionar com urinálise e SDMA.">{{ form.conclusao }}</textarea>
+      </div>
+      <div class="col-md-5">
+        <label class="form-label">Observações</label>
+        <textarea name="obs" class="form-control" rows="4" placeholder="Ex.: amostra levemente hemolisada; jejum de 8 horas.">{{ form.obs }}</textarea>
+      </div>
+    </div>
+    <div class="text-muted mt-2" style="font-size:.78rem"><i class="bi bi-paperclip me-1"></i>Imagens e PDFs (fotos do ultrassom, laudo do laboratório) são anexados na tela do laudo, depois de salvar.</div>
+
+    {% if exame %}
+    <details class="mt-3">
+      <summary class="small fw-semibold" style="cursor:pointer"><i class="bi bi-bookmark-plus me-1"></i>Salvar estes textos como modelo da clínica</summary>
+      <div class="d-flex gap-2 mt-2 flex-wrap">
+        <input type="text" name="nome_modelo" class="form-control" style="max-width:320px" maxlength="120" placeholder="Ex.: Ultrassom abdominal felino normal">
+        <button type="submit" name="acao" value="salvar_modelo" class="btn btn-light-soft" formnovalidate><i class="bi bi-bookmark-star me-1"></i>Salvar modelo</button>
+      </div>
+      <div class="text-muted mt-1" style="font-size:.74rem">Guarda material, método, textos e conclusão (não guarda valores nem o paciente).</div>
+    </details>
+    {% endif %}
+  </div>
+
+  <div class="barra-acoes">
+    <button type="submit" name="acao" value="salvar" class="btn btn-light-soft"><i class="bi bi-save me-1"></i>Salvar rascunho</button>
+    <button type="submit" name="acao" value="liberar" class="btn btn-success" onclick="return confirm('Liberar o laudo? Ele passa a aparecer no portal do tutor (se a seção Exames estiver liberada).')"><i class="bi bi-check2-circle me-1"></i>Salvar e liberar</button>
+  </div>
+</form>
+
+<script>
+(function () {
+  var box = document.getElementById('resultados');
+  var esp = document.getElementById('especie');
+  function num(t, milhar) {
+    t = (t || '').replace(/\s/g, '').replace(/[^\d,.\-]/g, '');
+    if (!/\d/.test(t)) return null;
+    if (t.indexOf(',') >= 0 && t.indexOf('.') >= 0) t = t.replace(/\./g, '').replace(',', '.');
+    else if (t.indexOf(',') >= 0) t = t.replace(',', '.');
+    else if (milhar && /^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+    var n = parseFloat(t);
+    return isNaN(n) ? null : n;
+  }
+  function norm(s) { return (s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+  function avaliar(row) {
+    var inp = row.querySelector('input'), flag = row.querySelector('.flag'), txt = '';
+    var v = inp.value.trim();
+    if (v) {
+      if (row.dataset.normais !== undefined) {
+        var ns = row.dataset.normais ? row.dataset.normais.split('|').map(norm) : [];
+        if (ns.length && ns.indexOf(norm(v)) < 0) txt = 'alterado';
+      } else {
+        var faixa = (row.dataset[esp.value] || '').split('|');
+        var n = num(v, row.dataset.milhar === '1');
+        if (n !== null && faixa.length === 2) {
+          if (n < parseFloat(faixa[0])) txt = '↓ abaixo';
+          else if (n > parseFloat(faixa[1])) txt = '↑ acima';
+        }
+      }
+    }
+    row.classList.toggle('fora', !!txt);
+    flag.textContent = txt;
+  }
+  if (box) {
+    var rows = box.querySelectorAll('.lp-row');
+    rows.forEach(function (r) { r.querySelector('input').addEventListener('input', function () { avaliar(r); }); avaliar(r); });
+    esp.addEventListener('change', function () {
+      box.classList.remove('esp-cao', 'esp-gato'); box.classList.add('esp-' + esp.value);
+      rows.forEach(avaliar);
+    });
+  }
+})();
+</script>
+{% endblock %}

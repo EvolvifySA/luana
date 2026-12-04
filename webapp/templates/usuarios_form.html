@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar usuário' if u else 'Novo usuário' }}{% endblock %}
+{% block topbar_title %}{{ (u.full_name or u.username) if u else 'Novo usuário' }}{% endblock %}
+{% block topbar_sub %}Ajustes → Usuários e permissões{% endblock %}
+
+{% block head %}
+<style>
+  .perfis { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: .5rem; }
+  .perfis .btn { text-align: left; padding: .6rem .75rem; font-size: .88rem; }
+  .areas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: .5rem; }
+  .area-op { display: flex; gap: .65rem; align-items: flex-start; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; margin: 0; }
+  .area-op:has(input:checked) { border-color: var(--acc); background: rgba(var(--acc-rgb), .1); }
+  .area-op input { margin-top: .2rem; flex: none; }
+  .area-op .t { font-weight: 600; font-size: .88rem; }
+  .area-op .d { color: var(--muted); font-size: .76rem; }
+  .areas-grid.travado .area-op { opacity: .65; cursor: default; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row g-3"><div class="col-xl-9">
+<form method="post" class="card" id="formUsuario" autocomplete="off">
+  <div class="card-body">
+    <div class="sec-label">Dados de acesso</div>
+    <div class="row g-3 mb-3">
+      <div class="col-md-6"><label class="form-label">Nome *</label>
+        <input name="nome" class="form-control" required maxlength="120" value="{{ form.nome or '' }}" placeholder="ex.: Marcos Ribeiro" {{ 'autofocus' if not u }}></div>
+      <div class="col-md-6"><label class="form-label">E-mail * <span class="text-muted fw-normal">(conta de login)</span></label>
+        <input name="email" type="email" class="form-control" required maxlength="160" value="{{ form.email or '' }}" placeholder="nome@clinica.com.br" autocomplete="off"></div>
+      <div class="col-md-6"><label class="form-label">Usuário * <span class="text-muted fw-normal">(o que ele digita para entrar)</span></label>
+        <input name="username" class="form-control" required maxlength="40" pattern="[a-z0-9._\-]{3,40}" value="{{ form.username or '' }}" placeholder="ex.: marcos" autocapitalize="none" autocomplete="off"
+               title="De 3 a 40 letras minúsculas, números, ponto, hífen ou sublinhado"></div>
+      {% if not u %}
+      <div class="col-md-6"><label class="form-label">Senha inicial *</label>
+        <div class="input-group">
+          <input name="senha" id="senha" type="password" class="form-control" required minlength="{{ senha_min }}" autocomplete="new-password" placeholder="mínimo {{ senha_min }} caracteres">
+          <button class="btn btn-light-soft" type="button" id="verSenha" title="Mostrar senha"><i class="bi bi-eye"></i></button>
+          <button class="btn btn-light-soft" type="button" id="gerarSenha" title="Gerar uma senha">Gerar</button>
+        </div>
+        <div class="form-text">Passe a senha para a pessoa; ela pode trocar depois em Minha conta.</div></div>
+      {% endif %}
+      <div class="col-md-6"><label class="form-label">Profissional da equipe <span class="text-muted fw-normal">(opcional)</span></label>
+        <select name="team_member_id" class="form-select">
+          <option value="">— Não ligado —</option>
+          {% for p in equipe %}<option value="{{ p.id }}" {{ 'selected' if form.team_member_id == p.id }}>{{ p.name }}{% if p.funcoes_nomes %} · {{ p.funcoes_nomes|join(', ') }}{% endif %}</option>{% endfor %}
+        </select>
+        <div class="form-text">Liga o login a quem está em <a href="{{ url_for('equipe') }}">Recepção → Equipe</a>.</div></div>
+    </div>
+
+    <div class="sec-label">Funções <span class="text-muted fw-normal text-lowercase">(marque todas que a pessoa exerce)</span></div>
+    <div class="perfis mb-2">
+      {% set marcados = form.perfis or [] %}
+      {% for chave, p in perfis.items() %}
+      <input type="checkbox" class="btn-check" name="perfis" value="{{ chave }}" id="p_{{ chave }}" {{ 'checked' if chave in marcados }}
+             data-areas="{{ p.areas|join(',') }}" autocomplete="off">
+      <label class="btn btn-light-soft" for="p_{{ chave }}"><i class="bi {{ p.icone }} me-1"></i>{{ p.nome }}</label>
+      {% endfor %}
+    </div>
+    <div class="form-text mb-3">Ex.: a dona que também opera → <b>Administrador + Veterinário(a) + Cirurgião(ã)</b>. As permissões somam.
+      Quem é veterinário, cirurgião, anestesista, recepção, auxiliar ou tosa entra sozinho na <a href="{{ url_for('equipe') }}">Equipe</a>.</div>
+    <div class="row g-3 mb-3" id="blocoCrmv">
+      <div class="col-7 col-md-4"><label class="form-label">CRMV</label>
+        <input name="crmv" class="form-control" maxlength="20" value="{{ form.crmv or '' }}" placeholder="ex.: 1234"></div>
+      <div class="col-5 col-md-2"><label class="form-label">UF</label>
+        <select name="crmv_uf" class="form-select">
+          <option value="">—</option>
+          {% for uf in ['AC','AL','AM','AP','BA','CE','DF','ES','GO','MA','MG','MS','MT','PA','PB','PE','PI','PR','RJ','RN','RO','RR','RS','SC','SE','SP','TO'] %}
+          <option {{ 'selected' if (form.crmv_uf or ('PB' if not form.crmv else '')) == uf }}>{{ uf }}</option>{% endfor %}
+        </select></div>
+      <div class="col-md-6 d-flex align-items-end"><div class="form-text">Fica salvo: nas cirurgias e fichas anestésicas é só escolher o nome que o CRMV vem junto.</div></div>
+    </div>
+
+    <div class="sec-label">O que pode acessar</div>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <div class="form-check form-switch m-0">
+        <input class="form-check-input" type="checkbox" role="switch" name="ajuste_fino" value="1" id="ajusteFino" {{ 'checked' if form.ajuste_fino == '1' }}>
+        <label class="form-check-label small" for="ajusteFino">Ajustar área por área</label>
+      </div>
+      <span class="small text-muted" id="dicaAreas"></span>
+    </div>
+    <div class="areas-grid" id="areas">
+      {% for a in areas %}
+      <label class="area-op">
+        <input class="form-check-input" type="checkbox" name="area_{{ a.chave }}" value="1" data-area="{{ a.chave }}" {{ 'checked' if a.chave in (form.areas or []) }}>
+        <span><span class="t"><i class="bi {{ a.icone }} me-1"></i>{{ a.nome }}</span><br><span class="d">{{ a.texto }}</span></span>
+      </label>
+      {% endfor %}
+    </div>
+    <div class="form-text mt-2"><i class="bi bi-shield-lock me-1"></i>Só o Administrador vê e mexe em <strong>Usuários e permissões</strong>. Início e Minha conta são liberados para todos.</div>
+  </div>
+  <div class="card-footer d-flex flex-wrap gap-2 py-3">
+    <button class="btn btn-success"><i class="bi bi-check2 me-1"></i>{{ 'Salvar' if u else 'Criar usuário' }}</button>
+    <a href="{{ url_for('usuarios') }}" class="btn btn-light-soft">Cancelar</a>
+  </div>
+</form>
+</div>
+
+{% if u %}
+<div class="col-xl-3">
+  <div class="card mb-3"><div class="card-body">
+    <div class="sec-label">Redefinir senha</div>
+    <form method="post" action="{{ url_for('usuarios_senha', uid=u.id) }}" autocomplete="off">
+      <input name="senha_nova" type="password" class="form-control mb-2" required minlength="{{ senha_min }}" placeholder="Nova senha" autocomplete="new-password">
+      <input name="senha_conf" type="password" class="form-control mb-2" required minlength="{{ senha_min }}" placeholder="Repita a nova senha" autocomplete="new-password">
+      <button class="btn btn-light-soft w-100"><i class="bi bi-key me-1"></i>Definir nova senha</button>
+    </form>
+  </div></div>
+  <div class="card"><div class="card-body small">
+    <div class="sec-label">Situação</div>
+    <div class="mb-2">{% if u.active %}<span class="pill pill-green"><i class="bi bi-check-circle"></i>Ativo</span>{% else %}<span class="pill pill-gray">Desativado</span>{% endif %}</div>
+    <div class="text-muted mb-3">{{ ('Último acesso ' ~ u.ultimo_acesso_txt) if u.ultimo_acesso_txt else 'Ainda não entrou no sistema.' }}</div>
+    {% if u.id != eu %}
+    <form method="post" action="{{ url_for('usuarios_ativo', uid=u.id) }}">
+      <input type="hidden" name="ativo" value="{{ '0' if u.active else '1' }}">
+      <button class="btn btn-sm {{ 'btn-outline-danger' if u.active else 'btn-light-soft' }} w-100">
+        <i class="bi {{ 'bi-person-dash' if u.active else 'bi-person-check' }} me-1"></i>{{ 'Desativar acesso' if u.active else 'Reativar acesso' }}</button>
+    </form>
+    {% else %}
+    <div class="text-muted">Este é o seu usuário.</div>
+    {% endif %}
+  </div></div>
+</div>
+{% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var fino = document.getElementById('ajusteFino');
+  var grade = document.getElementById('areas');
+  var dica = document.getElementById('dicaAreas');
+  var caixas = grade.querySelectorAll('input[data-area]');
+  var CRMV = ['veterinario', 'cirurgiao', 'anestesista'];
+  function marcados() { return Array.prototype.slice.call(document.querySelectorAll('input[name=perfis]:checked')); }
+  function aplicarPerfil() {
+    var soma = {};
+    marcados().forEach(function (p) { (p.dataset.areas || '').split(',').forEach(function (a) { if (a) soma[a] = 1; }); });
+    caixas.forEach(function (c) { c.checked = !!soma[c.dataset.area]; });
+  }
+  function atualizar() {
+    var ps = marcados().map(function (p) { return p.value; });
+    var admin = ps.indexOf('admin') !== -1;
+    var livre = fino.checked && !admin;
+    fino.disabled = admin;
+    if (!livre) aplicarPerfil();
+    caixas.forEach(function (c) { c.disabled = !livre; });
+    grade.classList.toggle('travado', !livre);
+    dica.textContent = admin ? 'Administrador acessa tudo.' : (!ps.length ? 'Marque pelo menos uma função.' :
+      (livre ? 'Marque só o que esta pessoa pode usar.' : 'Soma do que as funções marcadas permitem.'));
+    var temCrmv = ps.some(function (p) { return CRMV.indexOf(p) !== -1; });
+    document.getElementById('blocoCrmv').classList.toggle('d-none', !temCrmv);
+  }
+  document.querySelectorAll('input[name=perfis]').forEach(function (r) {
+    r.addEventListener('change', function () { aplicarPerfil(); atualizar(); });
+  });
+  fino.addEventListener('change', atualizar);
+  // Caixas desabilitadas não vão no POST: reabilita antes de enviar.
+  document.getElementById('formUsuario').addEventListener('submit', function (e) {
+    if (!marcados().length) { e.preventDefault(); alert('Marque pelo menos uma função.'); return; }
+    caixas.forEach(function (c) { c.disabled = false; });
+  });
+  atualizar();
+
+  var senha = document.getElementById('senha');
+  if (senha) {
+    document.getElementById('verSenha').addEventListener('click', function () {
+      senha.type = senha.type === 'password' ? 'text' : 'password';
+    });
+    document.getElementById('gerarSenha').addEventListener('click', function () {
+      var letras = 'abcdefghjkmnpqrstuvwxyz', nums = '23456789', s = '';
+      var r = new Uint32Array(8); (window.crypto || window.msCrypto).getRandomValues(r);
+      for (var i = 0; i < 5; i++) s += letras[r[i] % letras.length];
+      for (var j = 5; j < 8; j++) s += nums[r[j] % nums.length];
+      senha.value = s.charAt(0).toUpperCase() + s.slice(1);
+      senha.type = 'text';
+    });
+  }
+})();
+</script>
+{% endblock %}

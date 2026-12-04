@@ -36,6 +36,20 @@
           <button type="button" class="btn btn-sm btn-light-soft" data-mov="uso" {{ dados_mov }}><i class="bi bi-droplet-half me-1"></i>Uso</button>
           <button type="button" class="btn btn-sm btn-light-soft" data-mov="ajuste" {{ dados_mov }}><i class="bi bi-sliders me-1"></i>Contagem</button>
         </div>
+        {% if produto.emb_qtd %}
+        <form method="post" action="{{ url_for(S.ep_mov, produto_id=produto.id) }}" class="mt-3 p-2" style="border:1px dashed var(--line);border-radius:12px" id="formEmb">
+          <input type="hidden" name="voltar" value="{{ request.full_path }}">
+          <input type="hidden" name="tipo" value="entrada">
+          <input type="hidden" name="quantidade" id="embTotal">
+          <input type="hidden" name="obs" id="embObs">
+          <div class="small fw-semibold mb-1"><i class="bi bi-box-arrow-in-down me-1 text-success"></i>Chegou {{ produto.emb_nome or 'embalagem' }}? <span class="text-muted fw-normal">(1 {{ produto.emb_txt }}{% if produto.emb_saldo_txt %} · saldo ≈ {{ produto.emb_saldo_txt }} {{ produto.emb_nome or 'embalagem' }}(s){% endif %})</span></div>
+          <div class="input-group input-group-sm">
+            <input class="form-control" inputmode="numeric" id="embN" placeholder="quantos" style="max-width:90px" required>
+            <span class="input-group-text">{{ produto.emb_nome or 'embalagem' }}(s) = <strong class="ms-1" id="embCalc">0</strong>&nbsp;{{ produto.unidade }}</span>
+            <button class="btn btn-success"><i class="bi bi-check2"></i> Lançar entrada</button>
+          </div>
+        </form>
+        {% endif %}
       </div>
     </div>
     <div class="card">
@@ -47,6 +61,13 @@
           <div class="flex-grow-1 small">
             <div class="text-muted" style="font-size:.72rem">{{ m.quando }}{% if m.por %} · {{ m.por }}{% endif %}</div>
             {% if m.obs %}<div>{{ m.obs }}</div>{% endif %}
+            {% if m.ref_kind and m.ref_id %}
+              {% if m.ref_kind == 'ticket' %}{% set ref_url = url_for('ver_ticket', ticket_id=m.ref_id) %}
+              {% elif m.ref_kind == 'consulta' %}{% set ref_url = url_for('editar_consulta', consulta_id=m.ref_id) %}
+              {% elif m.ref_cliente %}{% set ref_url = url_for('cliente', id_cliente=m.ref_cliente, animal=m.ref_animal or None, secao='vacinas') %}
+              {% else %}{% set ref_url = '' %}{% endif %}
+              {% if ref_url %}<a href="{{ ref_url }}" class="small text-decoration-none"><i class="bi bi-box-arrow-up-right me-1"></i>Abrir {{ m.ref_rotulo|lower }}{% if m.ref_pet %} · {{ m.ref_pet }}{% endif %}</a>{% endif %}
+            {% endif %}
           </div>
           <div class="text-end">
             <div class="fw-bold {{ 'text-success' if m.qtd > 0 else '' }}" style="font-size:.86rem">{{ m.qtd_txt }}</div>
@@ -86,9 +107,25 @@
             <input name="codigo" class="form-control" maxlength="60" value="{{ form.codigo or '' }}">
           </div>
           <div class="col-md-3">
-            <label class="form-label">Unidade</label>
-            <input name="unidade" class="form-control" list="unidades" maxlength="20" value="{{ form.unidade or 'un' }}">
+            <label class="form-label">Unidade de uso</label>
+            <input name="unidade" id="unidadeInp" class="form-control" list="unidades" maxlength="20" value="{{ form.unidade or 'un' }}">
             <datalist id="unidades">{% for u in unidades %}<option value="{{ u }}">{% endfor %}</datalist>
+          </div>
+          <div class="col-12">
+            <div class="text-muted small"><i class="bi bi-info-circle me-1"></i>Líquidos e gotas: use <strong>ml</strong> (ou <strong>gotas</strong>); comprimidos: <strong>comprimido</strong>; vacinas: <strong>dose</strong>. Aceita fração: 2,5 ml.
+              O saldo e as baixas do ticket, da consulta e da vacina ficam nessa unidade.</div>
+          </div>
+          <div class="col-md-8">
+            <label class="form-label">Apresentação <span class="text-muted fw-normal">(opcional: como chega da compra)</span></label>
+            <div class="input-group">
+              <span class="input-group-text">1</span>
+              <input name="emb_nome" class="form-control" list="embalagens" maxlength="30" value="{{ form.emb_nome if 'emb_nome' in form else (produto.emb_nome if produto else '') }}" placeholder="frasco">
+              <datalist id="embalagens">{% for e in ['frasco', 'caixa', 'cartela', 'ampola', 'bisnaga', 'pacote', 'galão', 'seringa'] %}<option value="{{ e }}">{% endfor %}</datalist>
+              <span class="input-group-text">com</span>
+              <input name="emb_qtd" class="form-control" inputmode="decimal" value="{{ form.emb_qtd if 'emb_qtd' in form else (produto.emb_qtd_txt if produto else '') }}" placeholder="ex.: 20" style="max-width:110px">
+              <span class="input-group-text" id="embUn">{{ form.unidade or 'un' }}</span>
+            </div>
+            <div class="form-text">Ex.: 1 frasco com 20 ml. Aí a entrada pode ser lançada em frascos e o saldo fica em ml.</div>
           </div>
         </div>
 
@@ -96,7 +133,7 @@
         <div class="row g-3 mb-3">
           {% if not produto %}
           <div class="col-md-4">
-            <label class="form-label">Quantidade atual</label>
+            <label class="form-label">Quantidade atual <span class="text-muted fw-normal">(na unidade de uso)</span></label>
             <input name="quantidade" class="form-control" inputmode="decimal" value="{{ form.quantidade or '' }}" placeholder="0">
           </div>
           {% endif %}
@@ -170,6 +207,23 @@
     } else el.textContent = '';
   }
   f.custo.addEventListener('input', margem); f.preco.addEventListener('input', margem); margem();
+  var un = document.getElementById('unidadeInp'), embUn = document.getElementById('embUn');
+  if (un && embUn) un.addEventListener('input', function () { embUn.textContent = un.value || 'un'; });
+  var fe = document.getElementById('formEmb');
+  if (fe) {
+    var cont = {{ (produto.emb_qtd|float if produto and produto.emb_qtd else 0) | tojson }};
+    var nEl = document.getElementById('embN');
+    function calc() { var n = parseFloat((nEl.value || '0').replace(',', '.')) || 0; var t = Math.round(n * cont * 1000) / 1000;
+      document.getElementById('embCalc').textContent = t.toLocaleString('pt-BR'); return {n: n, t: t}; }
+    nEl.addEventListener('input', calc);
+    fe.addEventListener('submit', function (ev) {
+      var c = calc();
+      if (!(c.n > 0)) { ev.preventDefault(); nEl.focus(); return; }
+      document.getElementById('embTotal').value = String(c.t).replace('.', ',');
+      document.getElementById('embObs').value = c.n.toLocaleString('pt-BR') + ' ' + {{ ((produto.emb_nome or 'embalagem') if produto else '') | tojson }} + '(s) de ' +
+        {{ ((produto.emb_qtd_txt ~ ' ' ~ produto.unidade) if produto else '') | tojson }};
+    });
+  }
 })();
 </script>
 {% endblock %}

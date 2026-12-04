@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Fornecedores{% endblock %}
+{% block topbar_title %}Fornecedores{% endblock %}
+{% block topbar_sub %}Quem a clínica paga. No contas a pagar é só escolher o fornecedor.{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <a class="btn btn-sm btn-light-soft" href="{{ url_for('financeiro') }}#contas"><i class="bi bi-arrow-left me-1"></i>Voltar ao financeiro</a>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card" id="form-forn">
+      <div class="card-header"><i class="bi bi-truck me-2 text-azul"></i>{{ 'Editar fornecedor' if form.id else 'Novo fornecedor' }}</div>
+      <form method="post" class="card-body row g-2">
+        {% if form.id %}<input type="hidden" name="id" value="{{ form.id }}">{% endif %}
+        <div class="col-12"><label class="form-label">Nome <span class="text-danger">*</span></label>
+          <input class="form-control" name="nome" required value="{{ form.nome or '' }}" placeholder="Ex.: Distribuidora VetNordeste"></div>
+        <div class="col-md-6"><label class="form-label">Categoria</label>
+          <input class="form-control" name="categoria" list="cat-forn" value="{{ form.categoria or '' }}" placeholder="Escolha ou digite">
+          <datalist id="cat-forn">{% for c in cat_despesa %}<option value="{{ c }}">{% endfor %}</datalist></div>
+        <div class="col-md-6"><label class="form-label">CPF / CNPJ</label>
+          <input class="form-control" name="documento" data-mascara="cpf" value="{{ form.documento or '' }}"></div>
+        <div class="col-md-6"><label class="form-label">Contato</label>
+          <input class="form-control" name="contato" value="{{ form.contato or '' }}" placeholder="Nome de quem atende"></div>
+        <div class="col-md-6"><label class="form-label">Celular / WhatsApp</label>
+          <input class="form-control" name="celular" value="{{ form.celular or '' }}"></div>
+        <div class="col-md-6"><label class="form-label">E-mail</label>
+          <input class="form-control" type="email" name="email" value="{{ form.email or '' }}"></div>
+        <div class="col-md-6"><label class="form-label">Chave Pix</label>
+          <input class="form-control" name="pix" value="{{ form.pix or '' }}"></div>
+        <div class="col-12 mt-3"><div class="small text-muted fw-semibold text-uppercase">Se paga todo mês (opcional)</div></div>
+        <div class="col-6"><label class="form-label">Valor mensal (R$)</label>
+          <input class="form-control" name="valor" inputmode="decimal" value="{{ form.valor_txt or form.valor or '' }}" placeholder="0,00"></div>
+        <div class="col-6"><label class="form-label">Vence todo dia</label>
+          <input class="form-control" name="dia" type="number" min="1" max="31" value="{{ form.dia or '' }}" placeholder="Ex.: 10"></div>
+        <div class="col-12"><label class="form-label">Observação</label>
+          <input class="form-control" name="obs" value="{{ form.obs or '' }}"></div>
+        <div class="col-12 d-flex gap-2 mt-2">
+          <button class="btn btn-success" type="submit"><i class="bi bi-check-lg me-1"></i>Salvar</button>
+          {% if form.id %}<a class="btn btn-light-soft" href="{{ url_for('fornecedores') }}">Cancelar</a>{% endif %}
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between"><span><i class="bi bi-list-ul me-2 text-azul"></i>Cadastrados</span>
+        <span class="text-muted small">{{ lista|selectattr('ativo')|list|length }} ativo(s)</span></div>
+      {% if lista %}
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead><tr><th>Fornecedor</th><th class="d-none d-md-table-cell">Mensal</th><th class="text-end">Em aberto</th><th></th></tr></thead>
+          <tbody>
+          {% for f in lista %}
+            <tr class="{{ '' if f.ativo else 'opacity-50' }}">
+              <td><div class="fw-semibold">{{ f.nome }}{% if not f.ativo %} <span class="badge text-bg-secondary">inativo</span>{% endif %}</div>
+                <div class="text-muted" style="font-size:.78rem">{{ f.categoria or 'Sem categoria' }}{% if f.celular %} · {{ f.celular|fone }}{% endif %}{% if f.pix %} · Pix {{ f.pix }}{% endif %}</div></td>
+              <td class="d-none d-md-table-cell">{% if f.valor_txt %}R$ {{ f.valor_txt }}{% if f.dia %}<div class="text-muted" style="font-size:.75rem">todo dia {{ f.dia }}</div>{% endif %}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+              <td class="text-end">{% if f.aberto %}<span class="text-danger fw-semibold">R$ {{ '%.2f'|format(f.aberto)|replace('.', ',') }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+              <td class="text-end text-nowrap">
+                <a class="btn btn-sm btn-light-soft" href="{{ url_for('fornecedores', editar=f.id) }}#form-forn" title="Editar"><i class="bi bi-pencil"></i></a>
+                <form method="post" action="{{ url_for('fornecedor_alternar', forn_id=f.id) }}" class="d-inline">
+                  <button class="btn btn-sm btn-light-soft" title="{{ 'Desativar' if f.ativo else 'Reativar' }}"><i class="bi {{ 'bi-archive' if f.ativo else 'bi-arrow-counterclockwise' }}"></i></button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="card-body text-muted">Nenhum fornecedor ainda. Cadastre ao lado: distribuidora, aluguel, contador, internet…</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

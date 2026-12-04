@@ -21,3 +21,5 @@ gunicorn
 
 # Senhas (hash) - vem com Flask, mas explicitado
 werkzeug
+
+# Assistente AtraVet (IA Claude) — relatórios por pergunta

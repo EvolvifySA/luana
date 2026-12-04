@@ -12,6 +12,12 @@
 {% set foto_capa = url_marca('foto_portal') %}
 {% if animais %}
 <a class="btn" href="{{ url_for('portal_agendar') }}" style="margin:0 0 .9rem"><i class="bi bi-calendar-plus"></i> Agendar consulta</a>
+{% if hotel_portal_ativo is defined and hotel_portal_ativo() %}
+<a class="btn" href="{{ url_for('portal_hotel') }}" style="margin:0 0 .9rem"><i class="bi bi-house-heart"></i> Reservar hotelzinho</a>
+{% endif %}
+{% if banho_portal_liberado is defined and banho_portal_liberado %}
+<a class="btn" href="{{ url_for('portal_banho') }}" style="margin:0 0 .9rem"><i class="bi bi-droplet-half"></i> Agendar banho e tosa</a>
+{% endif %}
 {% endif %}
 {% for a in animais %}
 <div class="card pet-card">

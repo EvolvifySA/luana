@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% block title %}Laudo · {{ exame.pet|title }}{% endblock %}
+{% block topbar_title %}Laudo{% if laudo.numero %} nº {{ laudo.numero }}{% endif %}{% endblock %}
+{% block topbar_sub %}{{ exame.tipo }} · {{ exame.pet|title }} · {{ exame.tutor }}{% endblock %}
+
+{% block head %}
+<style>
+  .res-tab { width: 100%; border-collapse: collapse; font-size: .86rem; }
+  .res-tab th { background: var(--soft); color: var(--muted); font-size: .7rem; text-transform: uppercase; letter-spacing: .04em;
+    font-weight: 600; padding: .5rem .8rem; text-align: left; }
+  .res-tab td { padding: .5rem .8rem; border-top: 1px solid var(--line); vertical-align: middle; }
+  .res-tab td.v { font-weight: 700; white-space: nowrap; }
+  .res-tab tr.fora td.v { color: var(--red); }
+  .res-tab tr.fora { background: var(--red-bg); }
+  .res-tab .g td { background: var(--soft); font-weight: 700; font-size: .78rem; }
+  .res-tab .ref, .res-tab .un { color: var(--muted); font-size: .78rem; }
+  .sec { padding: .7rem 0; border-top: 1px solid var(--line); }
+  .sec:first-child { border-top: 0; padding-top: 0; }
+  .sec .r { font-weight: 700; font-size: .82rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+  .sec .t { white-space: pre-line; }
+  .alt-chip { display: inline-flex; gap: .3rem; align-items: center; padding: .3rem .65rem; border-radius: 20px; background: var(--red-bg);
+    color: var(--red); font-weight: 600; font-size: .78rem; margin: 0 .3rem .3rem 0; }
+  .graf svg { width: 100%; height: auto; display: block; }
+  .graf .eixo { stroke: var(--line); }
+  .graf .faixa { fill: var(--green-bg); }
+  .graf .linha { stroke: var(--primary); stroke-width: 2.5; fill: none; }
+  .graf .pt { fill: var(--card); stroke: var(--primary); stroke-width: 2.5; }
+  .graf .pt.fora { stroke: var(--red); fill: var(--red); }
+  .graf text { fill: var(--muted); font-size: 15px; font-family: Inter, sans-serif; }
+  .graf text.val { fill: var(--ink); font-weight: 700; }
+  .anx { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem; }
+  .anx .item { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); }
+  .anx .thumb { height: 110px; display: flex; align-items: center; justify-content: center; background: var(--soft); }
+  .anx .thumb img { width: 100%; height: 110px; object-fit: cover; }
+  .anx .thumb i { font-size: 2.2rem; color: var(--red); }
+  .anx .info { padding: .4rem .55rem; font-size: .74rem; }
+  .table-wrap { overflow-x: auto; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+  <a href="{{ url_for('cliente', id_cliente=exame.id_cliente, animal=exame.id_animal, secao='exames') }}#historico" class="btn btn-sm btn-light-soft"><i class="bi bi-arrow-left me-1"></i>Voltar ao pet</a>
+  <span class="pill {{ laudo.status_classe }}"><i class="bi {{ laudo.status_icone }}"></i>{{ laudo.status_rotulo }}{% if laudo.liberado and laudo.liberado_em %} em {{ laudo.liberado_em }}{% endif %}</span>
+  <span class="flex-grow-1"></span>
+  <a href="{{ url_for('laudo_pdf', exam_id=exame.id, ver=1) }}" target="_blank" class="btn btn-sm btn-light-soft"><i class="bi bi-printer me-1"></i>Imprimir</a>
+  <a href="{{ url_for('laudo_pdf', exam_id=exame.id, baixar=1) }}" class="btn btn-sm btn-light-soft"><i class="bi bi-file-earmark-pdf me-1 text-danger"></i>Baixar PDF</a>
+  {% if laudo.liberado %}
+  <form method="post" action="{{ url_for('laudo_status', exam_id=exame.id) }}" class="m-0" onsubmit="return confirm('Voltar para rascunho? O laudo sai do portal do tutor até ser liberado de novo.')">
+    <input type="hidden" name="status" value="rascunho"><button class="btn btn-sm btn-light-soft"><i class="bi bi-arrow-counterclockwise me-1"></i>Voltar para rascunho</button></form>
+  {% else %}
+  <a href="{{ url_for('laudo_editar', exam_id=exame.id) }}" class="btn btn-sm btn-primary"><i class="bi bi-pencil me-1"></i>Editar</a>
+  <form method="post" action="{{ url_for('laudo_status', exam_id=exame.id) }}" class="m-0" onsubmit="return confirm('Liberar o laudo? Ele passa a aparecer no portal do tutor (se a seção Exames estiver liberada).')">
+    <input type="hidden" name="status" value="liberado"><button class="btn btn-sm btn-success"><i class="bi bi-check2-circle me-1"></i>Liberar</button></form>
+  {% endif %}
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card mb-3">
+      <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span><i class="bi {{ laudo.modelo_icone }} me-2 text-azul"></i>{{ exame.tipo }}</span>
+        <span class="text-muted small">Coleta {{ laudo.coleta or exame.data or 'não informada' }} · referência {{ laudo.especie_nome|lower }}</span>
+      </div>
+      <div class="card-body">
+        <div class="row g-2 small mb-1">
+          {% if laudo.material %}<div class="col-sm-6"><span class="text-muted">Material:</span> {{ laudo.material }}</div>{% endif %}
+          {% if laudo.metodo %}<div class="col-sm-6"><span class="text-muted">Método:</span> {{ laudo.metodo }}</div>{% endif %}
+          <div class="col-sm-6"><span class="text-muted">Responsável:</span> {{ laudo.vet_nome or 'não informado' }}{% if laudo.vet_crmv %} · {{ '' if (laudo.vet_crmv[:4])|upper == 'CRMV' else 'CRMV ' }}{{ laudo.vet_crmv }}{% endif %}</div>
+        </div>
+        {% if alterados %}
+        <div class="mt-3">
+          <div class="small fw-bold mb-1 text-danger"><i class="bi bi-exclamation-triangle me-1"></i>Fora da referência</div>
+          {% for a in alterados %}<span class="alt-chip">{{ a.rotulo }} {{ a.valor }}{% if a.unidade %} {{ a.unidade }}{% endif %} {{ a.seta if a.seta != '!' else '' }}</span>{% endfor %}
+        </div>
+        {% elif grupos %}
+        <div class="mt-3 small text-success"><i class="bi bi-check2-circle me-1"></i>Todos os valores preenchidos estão dentro da referência.</div>
+        {% endif %}
+      </div>
+      {% if grupos %}
+      <div class="table-wrap">
+        <table class="res-tab">
+          <thead><tr><th>Parâmetro</th><th>Resultado</th><th>Referência ({{ laudo.especie_nome|lower }})</th></tr></thead>
+          <tbody>
+          {% for g in grupos if g.preenchidos %}
+            <tr class="g"><td colspan="3">{{ g.titulo }}</td></tr>
+            {% for l in g.linhas if l.valor %}
+            <tr class="{{ 'fora' if l.flag }}">
+              <td>{{ l.rotulo }}</td>
+              <td class="v">{{ l.valor }} <span class="un">{{ l.unidade }}</span>{% if l.flag %} <span title="{{ l.flag }}">{{ l.seta if l.seta != '!' else '(alterado)' }}</span>{% endif %}</td>
+              <td class="ref">{{ l.ref }}{% if l.ref and l.unidade and l.tipo == 'num' %} {{ l.unidade }}{% endif %}</td>
+            </tr>
+            {% endfor %}
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+      {% set com_texto = secoes|selectattr('texto')|list %}
+      {% if com_texto %}
+      <div class="card-body">
+        {% for s in com_texto %}
+        <div class="sec">{% if laudo.modelo != 'livre' %}<div class="r">{{ s.rotulo }}</div>{% endif %}<div class="t">{{ s.texto }}</div></div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% if laudo.conclusao or laudo.obs %}
+      <div class="card-body" style="border-top:1px solid var(--line)">
+        {% if laudo.conclusao %}<div class="fw-bold small text-uppercase text-muted mb-1">{{ 'Impressão diagnóstica' if secoes and laudo.modelo != 'livre' else 'Conclusão' }}</div>
+        <div style="white-space:pre-line" class="mb-2">{{ laudo.conclusao }}</div>{% endif %}
+        {% if laudo.obs %}<div class="fw-bold small text-uppercase text-muted mb-1">Observações</div><div style="white-space:pre-line">{{ laudo.obs }}</div>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    {% if opcoes %}
+    <div class="card mb-3 graf">
+      <div class="card-header"><i class="bi bi-graph-up me-2 text-azul"></i>Evolução no pet</div>
+      <div class="card-body">
+        <form method="get" class="mb-2">
+          <select name="param" class="form-select form-select-sm" onchange="this.form.submit()">
+            {% for k, rot, n in opcoes %}<option value="{{ k }}" {{ 'selected' if k == param_sel }}>{{ rot }} ({{ n }} laudos)</option>{% endfor %}
+          </select>
+        </form>
+        {% if graf %}
+        <svg viewBox="0 0 {{ graf.largura }} {{ graf.altura }}" role="img" aria-label="Evolução de {{ p_sel.rotulo }}">
+          {% if graf.faixa %}<rect class="faixa" x="{{ graf.esq }}" y="{{ graf.faixa.y1 }}" width="{{ graf.dir - graf.esq }}" height="{{ graf.faixa.y2 - graf.faixa.y1 }}"></rect>{% endif %}
+          {% for mk in graf.marcas %}<line class="eixo" x1="{{ graf.esq }}" x2="{{ graf.dir }}" y1="{{ mk.y }}" y2="{{ mk.y }}"></line>
+          <text x="{{ graf.esq - 6 }}" y="{{ mk.y + 4 }}" text-anchor="end">{{ mk.txt }}</text>{% endfor %}
+          <polyline class="linha" points="{{ graf.linha }}"></polyline>
+          {% for q in graf.pontos %}
+          <circle class="pt {{ 'fora' if q.flag }}" cx="{{ q.x }}" cy="{{ q.y }}" r="5"><title>{{ q.data }}: {{ q.valor_txt }}</title></circle>
+          <text class="val" x="{{ q.x }}" y="{{ q.y - 10 }}" text-anchor="{{ 'start' if loop.first else 'end' if loop.last else 'middle' }}">{{ q.valor_txt }}</text>
+          <text x="{{ q.x }}" y="{{ graf.base + 18 }}" text-anchor="{{ 'start' if loop.first else 'end' if loop.last else 'middle' }}">{{ q.data[:5] }}/{{ q.data[8:] }}</text>
+          {% endfor %}
+        </svg>
+        <div class="text-muted mt-1" style="font-size:.74rem">{% if graf.faixa %}<span style="display:inline-block;width:10px;height:10px;background:var(--green-bg);border-radius:2px"></span> referência {{ graf.faixa.txt }}{% if p_sel.unidade %} {{ p_sel.unidade }}{% endif %} · {% endif %}<span class="text-danger">●</span> fora da faixa</div>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="card mb-3" id="anexos">
+      <div class="card-header"><i class="bi bi-paperclip me-2 text-azul"></i>Imagens e arquivos</div>
+      <div class="card-body">
+        {% if anexos %}
+        <div class="anx mb-3">
+          {% for a in anexos %}
+          <div class="item">
+            <a class="thumb" href="{{ url_for('laudo_anexo', anexo_id=a.id) }}" target="_blank">{% if a.imagem %}<img src="{{ url_for('laudo_anexo', anexo_id=a.id) }}" alt="">{% else %}<i class="bi bi-file-earmark-pdf"></i>{% endif %}</a>
+            <div class="info">
+              <div class="text-truncate fw-semibold" title="{{ a.nome }}">{{ a.legenda or a.nome }}</div>
+              <div class="d-flex justify-content-between align-items-center"><span class="text-muted">{{ a.tamanho }}</span>
+              {% if not laudo.liberado %}
+              <form method="post" action="{{ url_for('laudo_anexo_apagar', anexo_id=a.id) }}" class="m-0" onsubmit="return confirm('Apagar este arquivo?')"><button class="btn btn-xs btn-light-soft" title="Apagar"><i class="bi bi-trash"></i></button></form>
+              {% endif %}</div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="text-muted small mb-2">Nenhum arquivo. Imagens entram no PDF do laudo; PDFs ficam listados.</div>
+        {% endif %}
+        {% if not laudo.liberado %}
+        <form method="post" action="{{ url_for('laudo_anexar', exam_id=exame.id) }}" enctype="multipart/form-data" class="d-flex flex-column gap-2">
+          <input type="file" name="anexos" class="form-control form-control-sm" accept="application/pdf,image/jpeg,image/png,image/webp" multiple required>
+          <input type="text" name="legenda" class="form-control form-control-sm" maxlength="200" placeholder="Legenda (opcional), ex.: rim esquerdo">
+          <button class="btn btn-sm btn-primary"><i class="bi bi-upload me-1"></i>Anexar</button>
+        </form>
+        {% else %}
+        <div class="text-muted" style="font-size:.74rem">Para anexar ou apagar arquivos, volte o laudo para rascunho.</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-body small text-muted">
+        {% if laudo.criado_por %}<div>Criado por {{ laudo.criado_por }}</div>{% endif %}
+        {% if laudo.atualizado_em %}<div>Última alteração {{ laudo.atualizado_em }}{% if laudo.atualizado_por %} por {{ laudo.atualizado_por }}{% endif %}</div>{% endif %}
+        {% if laudo.liberado %}<div>Liberado {{ laudo.liberado_em }}{% if laudo.liberado_por %} por {{ laudo.liberado_por }}{% endif %}: aparece no portal do tutor se a seção Exames estiver liberada.</div>
+        {% else %}<div>Rascunho: o tutor ainda não vê.</div>{% endif %}
+        {% if not laudo.liberado %}
+        <form method="post" action="{{ url_for('laudo_apagar', exam_id=exame.id) }}" class="mt-2" onsubmit="return confirm('Apagar o laudo? O exame continua no histórico do pet.')">
+          <button class="btn btn-xs btn-light-soft text-danger"><i class="bi bi-trash me-1"></i>Apagar laudo</button></form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

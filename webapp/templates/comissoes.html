@@ -1,0 +1,260 @@
+{% extends "base.html" %}
+{% from "comissoes_macros.html" import estilos, extrato, por_tipo, situacao, origem with context %}
+{% block title %}Comissões{% endblock %}
+
+{% block head %}{{ estilos() }}{% endblock %}
+
+{% macro form_lancar(p, compacto=false, ajuste=false) %}
+{% if compacto %}
+<button type="button" class="btn btn-xs {{ 'btn-light-soft' if ajuste else 'btn-success' }}" data-bs-toggle="modal" data-bs-target="#modalLancar"
+        data-membro="{{ p.id }}" data-nome="{{ p.nome }}" data-ajuste="{{ '1' if ajuste else '' }}"
+        data-valor="{{ (p.diferenca if ajuste else p.comissao)|reais }}"><i class="bi bi-journal-plus"></i> {{ 'Lançar diferença' if ajuste else 'Lançar' }}</button>
+{% else %}
+<form method="post" action="{{ url_for('comissoes_fechar') }}" class="d-flex flex-wrap gap-2 align-items-end m-0">
+  <input type="hidden" name="mes" value="{{ info.mes }}">
+  <input type="hidden" name="membro" value="{{ p.id }}">
+  {% if ajuste %}<input type="hidden" name="ajuste" value="1">{% endif %}
+  <div>
+    <label class="form-label mb-1">Quando vai pagar? (vencimento)</label>
+    <input type="date" name="vencimento" value="{{ vencimento }}" class="form-control form-control-sm" style="max-width:170px" required>
+  </div>
+  <button class="btn btn-sm {{ 'btn-light-soft' if ajuste else 'btn-success' }}"><i class="bi bi-journal-plus me-1"></i>{{ 'Lançar a diferença (R$ ' ~ (p.diferenca|reais) ~ ')' if ajuste else 'Lançar no Contas a pagar' }}</button>
+</form>
+{% endif %}
+{% endmacro %}
+
+{% block content %}
+<div class="pg-head d-flex flex-wrap align-items-end gap-2">
+  <div class="me-auto">
+    <h1 class="pg-tit">Comissões</h1>
+    <div class="pg-sub">Quanto cada profissional ganhou em <strong>{{ info.label }}</strong>, calculado sozinho a partir do que foi atendido e pago.</div>
+  </div>
+  <a href="{{ url_for('comissoes_regras') }}" class="btn btn-sm btn-light-soft"><i class="bi bi-sliders me-1"></i>Regras</a>
+  <a href="{{ url_for('comissoes_csv', membro=sel.id if sel else none, **filtros) }}" class="btn btn-sm btn-light-soft"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
+  <a href="{{ url_for('comissoes_imprimir', membro=sel.id if sel else none, **filtros) }}" target="_blank" class="btn btn-sm btn-light-soft"><i class="bi bi-printer me-1"></i>Imprimir / PDF</a>
+</div>
+
+<!-- Filtro -->
+<form class="card mb-3 com-filtro" method="get">
+  {% if sel %}<input type="hidden" name="membro" value="{{ sel.id }}">{% endif %}
+  <div class="card-body py-2 d-flex flex-wrap align-items-end gap-2">
+    {% if not info.livre %}
+    <a class="btn btn-sm btn-light-soft" href="{{ url_for('comissoes', mes=info.anterior, membro=sel.id if sel else none) }}" title="Mês anterior"><i class="bi bi-chevron-left"></i></a>
+    {% endif %}
+    <div>
+      <label class="form-label mb-1">Mês</label>
+      <input type="month" name="mes" value="{{ info.mes }}" class="form-control form-control-sm" onchange="this.form.ini.value='';this.form.fim.value='';this.form.submit()">
+    </div>
+    {% if not info.livre %}
+    <a class="btn btn-sm btn-light-soft" href="{{ url_for('comissoes', mes=info.proximo, membro=sel.id if sel else none) }}" title="Próximo mês"><i class="bi bi-chevron-right"></i></a>
+    {% endif %}
+    <div class="vr d-none d-md-block mx-1"></div>
+    <div>
+      <label class="form-label mb-1">Período livre: de</label>
+      <input type="date" name="ini" value="{{ info.ini if info.livre else '' }}" class="form-control form-control-sm">
+    </div>
+    <div>
+      <label class="form-label mb-1">até</label>
+      <input type="date" name="fim" value="{{ info.fim if info.livre else '' }}" class="form-control form-control-sm">
+    </div>
+    <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filtrar</button>
+    {% if info.livre or not info.atual %}<a href="{{ url_for('comissoes', membro=sel.id if sel else none) }}" class="btn btn-sm btn-light-soft">Mês atual</a>{% endif %}
+  </div>
+</form>
+
+{% if info.livre %}
+<div class="alert alert-info py-2 small"><i class="bi bi-info-circle me-1"></i>Período livre: serve para consultar. O lançamento no Contas a pagar é feito por mês.</div>
+{% endif %}
+
+{% if sel %}
+{# ───────────────────────── Extrato de um profissional ───────────────────────── #}
+{% set p = sel %}
+<div class="breadcrumb-mini mb-2"><a href="{{ url_for('comissoes', **filtros) }}"><i class="bi bi-arrow-left"></i> Todos os profissionais</a></div>
+<div class="card mb-3">
+  <div class="card-body d-flex flex-wrap gap-3 align-items-center">
+    <span class="avatar avatar-soft" style="width:48px;height:48px;font-size:1.1rem">{{ p.nome|replace('Dra. ','')|replace('Dr. ','')|first|upper }}</span>
+    <div class="me-auto">
+      <div class="fw-bold" style="font-size:1.1rem">{{ p.nome }}</div>
+      <div class="text-muted small">{{ p.regra_txt }} · <a href="{{ url_for('comissoes_regra', pid=p.id, voltar=request.full_path) }}">editar regra</a></div>
+    </div>
+    <div class="text-end">{{ situacao(p) }}</div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-3 col-6"><div class="stat"><div class="top"><div><div class="lbl">Comissão</div><div class="num text-success">R$ {{ p.comissao|reais }}</div></div><div class="ico ico-verde"><i class="bi bi-cash-coin"></i></div></div><div class="foot">sobre o que foi pago</div></div></div>
+  <div class="col-md-3 col-6"><div class="stat"><div class="top"><div><div class="lbl">Base de cálculo</div><div class="num text-azul">R$ {{ p.base|reais }}</div></div><div class="ico ico-azul"><i class="bi bi-calculator"></i></div></div><div class="foot">{{ p.qtd }} {{ 'item pago' if p.qtd == 1 else 'itens pagos' }}</div></div></div>
+  <div class="col-md-3 col-6"><div class="stat"><div class="top"><div><div class="lbl">A receber</div><div class="num text-warning">R$ {{ p.comissao_receber|reais }}</div></div><div class="ico ico-amber"><i class="bi bi-hourglass-split"></i></div></div><div class="foot">{{ p.qtd_receber }} atendido(s), ainda não pago(s). Não soma.</div></div></div>
+  <div class="col-md-3 col-6"><div class="stat"><div class="top"><div><div class="lbl">Lançado</div><div class="num {{ 'text-success' if p.fechado else 'text-muted' }}">{{ 'R$ ' ~ (p.valor_fechado|reais) if p.fechado else 'Não' }}</div></div><div class="ico ico-dourado"><i class="bi bi-journal-check"></i></div></div><div class="foot">no Contas a pagar</div></div></div>
+</div>
+
+{% if p.por_tipo %}<div class="mb-3">{{ por_tipo(p) }}</div>{% endif %}
+
+<div class="card mb-3" id="fechar">
+  <div class="card-body">
+    <div class="sec-label"><i class="bi bi-journal-check"></i>Fechar e pagar</div>
+    {% if p.conta_apagada and not p.fechado %}
+    <div class="alert alert-warning py-2 small"><i class="bi bi-exclamation-triangle me-1"></i>A conta lançada antes para este mês foi apagada no Contas a pagar. Você pode lançar de novo.</div>
+    {% endif %}
+    {% if p.fechado %}
+      {% for f in p.fechamentos %}
+      <div class="small mb-1"><i class="bi bi-check2-circle text-success"></i> {{ 'Fechamento' if f.tipo == 'fechamento' else 'Ajuste' }} de <strong>R$ {{ f.valor|reais }}</strong> lançado em {{ f.em }}{% if f.por %} por {{ f.por }}{% endif %} · vence {{ f.vencimento }} ·
+        {% if f.conta_paga %}<span class="text-success">pago em {{ f.conta_paga_em }}</span>{% if f.conta_id %} · <a href="{{ url_for('conta_recibo', conta_id=f.conta_id) }}" target="_blank"><i class="bi bi-file-earmark-text"></i> Recibo para assinar</a>{% endif %}{% else %}<span class="text-warning">em aberto</span>{% endif %}</div>
+      {% endfor %}
+      {% if pode('financeiro') %}<a href="{{ url_for('financeiro') }}#contas" class="small">Ver no Contas a pagar</a>{% endif %}
+      {% if p.diferenca != 0 %}
+      <div class="alert alert-warning py-2 small mt-2 mb-2"><i class="bi bi-exclamation-triangle me-1"></i>O valor mudou depois do fechamento: lançado <strong>R$ {{ p.valor_fechado|reais }}</strong>, agora <strong>R$ {{ p.comissao|reais }}</strong> (diferença {{ '+' if p.diferenca > 0 else '-' }}R$ {{ (p.diferenca|abs)|reais }}).
+        {% if p.diferenca < 0 %}Algum ticket foi cancelado ou alterado: desconte a diferença no próximo pagamento.{% endif %}</div>
+      {% if p.diferenca > 0 and info.mensal %}{{ form_lancar(p, ajuste=true) }}{% endif %}
+      {% endif %}
+    {% elif info.livre %}
+      <div class="text-muted small">Escolha um mês no filtro para lançar no Contas a pagar.</div>
+    {% elif p.comissao > 0 %}
+      <div class="text-muted small mb-2">Cria a conta <strong>Comissão {{ p.nome }} {{ info.curto }}</strong> de <strong>R$ {{ p.comissao|reais }}</strong> (categoria Comissões). O mês fica marcado como lançado para não lançar duas vezes.</div>
+      {{ form_lancar(p) }}
+    {% else %}
+      <div class="text-muted small">Sem comissão a lançar neste mês.</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header d-flex align-items-center"><i class="bi bi-list-check me-2"></i>Extrato: itens pagos<span class="ms-auto text-muted small fw-normal">{{ info.label }}</span></div>
+  <div class="card-body p-0">{{ extrato(p.itens) }}</div>
+</div>
+
+{% if p.a_receber %}
+<div class="card mb-3">
+  <div class="card-header"><i class="bi bi-hourglass-split me-2 text-warning"></i>A receber: atendidos e ainda não pagos <span class="text-muted small fw-normal">(não entram no total)</span></div>
+  <div class="card-body p-0">{{ extrato(p.a_receber) }}</div>
+</div>
+{% endif %}
+
+{% else %}
+{# ───────────────────────── Visão geral ───────────────────────── #}
+<div class="row g-3 mb-3">
+  <div class="col-md-3 col-6"><div class="stat"><div class="top"><div><div class="lbl">Total de comissões</div><div class="num text-success">R$ {{ rel.total|reais }}</div></div><div class="ico ico-verde"><i class="bi bi-cash-coin"></i></div></div><div class="foot">sobre R$ {{ rel.total_recebido|reais }} recebidos no período</div></div></div>
+  <div class="col-md-3 col-6"><div class="stat"><div class="top"><div><div class="lbl">Profissionais</div><div class="num text-azul">{{ rel.qtd_com_comissao }}</div></div><div class="ico ico-azul"><i class="bi bi-people"></i></div></div><div class="foot">com comissão no período · {{ rel.fechados }} lançado(s)</div></div></div>
+  <div class="col-md-3 col-6"><div class="stat"><div class="top"><div style="min-width:0"><div class="lbl">Maior comissão</div><div class="num num-sm text-dourado">{{ 'R$ ' ~ (rel.maior.comissao|reais) if rel.maior else 'R$ 0,00' }}</div></div><div class="ico ico-dourado"><i class="bi bi-trophy"></i></div></div><div class="foot text-truncate">{{ rel.maior.nome if rel.maior else 'ninguém ainda' }}</div></div></div>
+  <div class="col-md-3 col-6"><div class="stat"><div class="top"><div><div class="lbl">A receber</div><div class="num text-warning">R$ {{ rel.total_receber|reais }}</div></div><div class="ico ico-amber"><i class="bi bi-hourglass-split"></i></div></div><div class="foot">de atendimentos ainda não pagos</div></div></div>
+</div>
+
+{% if rel.sem_profissional_qtd %}
+<div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center py-2">
+  <i class="bi bi-person-exclamation"></i>
+  <span><strong>{{ rel.sem_profissional_qtd }}</strong> {{ 'item pago' if rel.sem_profissional_qtd == 1 else 'itens pagos' }} (R$ {{ rel.sem_profissional_total|reais }}) sem profissional definido: não entram na comissão de ninguém.</span>
+  <a href="#sem-profissional" class="ms-md-auto fw-semibold">Ver e corrigir</a>
+</div>
+{% endif %}
+
+<div class="card mb-3">
+  <div class="card-header d-flex align-items-center"><i class="bi bi-person-lines-fill me-2"></i>Por profissional<span class="ms-auto text-muted small fw-normal">{{ info.label }}</span></div>
+  <div class="card-body p-0">
+  {% if rel.profissionais %}
+  <table class="table com-tab mb-0">
+    <thead><tr><th>Profissional</th><th class="num">Itens</th><th class="num">Base</th><th class="num">Comissão</th><th class="num">A receber</th><th>Situação</th><th></th></tr></thead>
+    <tbody>
+    {% for p in rel.profissionais %}
+    <tr>
+      <td><a href="{{ url_for('comissoes', membro=p.id, **filtros) }}" class="fw-semibold text-reset">{{ p.nome }}</a>
+        <div class="regra">{% if not p.tem_regra %}<a href="{{ url_for('comissoes_regra', pid=p.id, voltar=request.full_path) }}" class="text-warning"><i class="bi bi-exclamation-circle"></i> {{ p.regra_txt }}: configurar</a>{% else %}{{ p.regra_txt }}{% endif %}</div></td>
+      <td data-label="Itens pagos" class="num">{{ p.qtd }}</td>
+      <td data-label="Base" class="num">R$ {{ p.base|reais }}</td>
+      <td data-label="Comissão" class="num com-val {{ 'text-success' if p.comissao > 0 }}">R$ {{ p.comissao|reais }}</td>
+      <td data-label="A receber" class="num text-muted">R$ {{ p.comissao_receber|reais }}</td>
+      <td data-label="Situação">{{ situacao(p) }}</td>
+      <td class="td-acoes text-md-end"><div class="d-flex gap-1 justify-content-md-end flex-wrap">
+        <a href="{{ url_for('comissoes', membro=p.id, **filtros) }}" class="btn btn-xs btn-light-soft"><i class="bi bi-list-check"></i> Extrato</a>
+        {% if info.mensal and not p.fechado and p.comissao > 0 %}{{ form_lancar(p, compacto=true) }}
+        {% elif info.mensal and p.fechado and p.diferenca > 0 %}{{ form_lancar(p, compacto=true, ajuste=true) }}{% endif %}
+      </div></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr class="fw-bold">
+      <td>Total</td><td class="num" data-label="Itens pagos">{{ rel.profissionais|sum(attribute='qtd') }}</td>
+      <td class="num" data-label="Base">R$ {{ rel.total_base|reais }}</td><td class="num com-val" data-label="Comissão">R$ {{ rel.total|reais }}</td>
+      <td class="num text-muted" data-label="A receber">R$ {{ rel.total_receber|reais }}</td><td colspan="2" class="d-none d-md-table-cell"></td>
+    </tr></tfoot>
+  </table>
+  {% else %}
+  <div class="empty-state"><i class="bi bi-person-gear"></i>Nenhum profissional com comissão neste período.
+    <div class="mt-2"><a href="{{ url_for('comissoes_regras') }}" class="btn btn-sm btn-primary"><i class="bi bi-sliders me-1"></i>Configurar as regras</a></div></div>
+  {% endif %}
+  </div>
+</div>
+
+{% if rel.sem_profissional %}
+<div class="card mb-3" id="sem-profissional">
+  <div class="card-header"><i class="bi bi-person-exclamation me-2 text-warning"></i>Sem profissional definido</div>
+  <div class="card-body pb-1 pt-2 small text-muted">O nome do veterinário do ticket não bate com ninguém da Equipe (ou não foi informado). Abra o ticket e escolha o profissional da linha, ou cadastre a pessoa em Recepção → Equipe com o mesmo nome.</div>
+  <div class="card-body p-0">
+  <table class="table com-tab mb-0">
+    <thead><tr><th>Data</th><th>Pet / tutor</th><th>Descrição</th><th>Informado</th><th class="num">Valor</th><th>Situação</th><th></th></tr></thead>
+    <tbody>
+    {% for l in rel.sem_profissional %}
+    <tr>
+      <td data-label="Data" class="text-nowrap">{{ l.data.strftime('%d/%m/%Y') }}</td>
+      <td data-label="Pet"><span class="fw-semibold">{{ (l.pet or '')|title }}</span>{% if l.tutor %}<div class="sub">{{ l.tutor|title }}</div>{% endif %}</td>
+      <td data-label="Descrição">{{ l.descricao }}{% if l.papel %} <span class="pill pill-soft">{{ l.papel }}</span>{% endif %}<div class="sub">{{ l.tipo_nome.split(' (')[0] }}</div></td>
+      <td data-label="Informado">{{ l.nome_informado or 'ninguém' }}</td>
+      <td data-label="Valor" class="num">R$ {{ l.liquido|reais }}</td>
+      <td data-label="Situação">{% if l.pago %}<span class="pill pill-green">Pago</span>{% else %}<span class="pill pill-amber">A receber</span>{% endif %}</td>
+      <td class="td-acoes text-md-end small">{{ origem(l, editar=true) }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="text-muted small"><i class="bi bi-info-circle me-1"></i>Entram só tickets <strong>pagos</strong> com data no período (orçamentos, rascunhos e cancelados ficam fora; ticket cancelado depois de pago sai do cálculo), banhos e tosas pagos e cirurgias pelo ticket gerado. Pendentes aparecem em “A receber”, sem somar.</div>
+{% endif %}
+
+<!-- Lançar comissão: pergunta o vencimento -->
+<div class="modal fade" id="modalLancar" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="post" action="{{ url_for('comissoes_fechar') }}" class="modal-content">
+      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-journal-plus me-2"></i>Lançar no Contas a pagar</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+      <div class="modal-body">
+        <input type="hidden" name="mes" value="{{ info.mes }}">
+        <input type="hidden" name="membro" id="mlMembro">
+        <input type="hidden" name="ajuste" id="mlAjuste">
+        <p class="mb-3">Comissão de <strong id="mlNome"></strong>: <strong class="text-success">R$ <span id="mlValor"></span></strong> ({{ info.label }}).</p>
+        <label class="form-label">Quando vai pagar? <span class="text-muted fw-normal">(vencimento)</span></label>
+        <input type="date" name="vencimento" class="form-control" value="{{ vencimento }}" required>
+        <div class="d-flex flex-wrap gap-2 mt-2" id="mlAtalhos"></div>
+        <div class="form-text mt-2">A conta entra em Administração → Financeiro → Contas a pagar. Depois de pagar, dá para imprimir o recibo para o profissional assinar.</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light-soft" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-success"><i class="bi bi-check2 me-1"></i>Lançar</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+(function () {
+  var m = document.getElementById('modalLancar'); if (!m) return;
+  var venc = m.querySelector('[name=vencimento]');
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  m.addEventListener('show.bs.modal', function (e) {
+    var b = e.relatedTarget; if (!b) return;
+    document.getElementById('mlMembro').value = b.dataset.membro;
+    document.getElementById('mlAjuste').value = b.dataset.ajuste || '';
+    document.getElementById('mlNome').textContent = b.dataset.nome;
+    document.getElementById('mlValor').textContent = b.dataset.valor;
+    var h = new Date(), at = document.getElementById('mlAtalhos'); at.innerHTML = '';
+    [['Hoje', h], ['Dia 5', new Date(h.getFullYear(), h.getMonth() + 1, 5)], ['Dia 10', new Date(h.getFullYear(), h.getMonth() + 1, 10)],
+     ['Dia 15', new Date(h.getFullYear(), h.getMonth() + 1, 15)]].forEach(function (o) {
+      var x = document.createElement('button'); x.type = 'button'; x.className = 'btn btn-sm btn-light-soft';
+      x.textContent = o[0] + (o[0] === 'Hoje' ? '' : ' (' + String(o[1].getDate()).padStart(2, '0') + '/' + String(o[1].getMonth() + 1).padStart(2, '0') + ')');
+      x.addEventListener('click', function () { venc.value = iso(o[1]); venc.dispatchEvent(new Event('change', { bubbles: true })); });
+      at.appendChild(x);
+    });
+  });
+})();
+</script>
+{% endblock %}

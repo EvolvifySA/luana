@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Inventário rápido · {{ S.modulo }}{% endblock %}
+{% block topbar_title %}Inventário rápido{% endblock %}
+{% block topbar_sub %}{{ S.modulo }} · digite o que tem na prateleira; o sistema lança a diferença{% endblock %}
+
+{% block head %}
+<style>
+  .inv-row td { vertical-align: middle; }
+  .inv-row input { max-width: 110px; margin-left: auto; text-align: right; font-weight: 600; }
+  .inv-row.menos { background: var(--red-bg); }
+  .inv-row.mais { background: var(--green-bg); }
+  .inv-row .dif { font-weight: 700; white-space: nowrap; }
+  .inv-resumo { position: sticky; bottom: 0; z-index: 5; background: var(--card); border-top: 1px solid var(--line);
+    padding: .7rem 1rem; display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  @media (max-width: 575.98px) {
+    .inv-tab thead { display: none; }
+    .inv-tab tr { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: .2rem .6rem; padding: .6rem .8rem; border-top: 1px solid var(--line); }
+    .inv-tab td { padding: 0 !important; border: 0 !important; }
+    .inv-tab td.nome { grid-column: 1 / -1; }
+    .inv-tab td.saldo { font-size: .8rem; color: var(--muted); }
+    .inv-tab td.saldo::before { content: "Sistema: "; }
+    .inv-tab td.cont { grid-row: span 2; align-self: center; }
+    .inv-tab td.dif-c { font-size: .8rem; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+{% include S.abas %}
+{% include "estoque_perdas_nav.html" %}
+
+<form method="get" class="card mb-3">
+  <div class="card-body d-flex flex-wrap gap-2 align-items-end">
+    <div class="input-ico flex-grow-1" style="min-width:200px"><i class="bi bi-search"></i>
+      <input class="form-control" name="q" value="{{ q }}" placeholder="Buscar produto…"></div>
+    <select name="categoria" class="form-select" style="max-width:240px" onchange="this.form.submit()">
+      <option value="">Todas as categorias</option>
+      {% for k, rot, ic in categorias %}<option value="{{ k }}" {{ 'selected' if categoria == k }}>{{ rot }}</option>{% endfor %}
+    </select>
+    <button class="btn btn-primary"><i class="bi bi-search"></i></button>
+  </div>
+</form>
+
+<form method="post" class="card" onsubmit="return confirmar()">
+  <div class="card-body small text-muted pb-2"><i class="bi bi-info-circle me-1"></i>Deixe em branco o que não contou. Contagem menor que o sistema vira <b>perda (ajuste de inventário)</b>; maior vira <b>sobra</b>. Tudo fica no histórico do produto e no relatório de perdas.</div>
+  <div class="card-body p-0">
+    {% if produtos %}
+    <table class="table mb-0 inv-tab">
+      <thead><tr><th>Produto</th><th class="text-end">Sistema</th><th class="text-end">Contado</th><th class="text-end">Diferença</th></tr></thead>
+      <tbody>
+      {% for p in produtos %}
+      <tr class="inv-row" data-saldo="{{ p.qtd }}" data-custo="{{ p.custo if p.custo is not none else '' }}" data-un="{{ p.unidade }}">
+        <td class="nome"><span class="fw-semibold">{{ p.nome }}</span>{% if p.validade == 'vencido' %} <span class="pill pill-red">vencido</span>{% endif %}<div class="small text-muted">{{ p.categoria_rotulo }}{% if p.lote %} · lote {{ p.lote }}{% endif %}</div></td>
+        <td class="text-end saldo">{{ p.qtd_txt }} {{ p.unidade }}</td>
+        <td class="text-end cont"><input type="text" inputmode="decimal" name="c_{{ p.id }}" class="form-control form-control-sm" placeholder="{{ p.qtd_txt }}" aria-label="Contagem de {{ p.nome }}"></td>
+        <td class="text-end dif-c"><span class="dif text-muted">—</span></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<div class="empty-state"><i class="bi bi-inbox"></i>Nenhum produto encontrado.</div>{% endif %}
+  </div>
+  <div class="inv-resumo">
+    <span class="small" id="resumo">Nenhuma diferença ainda.</span>
+    <button class="btn btn-primary"><i class="bi bi-check2-square me-1"></i>Lançar ajustes</button>
+  </div>
+</form>
+
+<script>
+(function () {
+  function num(t) { t = (t || '').trim(); if (!t) return null; if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.'); var n = parseFloat(t); return isNaN(n) ? null : n; }
+  function brl(n) { return n.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+  function fq(n) { return n.toLocaleString('pt-BR', {maximumFractionDigits: 3}); }
+  var linhas = document.querySelectorAll('.inv-row'), resumo = document.getElementById('resumo');
+  window.__invTotais = {n: 0};
+  function calc() {
+    var nPerda = 0, nSobra = 0, vPerda = 0, vSobra = 0;
+    linhas.forEach(function (r) {
+      var inp = r.querySelector('input'), out = r.querySelector('.dif');
+      var c = num(inp.value), s = parseFloat(r.dataset.saldo), custo = r.dataset.custo ? parseFloat(r.dataset.custo) : 0;
+      r.classList.remove('menos', 'mais');
+      if (c === null || c === s) { out.textContent = c === s ? 'confere' : '—'; out.className = 'dif text-muted'; return; }
+      var d = c - s;
+      out.textContent = (d > 0 ? '+' : '−') + fq(Math.abs(d)) + ' ' + r.dataset.un + (custo ? ' · R$ ' + brl(Math.abs(d) * custo) : '');
+      out.className = 'dif ' + (d < 0 ? 'text-danger' : 'text-success');
+      r.classList.add(d < 0 ? 'menos' : 'mais');
+      if (d < 0) { nPerda++; vPerda += -d * custo; } else { nSobra++; vSobra += d * custo; }
+    });
+    window.__invTotais = {n: nPerda + nSobra};
+    resumo.innerHTML = (nPerda + nSobra) ? '<span class="text-danger fw-bold">' + nPerda + ' perda(s) R$ ' + brl(vPerda) + '</span> · <span class="text-success fw-bold">'
+      + nSobra + ' sobra(s) R$ ' + brl(vSobra) + '</span>' : 'Nenhuma diferença ainda.';
+  }
+  linhas.forEach(function (r) { r.querySelector('input').addEventListener('input', calc); });
+  window.confirmar = function () {
+    if (!window.__invTotais.n) { alert('Nenhuma diferença para lançar.'); return false; }
+    return confirm('Lançar ' + window.__invTotais.n + ' ajuste(s) de inventário?');
+  };
+})();
+</script>
+{% endblock %}

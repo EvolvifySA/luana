@@ -1,0 +1,296 @@
+{% extends "base.html" %}
+{% block title %}Assistente{% endblock %}
+{% block topbar_title %}Assistente AtraVet{% endblock %}
+{% block topbar_sub %}Relatórios prontos: pergunte ou toque numa sugestão{% endblock %}
+
+{% block head %}
+<style>
+  .ast-chip { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 20px;
+    padding: .35rem .8rem; font-size: .8rem; line-height: 1.2; text-align: left; }
+  .ast-chip:hover, .ast-chip:focus { border-color: var(--acc-d); background: rgba(var(--acc-rgb), .14); }
+  .ast-pergunta { resize: vertical; min-height: 84px; font-size: .95rem; border-radius: 12px; }
+  .ast-resposta { font-size: .93rem; line-height: 1.55; }
+  .ast-resposta p { margin-bottom: .6rem; }
+  .ast-resposta table { font-size: .84rem; }
+  .ast-resposta table th { white-space: nowrap; }
+  .ast-resposta h5, .ast-resposta h6 { font-family: Sora, Inter, sans-serif; }
+  .ast-resposta code { background: var(--soft); padding: 0 .25rem; border-radius: 4px; }
+  .ast-fonte { display: inline-flex; align-items: center; gap: .3rem; font-size: .74rem; padding: .2rem .55rem;
+    border-radius: 20px; background: var(--soft); border: 1px solid var(--line); color: var(--muted); }
+  .ast-fonte.erro { background: var(--red-bg); color: var(--red); border-color: transparent; }
+  .ast-pensando { display: flex; align-items: center; gap: .75rem; color: var(--muted); }
+  .ast-pontos span { display: inline-block; width: 8px; height: 8px; margin-right: 3px; border-radius: 50%;
+    background: var(--acc-d); animation: ast-pulo 1.2s infinite ease-in-out; }
+  .ast-pontos span:nth-child(2) { animation-delay: .15s; }
+  .ast-pontos span:nth-child(3) { animation-delay: .3s; }
+  @keyframes ast-pulo { 0%, 80%, 100% { transform: scale(.6); opacity: .4; } 40% { transform: scale(1); opacity: 1; } }
+  .ast-hist-item { border-bottom: 1px solid var(--line); }
+  .ast-hist-item:last-child { border-bottom: none; }
+  .ast-hist-item summary { list-style: none; cursor: pointer; padding: .65rem 1rem; }
+  .ast-hist-item summary::-webkit-details-marker { display: none; }
+  .ast-hist-item summary:hover { background: var(--soft); }
+  .ast-hist-item[open] summary { background: var(--soft); }
+  .ast-hist-item .ast-resposta { padding: .75rem 1rem; font-size: .86rem; }
+  .ast-icone { width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+    background: rgba(var(--acc-rgb), .2); color: var(--primary); font-size: 1.25rem; flex: none; }
+</style>
+{% endblock %}
+
+{% macro fontes(lista) %}
+  {% for f in lista %}
+    <span class="ast-fonte {% if f.ok is defined and not f.ok %}erro{% endif %}" title="{{ 'Falhou' if (f.ok is defined and not f.ok) else 'Consultado' }}">
+      <i class="bi {{ f.icone or 'bi-database' }}"></i>{{ f.rotulo }}{% if f.detalhe %} · {{ f.detalhe }}{% endif %}
+    </span>
+  {% endfor %}
+{% endmacro %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-8">
+
+    {% if not configurado %}
+    <div class="card mb-3" style="border-color: var(--amber)">
+      <div class="card-header"><i class="bi bi-key me-2" style="color:var(--amber)"></i>Falta configurar a chave da IA</div>
+      <div class="card-body">
+        <p class="mb-2">O assistente usa a IA Claude, da Anthropic. Para ligar:</p>
+        <ol class="mb-2">
+          <li>Crie uma chave em <strong>console.anthropic.com</strong> → <em>API Keys</em> (é preciso ter créditos na conta).</li>
+          <li>No arquivo <code>.env</code> do servidor, adicione a linha <code>ANTHROPIC_API_KEY=sk-ant-...</code></li>
+          <li>Opcional: <code>ASSISTENTE_LIMITE_DIARIO=30</code> (perguntas por pessoa por dia) e
+              <code>ASSISTENTE_LIMITE_DIARIO_TOTAL=150</code> (clínica toda).</li>
+          <li>Reinicie o sistema.</li>
+        </ol>
+        <div class="text-muted small">A IA só consulta dados (nunca altera nada) e não recebe CPF, telefone nem endereço.</div>
+      </div>
+    </div>
+    {% endif %}
+
+    <form class="card mb-3" method="post" action="{{ url_for('assistente_tela') }}" id="astForm">
+      <div class="card-body">
+        <div class="d-flex align-items-start gap-3 mb-3">
+          <div class="ast-icone"><i class="bi bi-stars"></i></div>
+          <div>
+            <div class="fw-semibold" style="font-family:Sora,Inter,sans-serif">O que você quer saber?</div>
+            <div class="text-muted small">Faturamento, lucro, agenda, vacinas, estoque, clientes{% if ferramentas|selectattr('rotulo','equalto','Hotel')|list %}, hotel{% endif %}{% if ferramentas|selectattr('rotulo','equalto','Pet shop')|list %}, pet shop{% endif %}…</div>
+          </div>
+        </div>
+        <label for="astPergunta" class="visually-hidden">Pergunta</label>
+        <textarea class="form-control ast-pergunta" id="astPergunta" name="pergunta" maxlength="{{ pergunta_max }}"
+                  placeholder="Ex.: Quanto faturei em novembro?" {% if not configurado %}disabled{% endif %} required>{{ pergunta }}</textarea>
+        <div class="d-flex flex-wrap gap-2 mt-2" id="astSugestoes">
+          {% for s in sugestoes %}
+            <button type="button" class="ast-chip" data-pergunta="{{ s }}" {% if not configurado %}disabled{% endif %}>{{ s }}</button>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="card-footer d-flex align-items-center gap-2 flex-wrap py-2">
+        <span class="text-muted small" id="astUso">
+          {% if uso and uso.limite %}Hoje: {{ uso.meu }} de {{ uso.limite }} perguntas{% elif uso %}Hoje: {{ uso.meu }} perguntas{% endif %}
+        </span>
+        <span class="text-muted small d-none d-md-inline">· Ctrl+Enter envia</span>
+        <button class="btn btn-success ms-auto" type="submit" id="astEnviar" {% if not configurado %}disabled{% endif %}>
+          <i class="bi bi-send me-1"></i>Perguntar
+        </button>
+      </div>
+    </form>
+
+    <div class="card mb-3 {% if not resultado %}d-none{% endif %}" id="astCardResposta" aria-live="polite">
+      <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi bi-chat-square-text text-azul"></i>
+        <span class="text-truncate" id="astPerguntaFeita">{{ resultado.pergunta if resultado else '' }}</span>
+        <span class="text-muted small ms-auto flex-none" id="astTempo">{% if resultado and resultado.segundos %}{{ resultado.segundos|string|replace('.', ',') }} s{% endif %}</span>
+      </div>
+      <div class="card-body">
+        <div class="ast-pensando d-none" id="astPensando">
+          <div class="ast-pontos"><span></span><span></span><span></span></div>
+          <span id="astPensandoTxt">Consultando…</span>
+        </div>
+        <div class="ast-resposta" id="astResposta">
+          {% if resultado %}
+            {% if resultado.ok %}{{ resultado.html|safe }}{% else %}<div class="alert alert-warning mb-0">{{ resultado.erro }}</div>{% endif %}
+          {% endif %}
+        </div>
+      </div>
+      <div class="card-footer py-2 {% if not (resultado and resultado.ferramentas) %}d-none{% endif %}" id="astFontesBox">
+        <div class="text-muted small mb-1"><i class="bi bi-database-check me-1"></i>Dados consultados</div>
+        <div class="d-flex flex-wrap gap-1" id="astFontes">{% if resultado %}{{ fontes(resultado.ferramentas) }}{% endif %}</div>
+      </div>
+    </div>
+
+    <div class="text-muted small px-1">
+      <i class="bi bi-shield-check me-1"></i>O assistente só <strong>lê</strong> os dados do sistema: não cadastra, não altera e não apaga nada.
+      Confira números importantes nas telas de origem.
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card mb-3">
+      <div class="card-header d-flex align-items-center"><i class="bi bi-clock-history me-2 text-azul"></i>Suas últimas perguntas</div>
+      <div id="astHistorico">
+        {% if erro_banco %}
+          <div class="p-3 text-muted small">Não foi possível carregar o histórico agora.</div>
+        {% elif not historico %}
+          <div class="p-3 text-muted small" id="astHistVazio">Suas perguntas aparecem aqui.</div>
+        {% endif %}
+        {% for h in historico %}
+          <details class="ast-hist-item">
+            <summary>
+              <div class="fw-semibold" style="font-size:.84rem">{{ h.pergunta }}</div>
+              <div class="text-muted" style="font-size:.72rem">
+                {{ h.quando }}{% if h.status != 'ok' %} · <span style="color:var(--red)">não respondida</span>{% endif %}
+                {% if h.ferramentas %} · {{ h.ferramentas|map(attribute='rotulo')|unique|join(', ') }}{% endif %}
+              </div>
+            </summary>
+            <div class="ast-resposta">
+              {% if h.status == 'ok' %}{{ h.resposta_html }}{% else %}<span class="text-muted">{{ h.resposta }}</span>{% endif %}
+              <div class="mt-2"><button type="button" class="btn btn-xs btn-light-soft" data-repetir="{{ h.pergunta }}"><i class="bi bi-arrow-repeat me-1"></i>Perguntar de novo</button></div>
+            </div>
+          </details>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><i class="bi bi-info-circle me-2 text-azul"></i>O que ele consulta</div>
+      <div class="card-body d-flex flex-wrap gap-1">
+        {% for f in ferramentas %}<span class="ast-fonte"><i class="bi {{ f.icone }}"></i>{{ f.rotulo }}</span>{% endfor %}
+        <div class="text-muted small mt-2 w-100">Lucro = recebido nos tickets − contas a pagar do período. Cada pergunta fica registrada com seu usuário.</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var form = document.getElementById('astForm');
+  var campo = document.getElementById('astPergunta');
+  var botao = document.getElementById('astEnviar');
+  var card = document.getElementById('astCardResposta');
+  var resp = document.getElementById('astResposta');
+  var pensando = document.getElementById('astPensando');
+  var pensandoTxt = document.getElementById('astPensandoTxt');
+  var fontesBox = document.getElementById('astFontesBox');
+  var fontes = document.getElementById('astFontes');
+  var tempo = document.getElementById('astTempo');
+  var perguntaFeita = document.getElementById('astPerguntaFeita');
+  var uso = document.getElementById('astUso');
+  var historico = document.getElementById('astHistorico');
+  var URL_PERGUNTAR = {{ url_for('assistente_perguntar')|tojson }};
+  var ocupado = false;
+  var frases = ['Consultando…', 'Consultando os dados do sistema…', 'Fazendo as contas…', 'Montando o relatório…'];
+
+  function el(tag, cls, texto) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (texto != null) e.textContent = texto;
+    return e;
+  }
+  function aviso(msg, tipo) {
+    resp.innerHTML = '';
+    resp.appendChild(el('div', 'alert alert-' + (tipo || 'warning') + ' mb-0', msg));
+  }
+  function mostrarFontes(lista) {
+    fontes.innerHTML = '';
+    (lista || []).forEach(function (f) {
+      var s = el('span', 'ast-fonte' + (f.ok === false ? ' erro' : ''));
+      var i = el('i', 'bi ' + (f.icone || 'bi-database'));
+      s.appendChild(i);
+      s.appendChild(document.createTextNode(f.rotulo + (f.detalhe ? ' · ' + f.detalhe : '')));
+      fontes.appendChild(s);
+    });
+    fontesBox.classList.toggle('d-none', !(lista && lista.length));
+  }
+  function addHistorico(pergunta, html, ok, erro) {
+    var vazio = document.getElementById('astHistVazio');
+    if (vazio) vazio.remove();
+    var d = el('details', 'ast-hist-item');
+    var s = el('summary');
+    s.appendChild(el('div', 'fw-semibold', pergunta)).style.fontSize = '.84rem';
+    var info = el('div', 'text-muted', 'agora' + (ok ? '' : ' · não respondida'));
+    info.style.fontSize = '.72rem';
+    s.appendChild(info);
+    d.appendChild(s);
+    var corpo = el('div', 'ast-resposta');
+    if (ok) corpo.innerHTML = html; else corpo.appendChild(el('span', 'text-muted', erro));
+    d.appendChild(corpo);
+    historico.insertBefore(d, historico.firstChild);
+  }
+
+  function enviar(texto) {
+    texto = (texto || '').trim();
+    if (!texto || ocupado) return;
+    ocupado = true;
+    botao.disabled = true;
+    botao.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Consultando…';
+    card.classList.remove('d-none');
+    perguntaFeita.textContent = texto;
+    resp.innerHTML = '';
+    fontesBox.classList.add('d-none');
+    pensando.classList.remove('d-none');
+    var inicio = Date.now(), n = 0;
+    pensandoTxt.textContent = frases[0];
+    tempo.textContent = '0 s';
+    var relogio = setInterval(function () {
+      var s = Math.round((Date.now() - inicio) / 1000);
+      tempo.textContent = s + ' s';
+      if (s % 4 === 0) { n = Math.min(n + 1, frases.length - 1); pensandoTxt.textContent = frases[n]; }
+    }, 1000);
+    var ctrl = ('AbortController' in window) ? new AbortController() : null;
+    var corte = setTimeout(function () { if (ctrl) ctrl.abort(); }, 125000);
+
+    fetch(URL_PERGUNTAR, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Requested-With': 'fetch'},
+      body: JSON.stringify({pergunta: texto}),
+      credentials: 'same-origin',
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (r) {
+      var tipo = r.headers.get('Content-Type') || '';
+      if (r.redirected || tipo.indexOf('application/json') === -1) {
+        throw {sessao: true};
+      }
+      return r.json();
+    }).then(function (d) {
+      if (d.sessao) throw {sessao: true};
+      if (d.ok) { resp.innerHTML = d.html; } else { aviso(d.erro || 'Não foi possível responder.'); }
+      mostrarFontes(d.ferramentas);
+      if (d.segundos) tempo.textContent = String(d.segundos).replace('.', ',') + ' s';
+      if (d.uso && uso) uso.textContent = d.uso.limite ? ('Hoje: ' + d.uso.meu + ' de ' + d.uso.limite + ' perguntas') : ('Hoje: ' + d.uso.meu + ' perguntas');
+      if (d.id) addHistorico(texto, d.html, d.ok, d.erro);
+    }).catch(function (e) {
+      if (e && e.sessao) aviso('Sua sessão expirou. Recarregue a página e entre novamente.', 'danger');
+      else if (e && e.name === 'AbortError') aviso('Demorou demais para responder. Tente uma pergunta mais específica.');
+      else aviso('Sem conexão com o sistema. Verifique a internet e tente de novo.');
+    }).then(function () {
+      clearInterval(relogio);
+      clearTimeout(corte);
+      pensando.classList.add('d-none');
+      ocupado = false;
+      botao.disabled = false;
+      botao.innerHTML = '<i class="bi bi-send me-1"></i>Perguntar';
+    });
+  }
+
+  if (!form || !window.fetch || !window.JSON) return;   // sem JS moderno: o form envia normalmente
+  form.addEventListener('submit', function (ev) { ev.preventDefault(); enviar(campo.value); });
+  campo.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); enviar(campo.value); }
+  });
+  document.getElementById('astSugestoes').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-pergunta]');
+    if (!b || b.disabled) return;
+    campo.value = b.getAttribute('data-pergunta');
+    enviar(campo.value);
+  });
+  historico.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-repetir]');
+    if (!b) return;
+    campo.value = b.getAttribute('data-repetir');
+    campo.focus();
+    window.scrollTo({top: 0, behavior: 'smooth'});
+  });
+})();
+</script>
+{% endblock %}

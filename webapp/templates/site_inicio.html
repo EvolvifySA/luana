@@ -1,0 +1,707 @@
+{% extends "site_base.html" %}
+{% block head %}
+<style>
+  /* ── Hero (galáxia sutil) ── */
+  .hero { position: relative; overflow: hidden; background: var(--vacuo); color: #c9ccd1; padding: 84px 0 96px; }
+  .hero::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(ellipse 50% 45% at 85% 75%, rgba(190,242,100,.14), transparent 70%),
+      radial-gradient(ellipse 40% 40% at 8% 12%, rgba(124,92,255,.16), transparent 70%),
+      radial-gradient(ellipse 50% 30% at 50% 50%, rgba(34,211,238,.05), transparent 70%),
+      linear-gradient(180deg, #060709 0%, #0b0c0e 60%, #0e1210 100%); }
+  .hero::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .7;
+    background-image:
+      radial-gradient(1px 1px at 10% 20%, rgba(255,255,255,.8), transparent 60%),
+      radial-gradient(1px 1px at 30% 70%, rgba(255,255,255,.5), transparent 60%),
+      radial-gradient(1.5px 1.5px at 55% 15%, rgba(255,255,255,.8), transparent 60%),
+      radial-gradient(1px 1px at 70% 45%, rgba(255,255,255,.45), transparent 60%),
+      radial-gradient(1px 1px at 85% 25%, rgba(255,255,255,.6), transparent 60%),
+      radial-gradient(1.5px 1.5px at 92% 78%, rgba(217,249,157,.8), transparent 60%),
+      radial-gradient(1px 1px at 18% 88%, rgba(255,255,255,.55), transparent 60%),
+      radial-gradient(1.5px 1.5px at 5% 55%, rgba(196,181,253,.7), transparent 60%);
+    background-size: 460px 460px; }
+  .hero .wrap { position: relative; z-index: 1; display: grid; grid-template-columns: 1fr 1.08fr; gap: 56px; align-items: center; }
+  .selo { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border-radius: 99px; font-size: .82rem; font-weight: 500;
+    background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); color: #d6d9de; }
+  .selo b { background: var(--sinal); color: var(--vacuo); border-radius: 99px; padding: 2px 8px; font-size: .72rem; font-weight: 700; }
+  .hero h1 { color: var(--luz); font-size: clamp(2.1rem, 4.6vw, 3.55rem); line-height: 1.06; font-weight: 700; margin: 22px 0 0; }
+  .hero h1 em { font-style: normal; color: var(--sinal); }
+  .hero .lead-h { font-size: 1.12rem; color: #a9adb5; margin: 20px 0 0; max-width: 540px; }
+  .hero .bts { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+  .hero .bts .btn-sinal, .hero .bts .btn-borda { padding: .95rem 1.4rem; font-size: 1rem; }
+  .hero .garantias { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 28px; font-size: .88rem; color: #8a8f98; }
+  .hero .garantias i { color: var(--sinal); margin-right: 6px; }
+
+  /* Mockup do painel (só HTML/CSS) */
+  .mock { position: relative; }
+  .mock .janela { background: #f7f8f4; border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 40px 90px rgba(0,0,0,.55), 0 0 0 6px rgba(255,255,255,.03); transform: perspective(1600px) rotateY(-6deg) rotateX(2deg); }
+  .mock .barra { display: flex; align-items: center; gap: 6px; padding: 10px 12px; background: #e9ebe4; border-bottom: 1px solid #dcdfd5; }
+  .mock .barra span { width: 10px; height: 10px; border-radius: 50%; background: #c9ccc2; }
+  .mock .barra .url { flex: 1; margin-left: 10px; height: 22px; border-radius: 7px; background: #fff; font-size: .7rem; color: #8a8f98;
+    display: flex; align-items: center; padding: 0 10px; gap: 6px; }
+  .mock .app { display: grid; grid-template-columns: 54px 1fr; min-height: 360px; }
+  .mock .lado { background: var(--vacuo); display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 14px 0; }
+  .mock .lado .ic { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: #8a8f98; font-size: .9rem; }
+  .mock .lado .ic.on { background: rgba(190,242,100,.14); color: var(--sinal); }
+  .mock .corpo { padding: 16px; display: grid; gap: 12px; align-content: start; color: #3b3f46; font-size: .74rem; }
+  .mock .cab { display: flex; justify-content: space-between; align-items: center; }
+  .mock .cab b { font: 600 .95rem Sora, sans-serif; color: var(--tinta); }
+  .mock .chip { background: var(--sinal); color: var(--vacuo); border-radius: 8px; padding: 4px 9px; font-weight: 600; font-size: .68rem; }
+  .mock .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .mock .kpi { background: #fff; border: 1px solid #e3e5dd; border-radius: 11px; padding: 9px 10px; }
+  .mock .kpi small { color: #8a8f98; display: block; font-size: .64rem; }
+  .mock .kpi strong { font: 600 1.02rem Sora, sans-serif; color: var(--tinta); }
+  .mock .kpi .barrinha { height: 4px; border-radius: 4px; background: #eef0e9; margin-top: 6px; overflow: hidden; }
+  .mock .kpi .barrinha i { display: block; height: 100%; background: var(--sinal-2); border-radius: 4px; }
+  .mock .duas { display: grid; grid-template-columns: 1.25fr 1fr; gap: 8px; }
+  .mock .bloco { background: #fff; border: 1px solid #e3e5dd; border-radius: 11px; padding: 10px; }
+  .mock .bloco h6 { font: 600 .74rem Sora, sans-serif; margin: 0 0 8px; color: var(--tinta); }
+  .mock .linha-ag { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px dashed #eceee7; }
+  .mock .linha-ag:first-of-type { border-top: none; }
+  .mock .hora { font-weight: 600; color: var(--tinta); width: 34px; }
+  .mock .pet { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: .62rem; color: #fff; flex: none; }
+  .mock .tag { margin-left: auto; border-radius: 6px; padding: 2px 6px; font-size: .6rem; font-weight: 600; }
+  .mock .t-ok { background: #ecfccb; color: #3f6212; } .mock .t-az { background: #e0f2fe; color: #075985; } .mock .t-am { background: #fef3c7; color: #92400e; }
+  .mock .graf { display: flex; align-items: flex-end; gap: 6px; height: 74px; padding-top: 6px; }
+  .mock .graf i { flex: 1; border-radius: 5px 5px 2px 2px; background: #dfe3d6; }
+  .mock .graf i.on { background: var(--sinal-2); }
+  .mock .alerta-m { display: flex; gap: 8px; align-items: center; background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; border-radius: 10px; padding: 8px 10px; }
+  .mock .flutua { position: absolute; background: #fff; border-radius: 14px; box-shadow: 0 18px 40px rgba(0,0,0,.35); padding: 10px 12px;
+    display: flex; gap: 10px; align-items: center; font-size: .78rem; color: var(--texto); }
+  .mock .flutua .fi { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; flex: none; }
+  .mock .flutua b { display: block; color: var(--tinta); font-size: .8rem; }
+  .mock .f1 { left: -26px; bottom: 34px; } .mock .f1 .fi { background: #ecfccb; color: #3f6212; }
+  .mock .f2 { right: -14px; top: -18px; } .mock .f2 .fi { background: #ede9fe; color: #5b21b6; }
+  .mock .legenda { text-align: center; color: #5b6068; font-size: .74rem; margin-top: 22px; }
+
+  /* ── Seções ── */
+  .secao { padding: 96px 0; }
+  .secao.branca { background: var(--branco); }
+  .rotulo { display: inline-flex; align-items: center; gap: 8px; font: 600 .78rem Inter, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--sinal-txt); }
+  .rotulo::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--sinal); box-shadow: 0 0 0 4px rgba(190,242,100,.25); }
+  .tit { font-size: clamp(1.7rem, 3.4vw, 2.5rem); line-height: 1.15; font-weight: 700; margin: 14px 0 0; }
+  .sub { color: var(--mudo); font-size: 1.06rem; margin: 14px 0 0; max-width: 640px; }
+  .cab-secao { max-width: 720px; margin-bottom: 48px; }
+  .cab-secao.centro { margin-left: auto; margin-right: auto; text-align: center; }
+  .cab-secao.centro .sub { margin-left: auto; margin-right: auto; }
+
+  .faixa { background: var(--branco); border-bottom: 1px solid var(--linha); }
+  .faixa .wrap { display: flex; flex-wrap: wrap; gap: 14px 40px; justify-content: center; align-items: center; padding-top: 22px; padding-bottom: 22px;
+    color: var(--mudo); font-size: .93rem; }
+  .faixa i { color: var(--sinal-txt); margin-right: 8px; }
+
+  .cartao { background: var(--branco); border: 1px solid var(--linha); border-radius: var(--raio); padding: 26px; box-shadow: var(--sombra); height: 100%;
+    transition: transform .18s, border-color .18s; }
+  .cartao:hover { transform: translateY(-3px); border-color: #cfd3c5; }
+  .cartao .ico { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; font-size: 1.3rem;
+    background: var(--sinal-suave); color: var(--sinal-txt); border: 1px solid #e2f5c1; }
+  .cartao h3 { font-size: 1.12rem; margin: 18px 0 8px; font-weight: 600; }
+  .cartao p { margin: 0; color: var(--mudo); font-size: .95rem; }
+  .grade-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+  .grade-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  @media (max-width: 1020px) { .grade-4 { grid-template-columns: repeat(2, 1fr); } .grade-3 { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 600px) { .grade-4, .grade-3 { grid-template-columns: 1fr; } }
+
+  .quem .cartao .pra { font-size: .8rem; font-weight: 600; color: var(--sinal-txt); margin-top: 14px; display: flex; gap: 6px; align-items: center; }
+  .cartao.escuro { background: var(--vacuo); border-color: var(--vacuo); color: #a9adb5; display: flex; flex-direction: column; }
+  .cartao.escuro h3 { color: var(--luz); }
+  .cartao.escuro p { color: #a9adb5; }
+  .cartao.escuro .btn-sinal { margin-top: auto; align-self: flex-start; }
+  .cartao.escuro .ico { background: rgba(190,242,100,.12); color: var(--sinal); border-color: rgba(190,242,100,.2); }
+
+  /* ── Portal do tutor ── */
+  .portal .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; align-items: center; }
+  .lista-ck { list-style: none; padding: 0; margin: 26px 0 0; display: grid; gap: 14px; }
+  .lista-ck li { display: flex; gap: 14px; align-items: flex-start; }
+  .lista-ck li > i { width: 34px; height: 34px; border-radius: 10px; flex: none; display: grid; place-items: center; background: var(--vacuo); color: var(--sinal); }
+  .lista-ck b { color: var(--tinta); display: block; }
+  .lista-ck span { color: var(--mudo); font-size: .94rem; }
+  .palco { position: relative; display: grid; place-items: center; padding: 30px 0; }
+  .palco::before { content: ""; position: absolute; width: 380px; height: 380px; border-radius: 50%; max-width: 92%;
+    background: radial-gradient(circle, rgba(190,242,100,.35), rgba(190,242,100,0) 68%); }
+  .fone { position: relative; width: 292px; max-width: 100%; border-radius: 40px; background: var(--vacuo); padding: 12px; box-shadow: 0 40px 80px rgba(11,12,14,.25); }
+  .fone .tela { background: #f7f8f4; border-radius: 30px; overflow: hidden; font-size: .78rem; }
+  .fone .notch { width: 90px; height: 22px; border-radius: 0 0 14px 14px; background: var(--vacuo); margin: 0 auto; }
+  .fone .topo-p { padding: 10px 16px 18px; background: var(--vacuo); color: var(--luz); }
+  .fone .topo-p small { color: #8a8f98; }
+  .fone .pet-c { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+  .fone .avatar { width: 52px; height: 52px; border-radius: 16px; background: linear-gradient(135deg, #bef264, #7c5cff); display: grid; place-items: center;
+    font-size: 1.5rem; color: var(--vacuo); position: relative; }
+  .fone .avatar .cam { position: absolute; right: -6px; bottom: -6px; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: var(--vacuo);
+    font-size: .7rem; display: grid; place-items: center; border: 2px solid var(--vacuo); }
+  .fone .pet-c b { font: 600 1.05rem Sora, sans-serif; display: block; }
+  .fone .conteudo { padding: 14px; display: grid; gap: 10px; }
+  .fone .item { background: #fff; border: 1px solid #e3e5dd; border-radius: 14px; padding: 10px 12px; display: flex; gap: 10px; align-items: center; }
+  .fone .item .ii { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex: none; }
+  .fone .item b { display: block; color: var(--tinta); font-size: .8rem; }
+  .fone .item small { color: var(--mudo); }
+  .fone .item .tag { margin-left: auto; font-size: .64rem; font-weight: 600; border-radius: 6px; padding: 2px 7px; }
+  .fone .pedir { background: var(--sinal); color: var(--vacuo); text-align: center; border-radius: 12px; padding: 10px; font-weight: 600; }
+
+  /* ── Como funciona ── */
+  .passos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; counter-reset: passo; }
+  .passo { position: relative; padding: 26px; border-radius: var(--raio); background: var(--branco); border: 1px solid var(--linha); }
+  .passo .n { font: 700 .82rem Sora, sans-serif; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--vacuo); color: var(--sinal); }
+  .passo h3 { font-size: 1.06rem; margin: 18px 0 8px; }
+  .passo p { margin: 0; color: var(--mudo); font-size: .94rem; }
+  .passo:not(:last-child)::after { content: "\F138"; font-family: bootstrap-icons; position: absolute; right: -15px; top: 50%; transform: translateY(-50%);
+    width: 26px; height: 26px; border-radius: 50%; background: var(--sinal); color: var(--vacuo); display: grid; place-items: center; font-size: .9rem; z-index: 1; }
+  @media (max-width: 1020px) { .passos { grid-template-columns: repeat(2, 1fr); } .passo::after { display: none; } }
+  @media (max-width: 600px) { .passos { grid-template-columns: 1fr; } }
+
+  /* ── Planos ── */
+  .planos-g { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  @media (max-width: 1020px) { .planos-g { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 600px) { .planos-g { grid-template-columns: 1fr; } }
+  .plano { position: relative; background: var(--branco); border: 1px solid var(--linha); border-radius: var(--raio); padding: 28px; display: flex; flex-direction: column; }
+  .plano.destaque { border: 2px solid var(--vacuo); box-shadow: 0 24px 50px rgba(11,12,14,.12); }
+  .plano .selo-p { position: absolute; top: -12px; left: 24px; background: var(--sinal); color: var(--vacuo); font-size: .72rem; font-weight: 700;
+    border-radius: 99px; padding: 4px 11px; letter-spacing: .02em; }
+  .plano h3 { font-size: 1.2rem; margin: 0; }
+  .plano .para { color: var(--mudo); font-size: .92rem; margin: 4px 0 16px; }
+  .plano .preco { font: 600 1.05rem Sora, sans-serif; color: var(--tinta); padding: 12px 0; border-top: 1px solid var(--linha); border-bottom: 1px solid var(--linha); }
+  .plano .preco small { display: block; font: 400 .8rem Inter, sans-serif; color: var(--mudo); }
+  .plano ul { list-style: none; padding: 0; margin: 16px 0 22px; display: grid; gap: 9px; font-size: .93rem; }
+  .plano li { display: flex; gap: 9px; }
+  .plano li i { color: var(--sinal-txt); font-size: 1.05rem; }
+  .plano .acao { margin-top: auto; display: grid; gap: 8px; }
+  .incluso { margin-top: 26px; text-align: center; color: var(--mudo); font-size: .95rem; }
+  .incluso i { color: var(--sinal-txt); }
+
+  /* ── Segurança ── */
+  .seg { background: var(--vacuo); color: #a9adb5; position: relative; overflow: hidden; }
+  .seg::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse 45% 50% at 90% 10%, rgba(124,92,255,.14), transparent 70%),
+                radial-gradient(ellipse 40% 50% at 5% 95%, rgba(190,242,100,.1), transparent 70%); }
+  .seg .wrap { position: relative; }
+  .seg .tit { color: var(--luz); }
+  .seg .sub { color: #a9adb5; }
+  .seg .rotulo { color: var(--sinal); }
+  .seg-item { padding: 22px; border-radius: 16px; background: rgba(255,255,255,.03); border: 1px solid var(--linha-esc); height: 100%; }
+  .seg-item i { color: var(--sinal); font-size: 1.3rem; }
+  .seg-item h3 { color: var(--luz); font-size: 1rem; margin: 14px 0 6px; }
+  .seg-item p { margin: 0; font-size: .92rem; }
+  .seg .mais { margin-top: 34px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+
+  /* ── FAQ ── */
+  .faq { max-width: 820px; margin: 0 auto; display: grid; gap: 12px; }
+  .faq details { background: var(--branco); border: 1px solid var(--linha); border-radius: 14px; padding: 0 22px; }
+  .faq details[open] { border-color: #cfd3c5; box-shadow: var(--sombra); }
+  .faq summary { cursor: pointer; list-style: none; padding: 20px 0; font: 600 1.02rem Sora, sans-serif; color: var(--tinta);
+    display: flex; justify-content: space-between; gap: 16px; align-items: center; }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after { content: "\F4FE"; font-family: bootstrap-icons; font-weight: 400; width: 30px; height: 30px; flex: none; border-radius: 50%;
+    display: grid; place-items: center; background: var(--fundo); color: var(--tinta); transition: transform .2s; }
+  .faq details[open] summary::after { transform: rotate(45deg); background: var(--sinal); }
+  .faq details p { margin: 0 0 20px; color: var(--mudo); }
+
+  /* ── Demonstração ── */
+  .demo .wrap { display: grid; grid-template-columns: .9fr 1.1fr; gap: 56px; align-items: start; }
+  .demo .lado-txt { position: sticky; top: 100px; }
+  .form-card { background: var(--branco); border: 1px solid var(--linha); border-radius: 22px; padding: 32px; box-shadow: 0 30px 60px rgba(11,12,14,.08); }
+  .form-card label.l { display: block; font-weight: 600; font-size: .88rem; color: var(--tinta); margin-bottom: 6px; }
+  .form-card label.l small { color: var(--mudo); font-weight: 400; }
+  .form-card .campo { width: 100%; border: 1px solid #d8dbd1; background: #fbfbf8; border-radius: 11px; padding: .72rem .9rem; font: 400 .97rem Inter, sans-serif;
+    color: var(--tinta); transition: border-color .15s, box-shadow .15s; }
+  .form-card .campo:focus { outline: none; border-color: var(--tinta); box-shadow: 0 0 0 4px rgba(190,242,100,.45); background: #fff; }
+  .form-card .campo.erro { border-color: #dc2626; }
+  .form-card .msg-erro { color: #b91c1c; font-size: .82rem; margin-top: 5px; }
+  .form-card .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .form-card .g-uf { display: grid; grid-template-columns: 1fr 110px; gap: 16px; }
+  .form-card .f { margin-bottom: 16px; }
+  .form-card .ck { display: flex; gap: 10px; align-items: flex-start; font-size: .9rem; color: var(--texto); margin-bottom: 10px; }
+  .form-card .ck input { width: 18px; height: 18px; margin-top: 3px; accent-color: #3f6212; flex: none; }
+  .form-card .ck a { color: var(--sinal-txt); font-weight: 600; }
+  .form-card .enviar { width: 100%; padding: 1rem; font-size: 1.02rem; margin-top: 8px; }
+  .form-card .nota { font-size: .8rem; color: var(--mudo); margin-top: 12px; text-align: center; }
+  .alerta-geral { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 12px; padding: 12px 14px; font-size: .92rem; margin-bottom: 18px; }
+  .hp { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; overflow: hidden; }
+  @media (max-width: 600px) { .form-card { padding: 22px 18px; } .form-card .g2, .form-card .g-uf { grid-template-columns: 1fr; } }
+
+  /* ── Responsivo geral ── */
+  @media (max-width: 980px) {
+    .hero { padding: 56px 0 70px; }
+    .hero .wrap, .portal .wrap, .demo .wrap { grid-template-columns: 1fr; gap: 44px; }
+    .mock .janela { transform: none; }
+    .mock .f1 { left: 8px; bottom: -22px; } .mock .f2 { right: 8px; }
+    .demo .lado-txt { position: static; }
+    .secao { padding: 72px 0; }
+  }
+  @media (max-width: 600px) {
+    .hero .bts .btn-sinal, .hero .bts .btn-borda { width: 100%; }
+    .mock .kpis { grid-template-columns: 1fr 1fr; } .mock .kpi:nth-child(3) { display: none; }
+    .mock .duas { grid-template-columns: 1fr; } .mock .duas .bloco:last-child { display: none; }
+    .mock .app { grid-template-columns: 42px 1fr; min-height: 0; }
+    .mock .f2 { display: none; }
+    .cartao, .passo, .plano { padding: 22px; }
+  }
+
+  /* ── Veja funcionando (vídeos gravados do sistema real) ── */
+  .video-sec { background: #0b0c0e; color: var(--luz); }
+  .video-sec .tit { color: var(--luz); } .video-sec .sub { color: #a9adb5; }
+  .abas-video { display: inline-flex; gap: 6px; padding: 5px; border-radius: 999px; background: rgba(255,255,255,.07); margin-top: 26px; }
+  .abas-video button { border: 0; background: transparent; color: #c9ccd2; font: 600 .92rem Inter, sans-serif; padding: 9px 18px; border-radius: 999px; cursor: pointer; }
+  .abas-video button.on { background: var(--sinal); color: #0b0c0e; }
+  .palco { margin-top: 34px; display: flex; justify-content: center; }
+  .navegador { width: 100%; max-width: 1040px; border-radius: 16px; overflow: hidden; background: #1a1c20;
+    box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.08); }
+  .navegador .barra { display: flex; align-items: center; gap: 7px; padding: 11px 14px; background: #24272c; }
+  .navegador .barra i { width: 11px; height: 11px; border-radius: 50%; background: #4a4e55; display: block; }
+  .navegador .barra span { margin-left: 12px; flex: 1; max-width: 320px; background: #16181b; color: #8d929a; font: 500 .78rem Inter, sans-serif; padding: 5px 12px; border-radius: 8px; }
+  .navegador video, .celular video { display: block; width: 100%; height: auto; background: #f2f3ee; }
+  .celular { width: 300px; border-radius: 44px; padding: 12px; background: #16181b;
+    box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 2px #2c2f35 inset; position: relative; }
+  .celular::before { content: ""; position: absolute; top: 20px; left: 50%; transform: translateX(-50%); width: 92px; height: 24px; border-radius: 20px; background: #0b0c0e; z-index: 2; }
+  .celular video { border-radius: 34px; }
+  .video-oculto { display: none !important; }
+  .video-legenda { text-align: center; color: #8d929a; font-size: .85rem; margin-top: 16px; }
+  @media (max-width: 640px) { .celular { width: 250px; } .abas-video button { padding: 8px 13px; font-size: .85rem; } }
+
+  /* ── Topo: telas reais (computador + celular) ── */
+  .vitrine-hero { perspective: 1600px; padding: 10px 0 40px; }
+  .vitrine-hero .tela-pc { position: relative; border-radius: 16px; overflow: hidden; background: #0f1013;
+    border: 1px solid rgba(255,255,255,.12); transform: rotateY(-9deg) rotateX(3deg); transform-origin: left center;
+    box-shadow: 0 40px 90px rgba(0,0,0,.6), 0 0 0 1px rgba(190,242,100,.06), 0 0 120px rgba(190,242,100,.10); }
+  .vitrine-hero .barra-pc { display: flex; align-items: center; gap: 6px; padding: 9px 12px; background: #1b1d21; }
+  .vitrine-hero .barra-pc span { width: 10px; height: 10px; border-radius: 50%; background: #3a3d43; }
+  .vitrine-hero .barra-pc .url { margin-left: 10px; flex: 1; max-width: 260px; background: #111214; color: #80858d; font-size: .7rem;
+    border-radius: 7px; padding: 4px 10px; display: flex; gap: 6px; align-items: center; }
+  .vitrine-hero .tela-pc img { display: block; width: 100%; height: auto; }
+  .vitrine-hero .tela-cel { position: absolute; right: -14px; bottom: -6px; width: 31%; max-width: 190px; border-radius: 30px; padding: 7px;
+    background: #111214; box-shadow: 0 30px 70px rgba(0,0,0,.65), 0 0 0 1.5px #2b2e34 inset; transform: rotate(4deg); }
+  .vitrine-hero .tela-cel img { display: block; width: 100%; height: auto; border-radius: 24px; }
+  .vitrine-hero .flutua.f1 { left: -18px; bottom: 64px; }
+  .vitrine-hero .legenda { margin-top: 26px; text-align: center; }
+  .vitrine-hero .flutua.f2 { top: -6px; right: 22%; }
+  @media (max-width: 980px) { .vitrine-hero .tela-pc { transform: none; } .vitrine-hero .tela-cel { width: 34%; right: -6px; } }
+  @media (max-width: 600px) { .vitrine-hero .flutua { display: none; } .vitrine-hero .tela-cel { width: 36%; right: 0; bottom: 0; } }
+
+  /* ── Faixa de garantias: continua no fundo escuro do topo ── */
+  .faixa { background: var(--vacuo) !important; border-bottom: 1px solid rgba(255,255,255,.06) !important; border-top: 1px solid rgba(255,255,255,.06); }
+  .faixa .wrap { color: #b9bdc4 !important; }
+  .faixa span { display: inline-flex; align-items: center; padding: 8px 16px; border-radius: 999px; background: rgba(255,255,255,.04);
+    border: 1px solid rgba(255,255,255,.08); }
+  .faixa i { color: var(--sinal) !important; }
+</style>
+{% endblock %}
+
+{% block conteudo %}
+<main>
+  <!-- ═══ Hero ═══ -->
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <span class="selo"><b>Novo</b> Portal do tutor com foto do pet e pedido de consulta</span>
+        <h1>A gestão da sua rotina veterinária <em>num lugar só.</em></h1>
+        <p class="lead-h">Agenda, prontuário, internamento, bloco cirúrgico, hotel, pet shop e financeiro. Para quem atende em casa e para clínicas de todos os tamanhos.</p>
+        <div class="bts">
+          <a class="btn-sinal" href="#demo"><i class="bi bi-calendar2-check"></i>Agendar demonstração</a>
+          <a class="btn-borda" href="#video"><i class="bi bi-play-circle"></i> Ver funcionando</a>
+        </div>
+        <div class="garantias">
+          <span><i class="bi bi-check2-circle"></i>Demonstração gratuita</span>
+          <span><i class="bi bi-check2-circle"></i>Migração dos dados por nossa conta</span>
+          <span><i class="bi bi-check2-circle"></i>Sem fidelidade</span>
+        </div>
+      </div>
+
+      <div class="mock vitrine-hero" aria-label="Telas do AtraVet: painel da clínica no computador e portal do tutor no celular" role="img">
+        <div class="tela-pc">
+          <div class="barra-pc"><span></span><span></span><span></span><div class="url"><i class="bi bi-lock-fill"></i>atravet · painel da clínica</div></div>
+          <img src="{{ url_for('static', filename='site/hero_painel.webp') }}" width="1400" height="788" alt="" fetchpriority="high">
+        </div>
+        <div class="tela-cel"><img src="{{ url_for('static', filename='site/hero_portal.webp') }}" width="360" height="740" alt="" loading="lazy"></div>
+        <div class="flutua f1"><span class="fi"><i class="bi bi-whatsapp"></i></span><span><b>Lembrete enviado</b>Vacina do Bob vence sexta</span></div>
+        <div class="flutua f2"><span class="fi"><i class="bi bi-phone"></i></span><span><b>Portal do tutor</b>Pedido de consulta recebido</span></div>
+        <p class="legenda">Telas reais do AtraVet com dados fictícios.</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="faixa">
+    <div class="wrap">
+      <span><i class="bi bi-browser-chrome"></i>Roda no navegador, sem instalar nada</span>
+      <span><i class="bi bi-phone"></i>Celular, tablet e computador</span>
+      <span><i class="bi bi-shield-check"></i>Pensado para a LGPD</span>
+      {% if SITE.prova_social %}<span><i class="bi bi-geo-alt"></i>{{ SITE.prova_social }}</span>{% endif %}
+    </div>
+  </div>
+
+
+  <!-- ═══ Veja funcionando ═══ -->
+  <section class="secao video-sec" id="video">
+    <div class="wrap">
+      <div class="cab-secao centro">
+        <span class="rotulo">Veja funcionando</span>
+        <h2 class="tit">Meio minuto dentro do AtraVet.</h2>
+        <p class="sub">As telas do sistema de verdade, com dados fictícios: da agenda ao financeiro, e o que o tutor vê no celular.</p>
+        <div class="abas-video" role="tablist">
+          <button type="button" class="on" data-video="v-clinica" role="tab">Na clínica</button>
+          <button type="button" data-video="v-portal" role="tab">Tutor no celular</button>
+        </div>
+      </div>
+      <div class="palco">
+        <div class="navegador" id="v-clinica">
+          <div class="barra"><i></i><i></i><i></i><span>atravet · sua clínica</span></div>
+          <video src="{{ url_for('static', filename='site/tour_clinica.mp4') }}" poster="{{ url_for('static', filename='site/tour_clinica_capa.jpg') }}"
+                 muted loop playsinline preload="none" aria-label="Tour pelo sistema AtraVet na clínica"></video>
+        </div>
+        <div class="celular video-oculto" id="v-portal">
+          <video src="{{ url_for('static', filename='site/tour_portal.mp4') }}" poster="{{ url_for('static', filename='site/tour_portal_capa.jpg') }}"
+                 muted loop playsinline preload="none" aria-label="Portal do tutor no celular"></video>
+        </div>
+      </div>
+      <p class="video-legenda">Dados fictícios, só para demonstração.</p>
+    </div>
+  </section>
+
+  <!-- ═══ Para quem é ═══ -->
+  <section class="secao quem" id="para-quem">
+    <div class="wrap">
+      <div class="cab-secao centro">
+        <span class="rotulo">Para quem é</span>
+        <h2 class="tit">Do veterinário que atende em casa à clínica com hotel e pet shop.</h2>
+        <p class="sub">Você liga só o que usa. Quando a operação cresce, o sistema cresce junto, sem trocar de programa.</p>
+      </div>
+      <div class="grade-4">
+        <div class="cartao">
+          <div class="ico"><i class="bi bi-car-front"></i></div>
+          <h3>Veterinário domiciliar</h3>
+          <p>Agenda de visitas com endereço, pré-cadastro do tutor por link e receita em PDF direto do celular.</p>
+          <div class="pra"><i class="bi bi-arrow-right-short"></i>Plano Domiciliar</div>
+        </div>
+        <div class="cartao">
+          <div class="ico"><i class="bi bi-hospital"></i></div>
+          <h3>Clínica veterinária</h3>
+          <p>Equipe com permissões, internamento com mapa de execução, bloco cirúrgico e estoque que dá baixa sozinho.</p>
+          <div class="pra"><i class="bi bi-arrow-right-short"></i>Planos Clínica</div>
+        </div>
+        <div class="cartao">
+          <div class="ico"><i class="bi bi-house-heart"></i></div>
+          <h3>Clínica com hotel</h3>
+          <p>Mapa das baias, reservas sem conflito, rotina de comida e remédio e diário com fotos para o tutor.</p>
+          <div class="pra"><i class="bi bi-arrow-right-short"></i>Plano Clínica + Hotel</div>
+        </div>
+        <div class="cartao">
+          <div class="ico"><i class="bi bi-shop"></i></div>
+          <h3>Clínica com pet shop</h3>
+          <p>Banho e tosa com vagas por horário, aviso de pronto no WhatsApp, lojinha com caixa e estoque próprio.</p>
+          <div class="pra"><i class="bi bi-arrow-right-short"></i>Plano Clínica + Pet shop</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ Soluções ═══ -->
+  <section class="secao branca" id="solucoes">
+    <div class="wrap">
+      <div class="cab-secao">
+        <span class="rotulo">Soluções</span>
+        <h2 class="tit">Tudo o que a rotina pede, sem planilha e sem papel.</h2>
+        <p class="sub">Os módulos conversam entre si: a vacina aplicada baixa no estoque, a cirurgia vira cobrança e o tutor vê tudo no portal.</p>
+      </div>
+      <div class="grade-3">
+        {% for s in solucoes_site %}
+        <div class="cartao">
+          <div class="ico"><i class="bi {{ s.icone }}"></i></div>
+          <h3>{{ s.titulo }}</h3>
+          <p>{{ s.texto }}</p>
+        </div>
+        {% endfor %}
+        <div class="cartao escuro">
+          <div class="ico"><i class="bi bi-play-circle"></i></div>
+          <h3>Quer ver funcionando?</h3>
+          <p class="mb-4">A gente mostra o sistema com a rotina da sua clínica, ao vivo, em uns 30 minutos.</p>
+          <a class="btn-sinal" href="#demo">Agendar demonstração</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ Portal do tutor ═══ -->
+  <section class="secao portal" id="portal">
+    <div class="wrap">
+      <div>
+        <span class="rotulo">Portal do tutor</span>
+        <h2 class="tit">O tutor acompanha o pet pelo celular. Sua recepção agradece.</h2>
+        <p class="sub">Cada tutor recebe um convite pelo WhatsApp e entra com um código enviado por e-mail. Sem senha para esquecer e sem aplicativo para baixar.</p>
+        <ul class="lista-ck">
+          <li><i class="bi bi-shield-plus"></i><div><b>Vacinas em dia</b><span>Carteira de vacinação com as próximas doses e aviso do que está atrasado.</span></div></li>
+          <li><i class="bi bi-file-earmark-medical"></i><div><b>Exames e receitas</b><span>Resultados e receitas em PDF, liberados pela clínica, prontos para baixar.</span></div></li>
+          <li><i class="bi bi-calendar-plus"></i><div><b>Pedido de consulta</b><span>O tutor pede o horário e a clínica confirma. Com hotel e pet shop, reserva e banho também.</span></div></li>
+          <li><i class="bi bi-camera"></i><div><b>Foto do pet</b><span>O próprio tutor coloca a foto, e ela aparece na ficha da clínica.</span></div></li>
+        </ul>
+      </div>
+      <div class="palco" aria-hidden="true">
+        <div class="fone">
+          <div class="tela">
+            <div class="topo-p">
+              <div class="notch"></div>
+              <small>Clínica Exemplo · Portal do tutor</small>
+              <div class="pet-c">
+                <div class="avatar"><i class="bi bi-heart-fill"></i><span class="cam"><i class="bi bi-camera-fill"></i></span></div>
+                <div><b>Mel</b><small>Cadela · SRD · 4 anos</small></div>
+              </div>
+            </div>
+            <div class="conteudo">
+              <div class="item"><span class="ii" style="background:#ecfccb;color:#3f6212"><i class="bi bi-shield-check"></i></span><div><b>V10</b><small>Próxima dose em 12/03</small></div><span class="tag" style="background:#ecfccb;color:#3f6212">em dia</span></div>
+              <div class="item"><span class="ii" style="background:#fef3c7;color:#92400e"><i class="bi bi-shield-exclamation"></i></span><div><b>Antirrábica</b><small>Venceu há 5 dias</small></div><span class="tag" style="background:#fef3c7;color:#92400e">atrasada</span></div>
+              <div class="item"><span class="ii" style="background:#e0f2fe;color:#075985"><i class="bi bi-file-earmark-pdf"></i></span><div><b>Hemograma</b><small>Liberado pela clínica</small></div></div>
+              <div class="item"><span class="ii" style="background:#ede9fe;color:#5b21b6"><i class="bi bi-capsule"></i></span><div><b>Receita</b><small>Consulta de 02/12</small></div></div>
+              <div class="pedir"><i class="bi bi-calendar-plus me-1"></i>Pedir consulta</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ Como funciona ═══ -->
+  <section class="secao branca" id="como">
+    <div class="wrap">
+      <div class="cab-secao centro">
+        <span class="rotulo">Como funciona a contratação</span>
+        <h2 class="tit">Você não precisa parar a clínica para trocar de sistema.</h2>
+        <p class="sub">A equipe da Atrator faz a parte chata: configura, traz seus dados e treina o pessoal.</p>
+      </div>
+      <div class="passos">
+        <div class="passo"><span class="n">1</span><h3>Conversa</h3><p>Você conta como é a sua rotina, o tamanho da equipe e o que usa hoje.</p></div>
+        <div class="passo"><span class="n">2</span><h3>Demonstração</h3><p>Mostramos o sistema ao vivo com exemplos parecidos com o seu dia a dia. Sem custo.</p></div>
+        <div class="passo"><span class="n">3</span><h3>Implantação e migração</h3><p>Nossa equipe configura tudo e traz os clientes, pets e históricos do sistema ou planilha que você usa.</p></div>
+        <div class="passo"><span class="n">4</span><h3>Acompanhamento</h3><p>Treinamos a equipe e seguimos junto nas primeiras semanas, com suporte pelo WhatsApp.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ Planos ═══ -->
+  <section class="secao" id="planos">
+    <div class="wrap">
+      <div class="cab-secao centro">
+        <span class="rotulo">Planos</span>
+        <h2 class="tit">Escolha o tamanho da sua operação.</h2>
+        <p class="sub">Cada clínica tem uma rotina. Fale com a gente e receba uma proposta para o seu caso.</p>
+      </div>
+      <div class="planos-g">
+        {% for p in vit.planos %}
+        <div class="plano {% if p.destaque %}destaque{% endif %}">
+          {% if p.destaque %}<span class="selo-p">Mais escolhido</span>{% endif %}
+          <h3>{{ p.nome }}</h3>
+          <div class="para">{{ p.para }}</div>
+          <div class="preco">{% if p.preco_txt %}{{ p.preco_txt }}<small>por mês</small>{% else %}Fale com a gente<small>Proposta sob medida para a sua clínica</small>{% endif %}</div>
+          <ul>{% for i in p.itens %}<li><i class="bi bi-check2"></i><span>{{ i }}</span></li>{% endfor %}</ul>
+          <div class="acao">
+            <a class="{{ 'btn-sinal' if p.destaque else 'btn-claro' }}" href="#demo" data-plano="{{ p.segmento }}" data-nome="{{ p.nome }}">Agendar demonstração</a>
+            <a class="btn-claro btn-sm-site" href="{{ p.link }}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i>Falar no WhatsApp</a>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="incluso"><i class="bi bi-stars me-1"></i>{{ vit.incluso }}</p>
+    </div>
+  </section>
+
+  <!-- ═══ Segurança ═══ -->
+  <section class="secao seg" id="seguranca">
+    <div class="wrap">
+      <div class="cab-secao">
+        <span class="rotulo">Segurança e LGPD</span>
+        <h2 class="tit">Os dados da sua clínica tratados com o cuidado que a lei pede.</h2>
+        <p class="sub">A clínica é dona dos dados dos tutores e pets. A Atrator cuida do sistema e segue as suas instruções, como manda a LGPD (Lei 13.709/2018).</p>
+      </div>
+      <div class="grade-3">
+        <div class="seg-item"><i class="bi bi-lock"></i><h3>Conexão protegida</h3><p>Todo acesso passa por HTTPS, com criptografia entre o navegador e o servidor.</p></div>
+        <div class="seg-item"><i class="bi bi-key"></i><h3>Senhas protegidas</h3><p>Senhas guardadas de forma irreversível (hash). Nem a nossa equipe consegue ver.</p></div>
+        <div class="seg-item"><i class="bi bi-person-lock"></i><h3>Cada um no seu quadrado</h3><p>Login por pessoa, com perfil e permissões por área. A recepção não vê o financeiro se você não quiser.</p></div>
+        <div class="seg-item"><i class="bi bi-clock-history"></i><h3>Sessão que expira</h3><p>O login da equipe vence depois de 10 horas. Computador esquecido aberto não fica aberto para sempre.</p></div>
+        <div class="seg-item"><i class="bi bi-cloud-check"></i><h3>Cópias de segurança</h3><p>Os dados ficam em nuvem, com cópias de segurança e acesso restrito da equipe Atrator.</p></div>
+        <div class="seg-item"><i class="bi bi-cookie"></i><h3>Sem rastreamento</h3><p>Nada de cookie de propaganda, pixel ou venda de dados. Só o necessário para o sistema funcionar.</p></div>
+      </div>
+      <div class="mais">
+        <a class="btn-sinal" href="{{ url_for('site_privacidade') }}"><i class="bi bi-file-earmark-text"></i>Ler a Política de Privacidade completa</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ Dúvidas ═══ -->
+  <section class="secao branca" id="duvidas">
+    <div class="wrap">
+      <div class="cab-secao centro">
+        <span class="rotulo">Dúvidas frequentes</span>
+        <h2 class="tit">Perguntas que todo mundo faz.</h2>
+      </div>
+      <div class="faq">
+        <details open><summary>Funciona no celular?</summary>
+          <p>Sim. O AtraVet roda no navegador do celular, do tablet e do computador. O veterinário domiciliar consegue abrir a ficha, lançar a consulta e gerar a receita em PDF durante a visita.</p></details>
+        <details><summary>Preciso instalar alguma coisa?</summary>
+          <p>Não. É só abrir o endereço da sua clínica no navegador e entrar com o seu usuário. As atualizações chegam sozinhas, sem você fazer nada.</p></details>
+        <details><summary>Vocês migram os meus dados de outro sistema?</summary>
+          <p>Sim, a migração é feita pela nossa equipe. Trazemos clientes, pets e históricos do sistema ou das planilhas que você usa hoje. Na conversa inicial a gente avalia o formato dos seus dados e explica o que dá para trazer.</p></details>
+        <details><summary>Quanto tempo leva para começar a usar?</summary>
+          <p>Depende do tamanho da clínica e do volume de dados para migrar. Na demonstração já combinamos um prazo realista para o seu caso, com a implantação e o treinamento da equipe incluídos.</p></details>
+        <details><summary>Posso testar antes de contratar?</summary>
+          <p>Pode. A demonstração é gratuita e feita ao vivo, com exemplos parecidos com a sua rotina. Você vê as telas funcionando e tira as dúvidas na hora.</p></details>
+        <details><summary>Meus dados ficam seguros?</summary>
+          <p>Ficam. A conexão é protegida por HTTPS, as senhas são guardadas com hash, cada pessoa da equipe tem o seu login com permissões por área e há cópias de segurança. Os dados da clínica são da clínica: se um dia você sair, entregamos uma exportação. Veja os detalhes na <a href="{{ url_for('site_privacidade') }}">Política de Privacidade</a>.</p></details>
+        <details><summary>Tem fidelidade?</summary>
+          <p>Não. Você fica porque o sistema ajuda, não por contrato. E se quiser economizar, existe o plano anual com 2 meses grátis.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ Agendar demonstração ═══ -->
+  <section class="secao demo" id="demo">
+    <div class="wrap">
+      <div class="lado-txt">
+        <span class="rotulo">Agendar demonstração</span>
+        <h2 class="tit">Veja o AtraVet com a rotina da sua clínica.</h2>
+        <p class="sub">Preencha os dados e a nossa equipe chama você no WhatsApp para marcar o melhor horário. A demonstração é gratuita e sem compromisso.</p>
+        <ul class="lista-ck">
+          <li><i class="bi bi-camera-video"></i><div><b>Ao vivo, uns 30 minutos</b><span>Pelo computador ou pelo celular, como ficar melhor para você.</span></div></li>
+          <li><i class="bi bi-chat-dots"></i><div><b>Sem roteiro engessado</b><span>A gente mostra o que importa para a sua rotina.</span></div></li>
+          <li><i class="bi bi-whatsapp"></i><div><b>Prefere conversar agora?</b><span><a href="{{ whats_geral }}" target="_blank" rel="noopener" style="color:var(--sinal-txt);font-weight:600">Chame no WhatsApp {{ SITE.whats_txt }}</a></span></div></li>
+        </ul>
+      </div>
+
+      <form class="form-card" method="post" action="{{ url_for('site_demo') }}" novalidate id="formDemo">
+        {% if erros.geral %}<div class="alerta-geral" role="alert"><i class="bi bi-exclamation-circle me-1"></i>{{ erros.geral }}</div>
+        {% elif erros %}<div class="alerta-geral" role="alert"><i class="bi bi-exclamation-circle me-1"></i>Confira os campos marcados abaixo.</div>{% endif %}
+
+        <div class="hp" aria-hidden="true"><label>Não preencha este campo <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+
+        <div class="g2">
+          <div class="f">
+            <label class="l" for="d-nome">Seu nome</label>
+            <input class="campo {% if erros.nome %}erro{% endif %}" id="d-nome" name="nome" required maxlength="120" autocomplete="name" value="{{ form.nome or '' }}" placeholder="Como podemos chamar você">
+            {% if erros.nome %}<div class="msg-erro">{{ erros.nome }}</div>{% endif %}
+          </div>
+          <div class="f">
+            <label class="l" for="d-empresa">Clínica ou empresa <small>(opcional)</small></label>
+            <input class="campo" id="d-empresa" name="empresa" maxlength="160" autocomplete="organization" value="{{ form.empresa or '' }}" placeholder="Nome da clínica">
+          </div>
+        </div>
+
+        <div class="f">
+          <label class="l" for="d-tipo">Tipo de atendimento</label>
+          <select class="campo {% if erros.tipo %}erro{% endif %}" id="d-tipo" name="tipo" required>
+            <option value="">Escolha uma opção</option>
+            {% for v, n in TIPOS %}<option value="{{ v }}" {% if form.tipo == v %}selected{% endif %}>{{ n }}</option>{% endfor %}
+          </select>
+          {% if erros.tipo %}<div class="msg-erro">{{ erros.tipo }}</div>{% endif %}
+        </div>
+
+        <div class="g-uf">
+          <div class="f">
+            <label class="l" for="d-cidade">Cidade</label>
+            <input class="campo" id="d-cidade" name="cidade" maxlength="100" autocomplete="address-level2" value="{{ form.cidade or '' }}" placeholder="Sua cidade">
+          </div>
+          <div class="f">
+            <label class="l" for="d-uf">UF</label>
+            <select class="campo" id="d-uf" name="uf">
+              <option value="">UF</option>
+              {% for u in UFS %}<option {% if form.uf == u %}selected{% endif %}>{{ u }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="g2">
+          <div class="f">
+            <label class="l" for="d-cel">WhatsApp</label>
+            <input class="campo {% if erros.celular %}erro{% endif %}" id="d-cel" name="celular" type="tel" inputmode="tel" required autocomplete="tel" value="{{ form.celular or '' }}" placeholder="(83) 99999-9999">
+            {% if erros.celular %}<div class="msg-erro">{{ erros.celular }}</div>{% endif %}
+          </div>
+          <div class="f">
+            <label class="l" for="d-email">E-mail <small>(opcional)</small></label>
+            <input class="campo {% if erros.email %}erro{% endif %}" id="d-email" name="email" type="email" maxlength="160" autocomplete="email" value="{{ form.email or '' }}" placeholder="voce@clinica.com.br">
+            {% if erros.email %}<div class="msg-erro">{{ erros.email }}</div>{% endif %}
+          </div>
+        </div>
+
+        <div class="f">
+          <label class="l" for="d-periodo">Melhor horário para falar</label>
+          <select class="campo {% if erros.periodo %}erro{% endif %}" id="d-periodo" name="melhor_periodo" required>
+            <option value="" disabled {% if not form.periodo %}selected{% endif %}>Escolha um período</option>
+            {% for p in PERIODOS %}<option {% if form.periodo == p %}selected{% endif %}>{{ p }}</option>{% endfor %}
+          </select>
+          {% if erros.periodo %}<div class="msg-erro">{{ erros.periodo }}</div>{% endif %}
+        </div>
+
+        <div class="f">
+          <label class="l" for="d-msg">Mensagem <small>(opcional)</small></label>
+          <textarea class="campo" id="d-msg" name="mensagem" rows="3" maxlength="1500" placeholder="Ex.: uso outro sistema hoje e quero migrar; tenho 4 veterinários e um hotelzinho.">{{ form.mensagem or '' }}</textarea>
+        </div>
+
+        <label class="ck"><input type="checkbox" name="aceite_privacidade" value="1" required {% if form.aceite %}checked{% endif %}>
+          <span>Concordo com a <a href="{{ url_for('site_privacidade') }}" target="_blank">Política de Privacidade</a> e autorizo a Atrator a usar estes dados para falar comigo sobre a demonstração.</span></label>
+        {% if erros.aceite %}<div class="msg-erro" style="margin:-4px 0 10px 28px">{{ erros.aceite }}</div>{% endif %}
+        <label class="ck"><input type="checkbox" name="aceite_novidades" value="1" {% if form.novidades %}checked{% endif %}>
+          <span>Aceito receber novidades do AtraVet por e-mail ou WhatsApp. <small class="text-muted">(opcional, dá para cancelar quando quiser)</small></span></label>
+
+        <button class="btn-sinal enviar" type="submit"><i class="bi bi-send"></i>Quero agendar a demonstração</button>
+        <p class="nota"><i class="bi bi-lock me-1"></i>Seus dados são usados só para este contato. Nada de spam.</p>
+      </form>
+    </div>
+  </section>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    // Abas dos vídeos: mostra um, pausa o outro; só toca quando a seção aparece na tela.
+    var abas = document.querySelectorAll('.abas-video button');
+    var visivel = false;
+    function atual() { var b = document.querySelector('.abas-video button.on'); return document.getElementById(b.dataset.video); }
+    abas.forEach(function (b) {
+      b.addEventListener('click', function () {
+        abas.forEach(function (x) { x.classList.toggle('on', x === b);
+          var box = document.getElementById(x.dataset.video), v = box.querySelector('video');
+          box.classList.toggle('video-oculto', x !== b);
+          if (x === b) { v.currentTime = 0; v.play().catch(function () {}); } else { v.pause(); }
+        });
+      });
+    });
+    var sec = document.getElementById('video');
+    if (sec && 'IntersectionObserver' in window) {
+      new IntersectionObserver(function (es) {
+        es.forEach(function (e) { var v = atual().querySelector('video');
+          if (e.isIntersecting) v.play().catch(function () {}); else v.pause(); });
+      }, { threshold: .25 }).observe(sec);
+    }
+  })();
+</script>
+
+<script src="{{ url_for('static', filename='mascaras.js') }}"></script>
+<script>
+  (function () {
+    // Botão "Agendar demonstração" de um plano já escolhe o tipo no formulário.
+    var tipo = document.getElementById('d-tipo');
+    document.querySelectorAll('[data-plano]').forEach(function (a) {
+      a.addEventListener('click', function () {
+        var n = (a.getAttribute('data-nome') || '').toLowerCase();
+        var v = n.indexOf('domiciliar') >= 0 ? 'domiciliar' : n.indexOf('hotel') >= 0 ? 'clinica_hotel'
+              : n.indexOf('pet shop') >= 0 ? 'clinica_petshop' : n === 'completo' ? 'completo' : 'clinica';
+        if (tipo) tipo.value = v;
+        var msg = document.getElementById('d-msg');
+        if (msg && !msg.value) msg.value = 'Tenho interesse no plano ' + a.getAttribute('data-nome') + '.';
+      });
+    });
+    // Validação no navegador antes de enviar (o servidor valida de novo).
+    var f = document.getElementById('formDemo');
+    f.addEventListener('submit', function (e) {
+      var ok = true;
+      ['d-nome', 'd-tipo', 'd-cel'].forEach(function (id) {
+        var el = document.getElementById(id);
+        var vazio = !el.value.trim() || (id === 'd-cel' && el.value.replace(/\D/g, '').length < 10);
+        el.classList.toggle('erro', vazio);
+        if (vazio && ok) { el.focus(); ok = false; }
+      });
+      var ck = f.querySelector('[name=aceite_privacidade]');
+      if (ok && !ck.checked) { ck.focus(); ok = false; alert('Para seguir, marque que concorda com a Política de Privacidade.'); }
+      if (!ok) e.preventDefault();
+    });
+    {% if rolar_demo %}document.getElementById('demo').scrollIntoView();{% endif %}
+  })();
+</script>
+{% endblock %}

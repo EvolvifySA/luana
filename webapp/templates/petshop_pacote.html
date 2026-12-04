@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Pacote {{ p.nome }} · Acesso Pet{% endblock %}
+{% block topbar_title %}{{ p.pet|title }} · {{ p.nome }}{% endblock %}
+{% block topbar_sub %}Pacote de banho e tosa · vendido em {{ p.vendido_em }}{% if p.vendido_por %} por {{ p.vendido_por }}{% endif %}{% endblock %}
+
+{% block head %}
+<style>
+  .pk-sessoes { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .pk-sessoes span { width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: .8rem; border: 1px solid var(--line); background: var(--soft); color: var(--muted); }
+  .pk-sessoes span.livre { background: var(--primary); border-color: var(--primary); color: #fff; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% include "_petshop_abas.html" %}
+
+{% if novo %}
+<div class="alert alert-success d-flex align-items-center gap-2 flex-wrap">
+  <i class="bi bi-check2-circle"></i>
+  <div class="flex-grow-1">Pacote vendido. {% if p.ticket_id %}A cobrança está no <a href="{{ url_for('ver_ticket', ticket_id=p.ticket_id) }}">ticket do pacote</a>.{% endif %}</div>
+  {% if p.id_cliente and p.id_animal %}<a href="{{ url_for('petshop_servico_novo', id_cliente=p.id_cliente, id_animal=p.id_animal) }}" class="btn btn-sm btn-success"><i class="bi bi-calendar-plus me-1"></i>Agendar o 1º banho</a>{% endif %}
+</div>
+{% endif %}
+
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card mb-3">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap mb-2">
+          <div>
+            <div class="fw-semibold" style="font-size:1.05rem">{{ p.nome }}</div>
+            <div class="small text-muted">{{ p.servicos|join(', ') }}{% if p.porte %} · porte {{ p.porte|lower }}{% endif %}</div>
+          </div>
+          <span class="pill {{ p.situacao_classe }}">{{ p.situacao_rotulo }}</span>
+        </div>
+        <div class="d-flex align-items-baseline gap-2 my-3">
+          <span style="font-size:2rem;font-weight:800;line-height:1">{{ p.restantes }}</span>
+          <span class="text-muted">de {{ p.sessoes }} sessões restantes</span>
+        </div>
+        <div class="pk-sessoes mb-3" aria-hidden="true">
+          {% for i in range(p.sessoes) %}<span class="{{ 'livre' if i >= p.usadas }}">{{ i + 1 }}</span>{% endfor %}
+        </div>
+        <dl class="row small mb-0">
+          <dt class="col-5 text-muted fw-normal">Validade</dt><dd class="col-7">{{ p.inicio }} a <strong>{{ p.validade }}</strong></dd>
+          <dt class="col-5 text-muted fw-normal">Preço</dt><dd class="col-7">R$ {{ p.preco_txt }} <span class="text-muted">(R$ {{ p.valor_sessao_txt }} por sessão)</span></dd>
+          <dt class="col-5 text-muted fw-normal">Pagamento</dt><dd class="col-7"><span class="pill {{ p.pagamento_classe }}">{{ p.pagamento }}{% if p.forma %} · {{ p.forma }}{% endif %}</span>
+            {% if p.ticket_id %}<a href="{{ url_for('ver_ticket', ticket_id=p.ticket_id) }}" class="small ms-1">ver ticket</a>{% endif %}</dd>
+          <dt class="col-5 text-muted fw-normal">Pet</dt><dd class="col-7">{% if p.id_cliente %}<a href="{{ url_for('cliente', id_cliente=p.id_cliente) }}">{{ p.pet|title }}</a>{% else %}{{ p.pet|title }}{% endif %}</dd>
+          <dt class="col-5 text-muted fw-normal">Tutor</dt><dd class="col-7">{{ p.tutor or '-' }}{% if p.fone %}<br><span class="text-muted">{{ p.fone|fone }}</span>{% endif %}</dd>
+          {% if p.ultimo_uso %}<dt class="col-5 text-muted fw-normal">Último uso</dt><dd class="col-7">{{ p.ultimo_uso }}</dd>{% endif %}
+          {% if p.obs %}<dt class="col-5 text-muted fw-normal">Observação</dt><dd class="col-7">{{ p.obs }}</dd>{% endif %}
+        </dl>
+      </div>
+      <div class="card-footer d-flex gap-2 flex-wrap py-3">
+        {% if p.utilizavel and p.id_cliente and p.id_animal %}
+        <a href="{{ url_for('petshop_servico_novo', id_cliente=p.id_cliente, id_animal=p.id_animal) }}" class="btn btn-sm btn-primary"><i class="bi bi-calendar-plus me-1"></i>Agendar banho</a>
+        {% endif %}
+        {% if p.zap %}<a class="btn btn-sm" style="background:#25d366;color:#fff" href="{{ p.zap }}" target="_blank" rel="noopener"><i class="bi bi-whatsapp me-1"></i>{{ 'Oferecer renovação' if p.situacao in ('acabando', 'vencendo', 'vencido', 'esgotado') else 'WhatsApp' }}</a>{% endif %}
+        {% if p.id_cliente and p.id_animal and p.modelo_id %}
+        <a href="{{ url_for('petshop_pacote_vender', id_cliente=p.id_cliente, id_animal=p.id_animal, modelo=p.modelo_id) }}" class="btn btn-sm btn-light-soft"><i class="bi bi-arrow-repeat me-1"></i>Vender de novo</a>
+        {% endif %}
+        {% if p.situacao != 'cancelado' %}
+        <form method="post" action="{{ url_for('petshop_pacote_cancelar', pacote_id=p.id) }}" class="m-0 ms-auto"
+              onsubmit="return confirm('Cancelar este pacote? As sessões que restam deixam de valer. Banhos já agendados com ele voltam a ser cobrados à parte.')">
+          <button class="btn btn-sm btn-light-soft text-danger"><i class="bi bi-x-lg me-1"></i>Cancelar pacote</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-clock-history me-2 text-azul"></i>Histórico de uso</span>
+        <span class="pill pill-gray">{{ p.usadas }} usada{{ 's' if p.usadas != 1 }}</span>
+      </div>
+      <div class="card-body p-0">
+        {% for u in usos %}
+        <div class="d-flex align-items-center gap-3 px-3 py-2 flex-wrap {{ 'opacity-50' if u.devolvida }}" style="border-bottom:1px solid var(--line)">
+          <div class="text-center" style="min-width:58px">
+            <div class="fw-bold" style="font-size:.9rem">{{ u.data[:5] }}</div>
+            <div class="text-muted" style="font-size:.7rem">{{ u.data[6:] }}{% if u.hora %} · {{ u.hora }}{% endif %}</div>
+          </div>
+          <div class="flex-grow-1" style="min-width:180px">
+            <div class="d-flex flex-wrap gap-1">{% for sv in u.servicos %}<span class="pill pill-gray">{{ sv }}</span>{% endfor %}</div>
+            <div class="small text-muted mt-1">
+              {% if u.devolvida %}Sessão devolvida em {{ u.devolvida_em }}{% if u.motivo %} · {{ u.motivo }}{% endif %}
+              {% else %}Sessão de R$ {{ u.valor_txt }}{% if u.por %} · registrado por {{ u.por }}{% endif %}{% endif %}
+            </div>
+          </div>
+          {% if u.servico_status and not u.devolvida %}<span class="pill {{ u.servico_classe }}">{{ u.servico_status }}</span>{% endif %}
+          {% if u.devolvida %}<span class="pill pill-gray"><i class="bi bi-arrow-counterclockwise"></i>devolvida</span>{% endif %}
+          {% if u.servico_id %}<a class="btn btn-xs btn-light-soft" href="{{ url_for('petshop_servicos', dia=u.data_iso) }}" title="Ver no banho e tosa do dia"><i class="bi bi-box-arrow-up-right"></i></a>{% endif %}
+        </div>
+        {% else %}
+        <div class="empty-state py-4"><i class="bi bi-droplet"></i>Nenhuma sessão usada ainda.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -86,6 +86,10 @@
     .topnav .dropdown-item { border-radius: 8px; padding: .5rem .7rem; font-size: .86rem; display: flex; gap: .55rem; align-items: center; color: var(--ink); }
     .topnav .dropdown-item i { color: var(--muted); width: 18px; text-align: center; }
     .topnav .dropdown-item:hover { background: var(--soft); }
+    .topnav .trava { font-size: .7rem; opacity: .6; margin-left: .3rem; }
+    .demo-faixa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem;
+      padding: .55rem .9rem; margin-bottom: 1rem; border-radius: 12px; font-size: .86rem;
+      background: rgba(var(--acc-rgb), .16); border: 1px dashed rgba(var(--acc-rgb), .9); }
     .topnav .dropdown-item.active { background: rgba(var(--acc-rgb), .16); color: var(--ink); }
     .topnav .dropdown-item.active i { color: var(--primary); }
     .topnav .tb-icon { width: 38px; height: 38px; border-radius: 10px; border: none; background: color-mix(in srgb, var(--nav-fg) 9%, transparent);
@@ -288,41 +292,73 @@
   <div class="collapse navbar-collapse" id="menuTopo">
     <ul class="navbar-nav me-auto">
       <li class="nav-item"><a class="nav-link {% if ep=='dashboard' %}active{% endif %}" href="{{ url_for('dashboard') }}"><i class="bi bi-grid-1x2"></i>Início</a></li>
+      {% if pode('recepcao') %}
       <li class="nav-item dropdown">
-        <a class="nav-link dropdown-toggle {% if ep in ('agendamentos','novo_agendamento','clientes','cliente','novo_cliente','editar_cliente','pre_cadastros') or acao=='agendamento' %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-calendar-week"></i>Recepção</a>
+        <a class="nav-link dropdown-toggle {% if ep in ('agendamentos','novo_agendamento','clientes','cliente','novo_cliente','editar_cliente','pre_cadastros') or acao=='agendamento' or (ep or '').startswith('equipe') %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-calendar-week"></i>Recepção</a>
         <ul class="dropdown-menu">
           <li><a class="dropdown-item {% if ep in ('agendamentos','novo_agendamento') or acao=='agendamento' %}active{% endif %}" href="{{ url_for('agendamentos') }}"><i class="bi bi-calendar-week"></i>Agenda</a></li>
           <li><a class="dropdown-item {% if ep in ('clientes','cliente','novo_cliente','editar_cliente') %}active{% endif %}" href="{{ url_for('clientes') }}"><i class="bi bi-people"></i>Clientes</a></li>
           <li><a class="dropdown-item {% if ep=='pre_cadastros' %}active{% endif %}" href="{{ url_for('pre_cadastros') }}"><i class="bi bi-link-45deg"></i>Pré-cadastro por link</a></li>
+          <li><a class="dropdown-item {% if (ep or '').startswith('equipe') %}active{% endif %}" href="{{ url_for('equipe') }}"><i class="bi bi-person-vcard"></i>Equipe</a></li>
           <li><hr class="dropdown-divider"></li>
           <li><a class="dropdown-item" href="{{ url_for('atendimento', acao='agendamento') }}"><i class="bi bi-calendar-plus"></i>Novo agendamento</a></li>
           <li><a class="dropdown-item" href="{{ url_for('novo_cliente') }}"><i class="bi bi-person-plus"></i>Cadastrar cliente</a></li>
         </ul>
       </li>
+      {% endif %}
+      {% if pode('atendimento') or pode('internamento') or pode('cirurgia') %}
       <li class="nav-item dropdown">
-        <a class="nav-link dropdown-toggle {% if (ep=='atendimento' and acao not in ('agendamento','banho')) or ep=='receitas_personalizadas' or (ep or '').startswith('internamento') %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-clipboard2-pulse"></i>Atendimento</a>
+        <a class="nav-link dropdown-toggle {% if (ep=='atendimento' and acao not in ('agendamento','banho')) or ep=='receitas_personalizadas' or (ep or '').startswith('internamento') or (ep or '').startswith('cirurgia') or (ep or '').startswith('anestesia') %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-clipboard2-pulse"></i>Atendimento</a>
         <ul class="dropdown-menu">
-          <li><a class="dropdown-item {% if ((ep or '').startswith('internamento') and ep != 'internamento_mapa') or (ep=='atendimento' and acao=='internamento') %}active{% endif %}" href="{{ url_for('internamento') }}"><i class="bi bi-hospital"></i>Internamento</a></li>
-          <li><a class="dropdown-item {% if ep=='internamento_mapa' %}active{% endif %}" href="{{ url_for('internamento_mapa') }}"><i class="bi bi-grid-3x3-gap"></i>Mapa de execução</a></li>
-          <li><hr class="dropdown-divider"></li>
+          {% if pode('internamento') %}
+          <li><a class="dropdown-item {% if ((ep or '').startswith('internamento') and ep != 'internamento_mapa') or (ep=='atendimento' and acao=='internamento') %}active{% endif %}" href="{{ url_for('internamento') if mod.internamento else url_for('plano_upgrade', modulo='internamento') }}"><i class="bi bi-hospital"></i>Internamento{% if not mod.internamento %} <i class="bi bi-lock-fill trava"></i>{% endif %}</a></li>
+          <li><a class="dropdown-item {% if ep=='internamento_mapa' %}active{% endif %}" href="{{ url_for('internamento_mapa') if mod.internamento else url_for('plano_upgrade', modulo='internamento') }}"><i class="bi bi-grid-3x3-gap"></i>Mapa de execução{% if not mod.internamento %} <i class="bi bi-lock-fill trava"></i>{% endif %}</a></li>
+          {% endif %}
+          {% if pode('cirurgia') %}
+          <li><a class="dropdown-item {% if (ep or '').startswith('cirurgia') %}active{% endif %}" href="{{ url_for('cirurgia_painel') if mod.cirurgia else url_for('plano_upgrade', modulo='cirurgia') }}"><i class="bi bi-scissors"></i>Bloco cirúrgico{% if not mod.cirurgia %} <i class="bi bi-lock-fill trava"></i>{% endif %}</a></li>
+          <li><a class="dropdown-item {% if (ep or '').startswith('anestesia') %}active{% endif %}" href="{{ url_for('anestesia_painel') if mod.cirurgia else url_for('plano_upgrade', modulo='cirurgia') }}"><i class="bi bi-clipboard2-pulse"></i>Ficha anestésica{% if not mod.cirurgia %} <i class="bi bi-lock-fill trava"></i>{% endif %}</a></li>
+          {% endif %}
+          {% if pode('atendimento') %}
+          {% if pode('internamento') or pode('cirurgia') %}<li><hr class="dropdown-divider"></li>{% endif %}
           <li><a class="dropdown-item {% if ep=='atendimento' and acao in (none,'','ticket') %}active{% endif %}" href="{{ url_for('atendimento', acao='ticket') }}"><i class="bi bi-receipt"></i>Emitir ticket</a></li>
           <li><a class="dropdown-item {% if ep=='atendimento' and acao=='consulta' %}active{% endif %}" href="{{ url_for('atendimento', acao='consulta') }}"><i class="bi bi-clipboard2-pulse"></i>Emitir consulta</a></li>
           <li><a class="dropdown-item {% if ep=='atendimento' and acao=='receita' %}active{% endif %}" href="{{ url_for('atendimento', acao='receita') }}"><i class="bi bi-capsule"></i>Emitir receita</a></li>
           <li><a class="dropdown-item {% if ep=='atendimento' and acao=='orcamento' %}active{% endif %}" href="{{ url_for('atendimento', acao='orcamento') }}"><i class="bi bi-file-earmark-text"></i>Registrar orçamento</a></li>
           <li><hr class="dropdown-divider"></li>
           <li><a class="dropdown-item {% if ep=='receitas_personalizadas' %}active{% endif %}" href="{{ url_for('receitas_personalizadas') }}"><i class="bi bi-star"></i>Receitas personalizadas</a></li>
+          {% endif %}
         </ul>
       </li>
+      {% endif %}
+      {% if not pode('hotel') %}
+      {% elif mod.hotel %}
+      <li class="nav-item"><a class="nav-link {% if (ep or '').startswith('hotel') or acao=='hotel' %}active{% endif %}" href="{{ url_for('hotel') }}"><i class="bi bi-house-heart"></i>Hotel</a></li>
+      {% else %}
+      <li class="nav-item"><a class="nav-link {% if ep=='plano_upgrade' and request.view_args.modulo=='hotel' %}active{% endif %}" href="{{ url_for('plano_upgrade', modulo='hotel') }}" title="Disponível no upgrade" style="white-space:nowrap"><i class="bi bi-house-heart"></i>Hotel <i class="bi bi-lock-fill trava"></i></a></li>
+      {% endif %}
+      {% if pode('financeiro') or pode('estoque') %}
       <li class="nav-item dropdown">
-        <a class="nav-link dropdown-toggle {% if ep in ('financeiro','estoque','estoque_item','estoque_item_novo') %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-briefcase"></i>Administração</a>
+        <a class="nav-link dropdown-toggle {% if ep in ('financeiro','fornecedores','estoque','estoque_item','estoque_item_novo','assistente_tela') or (ep or '').startswith('comiss') or (ep or '').startswith('estoque_perdas') or ep == 'estoque_inventario' %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-briefcase"></i>Administração</a>
         <ul class="dropdown-menu">
+          {% if pode('financeiro') %}
           <li><a class="dropdown-item {% if ep=='financeiro' %}active{% endif %}" href="{{ url_for('financeiro') }}"><i class="bi bi-wallet2"></i>Financeiro</a></li>
-          <li><a class="dropdown-item {% if ep in ('estoque','estoque_item','estoque_item_novo') %}active{% endif %}" href="{{ url_for('estoque') }}"><i class="bi bi-box-seam"></i>Estoque da clínica</a></li>
+          <li><a class="dropdown-item {% if ep=='fornecedores' %}active{% endif %}" href="{{ url_for('fornecedores') }}"><i class="bi bi-truck"></i>Fornecedores</a></li>
+          <li><a class="dropdown-item {% if (ep or '').startswith('comiss') %}active{% endif %}" href="{{ url_for('comissoes') }}"><i class="bi bi-percent"></i>Comissões</a></li>
+          <li><a class="dropdown-item {% if ep=='assistente_tela' %}active{% endif %}" href="{{ url_for('assistente_tela') }}"><i class="bi bi-stars"></i>Assistente (IA)</a></li>
+          {% endif %}
+          {% if pode('estoque') %}
+          <li><a class="dropdown-item {% if ep in ('estoque','estoque_item','estoque_item_novo') %}active{% endif %}" href="{{ url_for('estoque') if mod.estoque else url_for('plano_upgrade', modulo='estoque') }}"><i class="bi bi-box-seam"></i>Estoque da clínica{% if not mod.estoque %} <i class="bi bi-lock-fill trava"></i>{% endif %}</a></li>
+          {% if mod.estoque %}
+          <li><a class="dropdown-item {% if (ep or '').startswith('estoque_perdas') or ep == 'estoque_inventario' %}active{% endif %}" href="{{ url_for('estoque_perdas') }}"><i class="bi bi-graph-down-arrow"></i>Perdas e baixas</a></li>
           <li><hr class="dropdown-divider"></li>
           <li><a class="dropdown-item" href="{{ url_for('estoque_item_novo') }}"><i class="bi bi-plus-lg"></i>Cadastrar item no estoque</a></li>
+          {% endif %}
+          {% endif %}
         </ul>
       </li>
-      {% if petshop_liberado %}
+      {% endif %}
+      {% if not pode('petshop') %}
+      {% elif petshop_liberado %}
       <li class="nav-item dropdown">
         <a class="nav-link dropdown-toggle {% if (ep or '').startswith('petshop_') or acao=='banho' %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-shop"></i>Acesso Pet</a>
         <ul class="dropdown-menu">
@@ -330,30 +366,53 @@
           <li><a class="dropdown-item {% if ep=='petshop_loja' %}active{% endif %}" href="{{ url_for('petshop_loja') }}"><i class="bi bi-shop"></i>Loja (caixa)</a></li>
           <li><a class="dropdown-item {% if ep in ('petshop_vendas','petshop_venda') %}active{% endif %}" href="{{ url_for('petshop_vendas') }}"><i class="bi bi-receipt"></i>Vendas</a></li>
           <li><a class="dropdown-item {% if ep in ('petshop_estoque','petshop_produto','petshop_produto_novo') %}active{% endif %}" href="{{ url_for('petshop_estoque') }}"><i class="bi bi-box-seam"></i>Estoque</a></li>
+          <li><a class="dropdown-item {% if ep in ('petshop_perdas','petshop_perdas_lancar','petshop_inventario') %}active{% endif %}" href="{{ url_for('petshop_perdas') }}"><i class="bi bi-graph-down-arrow"></i>Perdas e baixas</a></li>
           <li><a class="dropdown-item {% if ep in ('petshop_servicos','petshop_servico_novo') or acao=='banho' %}active{% endif %}" href="{{ url_for('petshop_servicos') }}"><i class="bi bi-droplet-half"></i>Banho e tosa</a></li>
+          <li><a class="dropdown-item {% if (ep or '').startswith('petshop_pacote') %}active{% endif %}" href="{{ url_for('petshop_pacotes') }}"><i class="bi bi-ticket-perforated"></i>Pacotes de banho</a></li>
+          <li><a class="dropdown-item {% if ep=='petshop_vagas' %}active{% endif %}" href="{{ url_for('petshop_vagas') }}"><i class="bi bi-calendar2-week"></i>Vagas e portal</a></li>
           <li><hr class="dropdown-divider"></li>
           <li><a class="dropdown-item" href="{{ url_for('petshop_produto_novo') }}"><i class="bi bi-plus-lg"></i>Cadastrar produto</a></li>
         </ul>
       </li>
       {% else %}
-      <li class="nav-item"><a class="nav-link {% if ep=='petshop_upgrade' %}active{% endif %}" href="{{ url_for('petshop_upgrade') }}" title="Disponível no upgrade" style="white-space:nowrap"><i class="bi bi-shop"></i>Acesso Pet <i class="bi bi-lock-fill" style="font-size:.72rem;opacity:.75"></i></a></li>
+      <li class="nav-item"><a class="nav-link {% if ep=='plano_upgrade' and request.view_args.modulo=='petshop' %}active{% endif %}" href="{{ url_for('plano_upgrade', modulo='petshop') }}" title="Disponível no upgrade" style="white-space:nowrap"><i class="bi bi-shop"></i>Acesso Pet <i class="bi bi-lock-fill" style="font-size:.72rem;opacity:.75"></i></a></li>
       {% endif %}
       <li class="nav-item dropdown">
-        <a class="nav-link dropdown-toggle {% if ep in ('config_portal','config_aparencia','conta') %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-sliders"></i>Ajustes</a>
+        <a class="nav-link dropdown-toggle {% if ep in ('config_portal','config_aparencia','conta','meu_plano','plano_upgrade','automacoes','automacao_editar','automacoes_historico','atividades_tela') or (ep or '').startswith('usuario') %}active{% endif %}" href="#" data-bs-toggle="dropdown"><i class="bi bi-sliders"></i>Ajustes</a>
         <ul class="dropdown-menu">
+          {% if eh_admin %}
+          <li><a class="dropdown-item {% if (ep or '').startswith('usuario') %}active{% endif %}" href="{{ url_for('usuarios') }}"><i class="bi bi-shield-lock"></i>Usuários e permissões</a></li>
+          {% endif %}
+          {% if pode('ajustes') %}
+          <li><a class="dropdown-item {% if ep in ('automacoes','automacao_editar','automacoes_historico','automacoes_rodar') %}active{% endif %}" href="{{ url_for('automacoes') }}"><i class="bi bi-lightning-charge"></i>Automações</a></li>
+          {% endif %}
+          <li><a class="dropdown-item {% if ep=='atividades_tela' %}active{% endif %}" href="{{ url_for('atividades_tela') }}"><i class="bi bi-activity"></i>Atividades</a></li>
+          <li><hr class="dropdown-divider"></li>
+          {% if pode('ajustes') %}
           <li><a class="dropdown-item {% if ep=='config_portal' %}active{% endif %}" href="{{ url_for('config_portal') }}"><i class="bi bi-phone"></i>Portal do tutor</a></li>
           <li><a class="dropdown-item {% if ep=='config_aparencia' %}active{% endif %}" href="{{ url_for('config_aparencia') }}"><i class="bi bi-palette"></i>Aparência</a></li>
+          {% endif %}
           <li><a class="dropdown-item {% if ep=='conta' %}active{% endif %}" href="{{ url_for('conta') }}"><i class="bi bi-person-gear"></i>Minha conta</a></li>
+          {% if pode('ajustes') %}
+          <li><a class="dropdown-item {% if ep in ('meu_plano','plano_upgrade') %}active{% endif %}" href="{{ url_for('meu_plano') }}"><i class="bi bi-layers"></i>Meu plano{% if PLANO.demo %} <span class="badge rounded-pill text-bg-warning ms-1" style="font-size:.62rem">demo</span>{% endif %}</a></li>
+          {% if PLANO.demo and (pode is not defined or pode('ajustes')) %}
+          <li><a class="dropdown-item {% if ep=='site_demo_pedidos' %}active{% endif %}" href="{{ url_for('site_demo_pedidos') }}"><i class="bi bi-calendar-check"></i>Pedidos de demonstração</a></li>
+          <li><a class="dropdown-item" href="{{ url_for('site_inicio') }}" target="_blank"><i class="bi bi-globe2"></i>Ver o site</a></li>
+          {% endif %}
+          {% endif %}
         </ul>
       </li>
     </ul>
     <div class="acoes d-flex align-items-center gap-2">
+      {% if pode('recepcao') %}
       <form class="search" action="{{ url_for('clientes') }}" method="get">
         <i class="bi bi-search"></i>
         <input name="q" placeholder="Buscar cliente ou pet…" value="{{ request.args.get('q','') if ep=='clientes' else '' }}">
       </form>
       <a class="cta" href="{{ url_for('atendimento', acao='agendamento') }}"><i class="bi bi-plus-lg me-1"></i>Agendar</a>
+      {% endif %}
       <button class="tb-icon" type="button" id="trocaModo" title="Modo claro / escuro"><i class="bi bi-moon-stars"></i></button>
+      {% include "_atividades_menu.html" %}
       <div class="dropdown">
         <button class="tb-icon" type="button" title="Pendências" data-bs-toggle="dropdown" aria-expanded="false">
           <i class="bi bi-bell"></i>{% if notificacoes %}<span class="dot"></span>{% endif %}
@@ -382,6 +441,9 @@
         <ul class="dropdown-menu dropdown-menu-end">
           <li><div class="px-2 py-1 small text-muted">{{ nome_u }}</div></li>
           <li><a class="dropdown-item" href="{{ url_for('conta') }}"><i class="bi bi-person-gear"></i>Minha conta</a></li>
+          {% if tem_minha_comissao is defined and tem_minha_comissao() %}
+          <li><a class="dropdown-item" href="{{ url_for('minha_comissao') }}"><i class="bi bi-cash-coin"></i>Minha comissão</a></li>
+          {% endif %}
           <li><a class="dropdown-item" href="{{ url_for('logout') }}"><i class="bi bi-box-arrow-right"></i>Sair</a></li>
         </ul>
       </div>
@@ -396,6 +458,15 @@
   <div class="pg-head">
     <h1 class="pg-tit">{% block topbar_title %}{% endblock %}</h1>
     <div class="pg-sub">{% block topbar_sub %}{% endblock %}</div>
+  </div>
+  {% endif %}
+  {% if PLANO is defined and PLANO.vendo_outro %}
+  <div class="demo-faixa">
+    <span><i class="bi bi-eye me-1"></i>Vendo o sistema como o plano <b>{{ PLANO.nome }}</b>. Os módulos com cadeado levam ao upgrade.</span>
+    <span class="d-flex gap-2">
+      <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('meu_plano') }}">Trocar plano</a>
+      <form method="post" action="{{ url_for('plano_ver') }}"><input type="hidden" name="plano" value=""><input type="hidden" name="voltar" value="{{ request.path }}"><button class="btn btn-sm btn-primary" type="submit">Voltar ao completo</button></form>
+    </span>
   </div>
   {% endif %}
   {% with msgs = get_flashed_messages(with_categories=true) %}
@@ -434,5 +505,6 @@
 {% set suporte_modo = 'app' %}
 {% include "_suporte.html" %}
 {% include "_cookies.html" %}
+<script src="{{ url_for('static', filename='mascaras.js') }}"></script>
 </body>
 </html>

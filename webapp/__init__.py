@@ -27,10 +27,39 @@ def _data_br(valor):
     return texto
 
 
+def _digitos(v):
+    return re.sub(r"\D", "", str(v or ""))
+
+
+def _cpf_fmt(valor):
+    """70967566479 → 709.675.664-79 (CNPJ com 14 dígitos); o resto passa como veio."""
+    d = _digitos(valor)
+    if len(d) == 11:
+        return f"{d[:3]}.{d[3:6]}.{d[6:9]}-{d[9:]}"
+    if len(d) == 14:
+        return f"{d[:2]}.{d[2:5]}.{d[5:8]}/{d[8:12]}-{d[12:]}"
+    return valor
+
+
+def _fone_fmt(valor):
+    """83996666285 → (83) 99666-6285; 8332221100 → (83) 3222-1100."""
+    d = _digitos(valor)
+    if len(d) in (12, 13) and d.startswith("55"):
+        d = d[2:]
+    if len(d) == 11:
+        return f"({d[:2]}) {d[2:7]}-{d[7:]}"
+    if len(d) == 10:
+        return f"({d[:2]}) {d[2:6]}-{d[6:]}"
+    return valor
+
+
 def create_app():
     app = Flask(__name__)  # usa webapp/templates e webapp/static
     app.secret_key = config.SECRET_KEY
+    app.config["SESSION_COOKIE_NAME"] = config.SESSAO_COOKIE
     app.jinja_env.filters["data_br"] = _data_br
+    app.jinja_env.filters["cpf"] = _cpf_fmt
+    app.jinja_env.filters["fone"] = _fone_fmt
 
     # Atrás do proxy da hospedagem, para os links públicos saírem com https e o domínio certo.
     from werkzeug.middleware.proxy_fix import ProxyFix
@@ -51,11 +80,21 @@ def create_app():
     from .routes import register_routes
     register_routes(app)
 
+    # Site público do AtraVet (vitrine) e Política de Privacidade.
+    from .site_vitrine import register_site_routes
+    register_site_routes(app)
+
     from .portal_routes import register_portal_routes
     register_portal_routes(app)
 
     from .aparencia_routes import register_aparencia_routes
     register_aparencia_routes(app)
+
+    # Módulos sempre registrados; o que não está no plano abre a tela de upgrade (webapp/planos.py).
+    from .hotel_routes import register_hotel_routes
+    register_hotel_routes(app)
+    from .portal_hotel_routes import register_portal_hotel_routes
+    register_portal_hotel_routes(app)
 
     from .gestao_routes import register_gestao_routes
     from .routes import _periodo_request
@@ -63,7 +102,44 @@ def create_app():
 
     from .petshop_routes import register_petshop_routes
     register_petshop_routes(app, _periodo_request)
+    from .portal_petshop_routes import register_portal_petshop_routes
+    register_portal_petshop_routes(app)
+    # Pacotes de banho e tosa (webapp/pacotes_db.py).
+    from .pacotes_routes import register_pacotes_routes
+    register_pacotes_routes(app)
     from .internacao_routes import register_internacao_routes
     register_internacao_routes(app)
+    from .cirurgia_routes import register_cirurgia_routes
+    register_cirurgia_routes(app)
+    from .anestesia_routes import register_anestesia_routes
+    register_anestesia_routes(app)
+
+    # Laudo de exame escrito no sistema (webapp/laudos.py) e perdas/baixas do estoque.
+    from .laudos_routes import register_laudos_routes
+    register_laudos_routes(app)
+    from .estoque_perdas_routes import register_estoque_perdas_routes
+    register_estoque_perdas_routes(app)
+
+    from .assistente_routes import register_assistente_routes
+    register_assistente_routes(app)
+
+    from .automacoes_routes import register_automacoes_routes
+    register_automacoes_routes(app)
+
+    # Equipe (profissionais) e Usuários e permissões.
+    from .equipe_routes import register_equipe_routes
+    register_equipe_routes(app)
+    from .usuarios_routes import register_usuarios_routes
+    register_usuarios_routes(app)
+    # Comissões dos profissionais (Administração → Comissões) e "Minha comissão".
+    from .comissoes_routes import register_comissoes_routes
+    register_comissoes_routes(app)
+    # Trava por perfil (webapp/permissoes.py): roda depois do exigir_login de routes.py.
+    from .permissoes import register_permissoes
+    register_permissoes(app)
+
+    # Por último: o plano da clínica decide o que fica liberado (webapp/planos.py).
+    from .planos_routes import register_planos_routes
+    register_planos_routes(app)
 
     return app

@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Fichas anestésicas{% endblock %}
+{% block topbar_title %}Ficha anestésica{% endblock %}
+{% block topbar_sub %}Anestesias e sedações de hoje, em andamento e recentes — com ou sem cirurgia{% endblock %}
+
+{% macro linha(c) %}
+<a href="{{ url_for('anestesia_ver', caso_id=c.id) }}" class="fa-item {{ c.status }}">
+  <div class="fa-hora">{{ c.previsto_hora }}<small>{{ c.previsto_dia }}</small></div>
+  <div class="flex-grow-1" style="min-width:0">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <span class="fa-pet text-truncate">{{ c.pet|lower }}</span>
+      <span class="pill {{ c.status_classe }}" style="font-size:.66rem"><i class="bi {{ c.status_icone }}"></i>{{ c.status_rotulo }}</span>
+      {% if c.urgente %}<span class="pill pill-red" style="font-size:.66rem"><i class="bi bi-lightning-fill"></i>Urgência</span>{% endif %}
+      {% if c.intercorrencia_anest %}<span class="pill pill-red" style="font-size:.66rem" title="Intercorrência anestésica"><i class="bi bi-exclamation-triangle"></i></span>{% endif %}
+    </div>
+    <div class="fa-proc text-truncate"><i class="bi {{ 'bi-moon-stars' if c.so_anestesia else 'bi-scissors' }} me-1"></i>{{ c.procedimento }}</div>
+    <div class="fa-meta text-truncate">{{ c.especie }}{% if c.tutor %} · {{ c.tutor }}{% endif %}{% if c.anestesistas %} · anest. {{ c.anestesistas }}{% endif %}{% if c.asa_curto %} · {{ c.asa_curto }}{% endif %}{% if c.tempo_anestesia %} · {{ c.tempo_anestesia }}{% endif %}</div>
+  </div>
+  <div class="fa-num">{% if c.ficha_numero %}<small>Nº</small>{{ c.ficha_numero }}{% else %}<small>sem</small>ficha{% endif %}</div>
+</a>
+{% endmacro %}
+
+{% block head %}
+<style>
+  .fa-item { display: flex; align-items: center; gap: .8rem; background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: .6rem .8rem; color: var(--ink); margin-bottom: .5rem; transition: border-color .15s; }
+  .fa-item:hover { border-color: var(--acc); color: var(--ink); }
+  .fa-item.cirurgia { border-left: 4px solid #dc2626; }
+  .fa-item.preop { border-left: 4px solid #d97706; }
+  .fa-item.recuperacao { border-left: 4px solid var(--acc); }
+  .fa-hora { font-family: Sora, Inter, sans-serif; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; min-width: 46px; line-height: 1.1; }
+  .fa-hora small { display: block; font-size: .66rem; color: var(--muted); font-weight: 500; }
+  .fa-pet { font-family: Sora, Inter, sans-serif; font-weight: 600; text-transform: capitalize; }
+  .fa-proc { font-size: .8rem; }
+  .fa-meta { font-size: .7rem; color: var(--muted); }
+  .fa-num { text-align: center; font-family: Sora, Inter, sans-serif; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 48px;
+    border: 1px solid var(--line); border-radius: 10px; padding: .2rem .4rem; line-height: 1.1; }
+  .fa-num small { display: block; font-size: .6rem; color: var(--muted); font-weight: 600; text-transform: uppercase; }
+  .vazio { font-size: .8rem; color: var(--muted); padding: .6rem .2rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-3"><div class="stat"><div class="top"><div><div class="lbl">Fichas em {{ p.mes.nome }}</div><div class="num text-azul">{{ p.mes.fichas }}</div></div>
+    <div class="ico ico-azul"><i class="bi bi-clipboard2-pulse"></i></div></div>
+    <div class="foot"><i class="bi bi-moon-stars"></i>{{ p.mes.avulsas }} sem cirurgia (sedação / procedimento)</div></div></div>
+  <div class="col-6 col-xl-3"><div class="stat"><div class="top"><div><div class="lbl">Tempo anestésico médio</div><div class="num" style="font-size:1.6rem">{{ p.mes.media_anest }}</div></div>
+    <div class="ico ico-ciano"><i class="bi bi-stopwatch"></i></div></div>
+    <div class="foot"><i class="bi bi-lungs"></i>{% if p.mes.media_esternal %}decúbito esternal em {{ p.mes.media_esternal }} (média){% else %}da indução à extubação{% endif %}</div></div></div>
+  <div class="col-6 col-xl-3"><div class="stat"><div class="top"><div><div class="lbl">Intercorrências</div><div class="num {{ 'text-danger' if p.mes.intercorrencias }}">{{ p.mes.intercorrencias }}</div></div>
+    <div class="ico {{ 'ico-red' if p.mes.intercorrencias else 'ico-verde' }}"><i class="bi bi-exclamation-triangle"></i></div></div>
+    <div class="foot">anestésicas, no mês</div></div></div>
+  <div class="col-6 col-xl-3"><div class="stat"><div class="top"><div><div class="lbl">Em andamento</div><div class="num {{ 'text-danger' if p.andamento }}">{{ p.andamento|length }}</div></div>
+    <div class="ico ico-red"><i class="bi bi-heart-pulse"></i></div></div>
+    <div class="foot"><i class="bi bi-calendar-day"></i>{{ p.hoje|length }} agendada{{ 's' if p.hoje|length != 1 }} para hoje</div></div></div>
+</div>
+
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+  <form method="get" class="d-flex gap-2 flex-grow-1" style="max-width:520px">
+    <div class="input-ico flex-grow-1"><i class="bi bi-search"></i><input type="text" name="q" class="form-control" placeholder="Buscar por pet, tutor, procedimento ou Nº da ficha" value="{{ p.q }}"></div>
+    <button class="btn btn-light-soft">Buscar</button>
+  </form>
+  <span class="flex-grow-1"></span>
+  <a href="{{ url_for('anestesia_branco', ver=1) }}" target="_blank" class="btn btn-light-soft"><i class="bi bi-printer me-1"></i>Ficha em branco</a>
+  <a href="{{ url_for('cirurgia_nova') }}" class="btn btn-light-soft"><i class="bi bi-scissors me-1"></i>Nova cirurgia</a>
+  <a href="{{ url_for('anestesia_nova') }}" class="btn btn-success"><i class="bi bi-plus-lg me-1"></i>Nova ficha (sem cirurgia)</a>
+</div>
+
+{% if p.q %}
+<div class="card mb-3"><div class="card-header"><i class="bi bi-search me-2 text-azul"></i>Resultado para “{{ p.q }}” <span class="text-muted fw-normal">({{ p.achados|length }})</span>
+  <a href="{{ url_for('anestesia_painel') }}" class="float-end small">limpar</a></div>
+  <div class="card-body">{% for c in p.achados %}{{ linha(c) }}{% else %}<div class="vazio">Nada encontrado.</div>{% endfor %}</div></div>
+{% endif %}
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card mb-3"><div class="card-header"><i class="bi bi-heart-pulse me-2 text-azul"></i>Em andamento <span class="text-muted fw-normal">({{ p.andamento|length }})</span></div>
+      <div class="card-body">{% for c in p.andamento %}{{ linha(c) }}{% else %}<div class="vazio">Ninguém em anestesia agora.</div>{% endfor %}</div></div>
+    <div class="card mb-3"><div class="card-header"><i class="bi bi-calendar-day me-2 text-azul"></i>Agendadas para hoje <span class="text-muted fw-normal">({{ p.hoje|length }})</span></div>
+      <div class="card-body">{% for c in p.hoje %}{{ linha(c) }}{% else %}<div class="vazio">Nada agendado para hoje.</div>{% endfor %}</div></div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card mb-3"><div class="card-header"><i class="bi bi-clock-history me-2 text-azul"></i>Fichas recentes</div>
+      <div class="card-body">{% for c in p.recentes %}{{ linha(c) }}{% else %}<div class="vazio">Nenhuma ficha finalizada ainda.</div>{% endfor %}</div></div>
+  </div>
+</div>
+<div class="text-muted" style="font-size:.72rem"><i class="bi bi-info-circle me-1"></i>Toda cirurgia tem a sua ficha anestésica (abra pela cirurgia ou por aqui). Para sedação de exame ou procedimento sem cirurgia, use “Nova ficha (sem cirurgia)”.</div>
+{% endblock %}

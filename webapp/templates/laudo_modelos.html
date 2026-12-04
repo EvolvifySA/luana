@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Modelos de laudo{% endblock %}
+{% block topbar_title %}Modelos de laudo da clínica{% endblock %}
+{% block topbar_sub %}Textos prontos que a clínica salvou a partir de um laudo{% endblock %}
+
+{% block content %}
+<div class="card mb-3">
+  <div class="card-body small text-muted">
+    <i class="bi bi-info-circle me-1"></i>Para criar um modelo: abra um laudo em edição, preencha os textos do jeito que você costuma escrever e use
+    <strong>Salvar estes textos como modelo da clínica</strong>, no fim do formulário. Os modelos padrão (hemograma, bioquímico,
+    ultrassom...) e as faixas de referência ficam em <code>webapp/laudos.py</code>.
+  </div>
+</div>
+<div class="card">
+  <div class="card-body p-0">
+    {% if lista %}
+    <div class="table-responsive">
+      <table class="table mb-0">
+        <thead><tr><th>Modelo</th><th>Baseado em</th><th>Criado</th><th style="width:1%"></th></tr></thead>
+        <tbody>
+        {% for mc in lista %}
+        <tr>
+          <td class="fw-semibold">{{ mc.nome }}{% if mc.conclusao %}<div class="text-muted small text-truncate" style="max-width:420px">{{ mc.conclusao }}</div>{% endif %}</td>
+          <td>{{ mc.base_nome }}</td>
+          <td class="text-muted small text-nowrap">{{ mc.quando }}{% if mc.por %}<br>{{ mc.por }}{% endif %}</td>
+          <td><form method="post" action="{{ url_for('laudo_modelo_apagar', modelo_id=mc.id) }}" class="m-0" onsubmit="return confirm('Apagar este modelo?')"><button class="btn btn-xs btn-light-soft text-danger"><i class="bi bi-trash"></i></button></form></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state"><i class="bi bi-bookmark"></i>Nenhum modelo próprio ainda.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

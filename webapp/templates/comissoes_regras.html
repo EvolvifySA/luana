@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Regras de comissão{% endblock %}
+
+{% block content %}
+<div class="pg-head d-flex flex-wrap align-items-end gap-2">
+  <div class="me-auto">
+    <div class="breadcrumb-mini"><a href="{{ url_for('comissoes') }}"><i class="bi bi-arrow-left"></i> Comissões</a></div>
+    <h1 class="pg-tit">Regras de comissão</h1>
+    <div class="pg-sub">Quanto cada profissional ganha: percentual ou valor fixo, com regra padrão e regras por tipo de item.</div>
+  </div>
+  <a href="{{ url_for('comissoes_regras', inativos='0' if inativos else '1') }}" class="btn btn-sm btn-light-soft">{{ 'Esconder inativos' if inativos else 'Mostrar inativos' }}</a>
+</div>
+
+<div class="card">
+  <div class="list-group list-group-flush">
+    {% for p in pessoas %}
+    <a href="{{ url_for('comissoes_regra', pid=p.id) }}" class="list-group-item list-group-item-action d-flex align-items-center gap-3 py-3 {{ 'opacity-50' if not p.active }}">
+      <span class="avatar avatar-soft" style="width:40px;height:40px">{{ p.name|replace('Dra. ','')|replace('Dr. ','')|first|upper }}</span>
+      <div class="flex-grow-1" style="min-width:0">
+        <div class="fw-semibold">{{ p.name }} {% if not p.active %}<span class="pill pill-gray">inativo</span>{% endif %}</div>
+        <div class="small text-muted">{{ p.funcoes_nomes|join(', ') }}</div>
+        <div class="small mt-1 {{ 'text-success' if p.regra and p.regra.ativo else 'text-muted' }}" style="overflow-wrap:anywhere">
+          <i class="bi {{ 'bi-check2-circle' if p.regra and p.regra.ativo else 'bi-dash-circle' }}"></i> {{ p.regra_txt }}</div>
+      </div>
+      <i class="bi bi-chevron-right text-muted"></i>
+    </a>
+    {% else %}
+    <div class="empty-state"><i class="bi bi-people"></i>Cadastre a equipe em Recepção → Equipe.
+      <div class="mt-2"><a href="{{ url_for('equipe_novo') }}" class="btn btn-sm btn-primary">Cadastrar profissional</a></div></div>
+    {% endfor %}
+  </div>
+</div>
+<div class="text-muted small mt-2"><i class="bi bi-info-circle me-1"></i>A regra do tipo de item (ex.: Consulta 30%) vale no lugar da padrão. Sem regra, o profissional aparece no relatório com comissão zero.</div>
+{% endblock %}

@@ -103,7 +103,42 @@
   <div class="vazio" style="text-align:left">Nenhuma agenda para <b>{{ animal.nome|title }}</b>.</div>
   {% endif %}
   <a class="btn" href="{{ url_for('portal_agendar', pet=animal.id_animal) }}"><i class="bi bi-calendar-plus"></i> Agendar consulta</a>
+  {% if hotel_portal_ativo is defined and hotel_portal_ativo() %}
+  <a class="btn" href="{{ url_for('portal_hotel', pet=animal.id_animal) }}"><i class="bi bi-house-heart"></i> Pedir hotelzinho</a>
+  {% endif %}
+  {% if banho_portal_liberado is defined and banho_portal_liberado %}
+  <a class="btn" href="{{ url_for('portal_banho', pet=animal.id_animal) }}"><i class="bi bi-droplet-half"></i> Agendar banho e tosa</a>
+  {% endif %}
 </div>
+
+{% if hotel %}
+<div class="card" id="hotel" style="border-color:color-mix(in srgb, var(--primary) 35%, var(--line))">
+  <h2><i class="bi bi-house-heart"></i> {{ 'No hotel agora' if hotel.status == 'hospedado' else 'Reserva no hotel' }}</h2>
+  <div class="s muted" style="margin:-.4rem 0 .8rem">
+    {{ hotel.entrada }}{% if hotel.entrada_hora %} {{ hotel.entrada_hora }}{% endif %} até {{ hotel.saida }}{% if hotel.saida_hora %} {{ hotel.saida_hora }}{% endif %}
+    {% if hotel.room_id %}· {{ hotel.acomodacao }}{% endif %}
+    {% if hotel.status == 'hospedado' %} · <b>{{ hotel.dias_hospedado }}º dia</b>{% endif %}
+  </div>
+  {% if hotel_diario %}
+  <ul class="tl">
+    {% for d in hotel_diario %}
+    <li>
+      <span class="ic"><i class="bi {{ d.icone }}"></i></span>
+      <div class="box">
+        <div class="t">{{ d.tipo }} <small>{{ d.quando }}</small></div>
+        {% if d.texto %}<div class="pdf" style="white-space:pre-line;color:var(--ink)">{{ d.texto }}</div>{% endif %}
+        {% if d.tem_foto %}<a href="{{ url_for('portal_hotel_foto', log_id=d.id) }}" target="_blank" style="display:block;padding:0 .75rem .6rem">
+          <img src="{{ url_for('portal_hotel_foto', log_id=d.id) }}" alt="Foto de {{ animal.nome|title }} no hotel" loading="lazy"
+               style="width:100%;max-height:320px;object-fit:cover;border-radius:10px"></a>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="vazio" style="text-align:left">{{ 'As novidades da estadia aparecem aqui, com fotos.' if hotel.status == 'hospedado' else 'Quando ' ~ animal.nome|title ~ ' chegar, você acompanha o dia a dia por aqui.' }}</div>
+  {% endif %}
+</div>
+{% endif %}
 
 <div class="card">
   <h2><i class="bi bi-clock-history"></i> Linha do tempo</h2>
@@ -138,10 +173,12 @@
   <h2><i class="bi bi-folder2-open"></i> Exames, receitas e anexos</h2>
   {% set tem = namespace(n=0) %}
   <ul class="lista">
+    {% set laudos_ok = laudos_liberados(dados.get('exames', [])|map(attribute='id')|list) if laudos_liberados is defined else {} %}
     {% for e in dados.get('exames', []) %}{% set tem.n = tem.n + 1 %}
-    <li><div><div class="t">{{ e.descricao }}</div><div class="s">Exame · {{ e.data }}</div></div>
+    <li><div><div class="t">{{ e.descricao }}</div><div class="s">Exame · {{ e.data }}{% if e.id in laudos_ok %} · laudo liberado{% endif %}</div></div>
+      {% if e.id in laudos_ok %}<a class="btn-sm" href="{{ url_for('portal_laudo_pdf', exam_id=e.id) }}" target="_blank"><i class="bi bi-file-earmark-medical"></i> Laudo</a>{% endif %}
       {% if e.tem_pdf %}<a class="btn-sm" href="{{ url_for('portal_exame_pdf', id_exame=e.id) }}" target="_blank"><i class="bi bi-file-earmark-arrow-down"></i> Ver</a>
-      {% else %}<span class="pill pill-cinza">sem arquivo</span>{% endif %}</li>
+      {% elif e.id not in laudos_ok %}<span class="pill pill-cinza">sem arquivo</span>{% endif %}</li>
     {% endfor %}
     {% for r in dados.get('receitas', []) %}{% set tem.n = tem.n + 1 %}
     <li><div><div class="t">Receita{% if r.tipo == 'especial' %} · controle especial{% endif %}</div><div class="s">{{ r.data }}</div></div>

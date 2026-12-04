@@ -1,0 +1,292 @@
+{% extends "site_base.html" %}
+{% block title %}Privacidade e LGPD · AtraVet{% endblock %}
+{% block descricao %}Política de Privacidade do AtraVet: quais dados tratamos, para quê, com quem compartilhamos, como protegemos e como exercer seus direitos pela LGPD (Lei 13.709/2018).{% endblock %}
+{% block head %}
+<style>
+  .pv-hero { background: var(--vacuo); position: relative; overflow: hidden; padding: 64px 0 56px; color: #a9adb5; }
+  .pv-hero::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse 45% 60% at 88% 20%, rgba(124,92,255,.16), transparent 70%),
+                radial-gradient(ellipse 40% 60% at 10% 100%, rgba(190,242,100,.12), transparent 70%); }
+  .pv-hero .wrap { position: relative; }
+  .pv-hero .rot { display: inline-flex; gap: 8px; align-items: center; font: 600 .78rem Inter, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--sinal); }
+  .pv-hero h1 { color: var(--luz); font-size: clamp(1.9rem, 4.2vw, 3rem); margin: 14px 0 12px; }
+  .pv-hero p { max-width: 720px; font-size: 1.06rem; margin: 0; }
+  .pv-hero .meta { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 22px; font-size: .88rem; }
+  .pv-hero .meta i { color: var(--sinal); margin-right: 6px; }
+
+  .pv { display: grid; grid-template-columns: 260px 1fr; gap: 56px; padding: 56px 0 96px; align-items: start; }
+  .pv-indice { position: sticky; top: 92px; font-size: .9rem; }
+  .pv-indice b { display: block; font: 600 .78rem Inter, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--mudo); margin-bottom: 10px; }
+  .pv-indice ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 2px; counter-reset: i; }
+  .pv-indice a { display: block; padding: 6px 10px; border-radius: 8px; text-decoration: none; color: var(--texto); border-left: 2px solid transparent; }
+  .pv-indice a:hover { background: var(--branco); color: var(--tinta); border-left-color: var(--sinal); }
+
+  .pv-txt { max-width: 780px; min-width: 0; }
+  .pv-resumo { background: var(--branco); border: 1px solid var(--linha); border-radius: 20px; padding: 26px 28px; box-shadow: var(--sombra); margin-bottom: 44px; }
+  .pv-resumo h2 { font-size: 1.15rem; margin: 0 0 14px; }
+  .pv-resumo ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  .pv-resumo li { display: flex; gap: 12px; }
+  .pv-resumo li i { color: var(--sinal-txt); font-size: 1.1rem; margin-top: 2px; }
+  .pv-txt section { padding-top: 8px; margin-bottom: 40px; }
+  .pv-txt h2 { font-size: 1.4rem; margin: 0 0 14px; display: flex; gap: 12px; align-items: baseline; }
+  .pv-txt h2 .n { font: 600 .85rem Sora, sans-serif; color: var(--sinal-txt); background: var(--sinal-suave); border: 1px solid #e2f5c1; border-radius: 8px;
+    padding: 2px 8px; flex: none; }
+  .pv-txt h3 { font-size: 1.05rem; margin: 22px 0 8px; }
+  .pv-txt p, .pv-txt li { color: var(--texto); }
+  .pv-txt ul { padding-left: 20px; display: grid; gap: 6px; }
+  .pv-txt a { color: var(--sinal-txt); font-weight: 600; }
+  .tabela { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--branco); border: 1px solid var(--linha); border-radius: 14px;
+    overflow: hidden; font-size: .92rem; margin: 10px 0; }
+  .tabela th { background: var(--fundo); text-align: left; font: 600 .82rem Inter, sans-serif; color: var(--tinta); padding: 11px 14px; border-bottom: 1px solid var(--linha); }
+  .tabela td { padding: 12px 14px; border-bottom: 1px solid var(--linha); vertical-align: top; }
+  .tabela tr:last-child td { border-bottom: none; }
+  .rolar { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .quadro { background: var(--sinal-suave); border: 1px solid #dcf0b8; border-radius: 14px; padding: 16px 18px; margin: 14px 0; }
+  .quadro.esc { background: var(--vacuo); border-color: var(--vacuo); color: #c9ccd1; }
+  .quadro.esc b { color: var(--luz); }
+  .quadro.esc a { color: var(--sinal); }
+  .direitos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; }
+  .direitos div { background: var(--branco); border: 1px solid var(--linha); border-radius: 14px; padding: 14px 16px; font-size: .93rem; }
+  .direitos b { display: block; color: var(--tinta); margin-bottom: 2px; }
+  .direitos i { color: var(--sinal-txt); margin-right: 6px; }
+  @media (max-width: 980px) { .pv { grid-template-columns: 1fr; gap: 24px; padding-top: 32px; } .pv-indice { position: static; }
+    .pv-indice ol { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 600px) { .pv-indice ol, .direitos { grid-template-columns: 1fr; } .pv-resumo { padding: 20px; }
+    .tabela.empilha thead { display: none; } .tabela.empilha tr { display: block; border-bottom: 1px solid var(--linha); }
+    .tabela.empilha td { display: block; border: none; padding: 6px 14px; } .tabela.empilha td:first-child { padding-top: 12px; font-weight: 600; color: var(--tinta); }
+    .tabela.empilha td:last-child { padding-bottom: 12px; } .tabela.empilha td[data-r]::before { content: attr(data-r) ": "; font-weight: 600; color: var(--mudo); } }
+</style>
+{% endblock %}
+
+{% block conteudo %}
+<header class="pv-hero">
+  <div class="wrap">
+    <span class="rot"><i class="bi bi-shield-check"></i>Privacidade e LGPD</span>
+    <h1>Política de Privacidade do AtraVet</h1>
+    <p>Aqui explicamos, sem juridiquês, quais dados pessoais passam pelo AtraVet, para que servem, com quem são compartilhados, como protegemos e como você exerce seus direitos pela Lei Geral de Proteção de Dados (Lei 13.709/2018).</p>
+    <div class="meta">
+      <span><i class="bi bi-calendar3"></i>Atualizada em {{ SITE.atualizada }}</span>
+      <span><i class="bi bi-envelope"></i>Dúvidas: <a href="mailto:{{ SITE.email_dpo }}" style="color:var(--luz)">{{ SITE.email_dpo }}</a></span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="pv">
+    <aside class="pv-indice" aria-label="Índice">
+      <b>Nesta página</b>
+      <ol>
+        <li><a href="#quem">1. Quem somos</a></li>
+        <li><a href="#papeis">2. Quem decide sobre os dados</a></li>
+        <li><a href="#dados">3. Dados que tratamos</a></li>
+        <li><a href="#finalidades">4. Para que e com qual base legal</a></li>
+        <li><a href="#cookies">5. Cookies</a></li>
+        <li><a href="#compartilhamento">6. Compartilhamento</a></li>
+        <li><a href="#onde">7. Onde ficam os dados</a></li>
+        <li><a href="#seguranca">8. Segurança</a></li>
+        <li><a href="#retencao">9. Por quanto tempo guardamos</a></li>
+        <li><a href="#direitos">10. Seus direitos</a></li>
+        <li><a href="#encarregado">11. Encarregado de dados</a></li>
+        <li><a href="#criancas">12. Crianças e adolescentes</a></li>
+        <li><a href="#incidentes">13. Incidentes de segurança</a></li>
+        <li><a href="#alteracoes">14. Alterações desta política</a></li>
+      </ol>
+    </aside>
+
+    <article class="pv-txt">
+      <div class="pv-resumo">
+        <h2>Resumo em 30 segundos</h2>
+        <ul>
+          <li><i class="bi bi-building"></i><span>A <b>clínica</b> que usa o AtraVet é a dona (controladora) dos dados dos tutores e pets. A <b>{{ SITE.empresa }}</b> opera o sistema e segue as instruções da clínica.</span></li>
+          <li><i class="bi bi-ban"></i><span><b>Não vendemos dados</b> e não usamos cookies de propaganda ou rastreamento.</span></li>
+          <li><i class="bi bi-lock"></i><span>Conexão por HTTPS, senhas com hash, login individual com permissões por área, sessão que expira e cópias de segurança.</span></li>
+          <li><i class="bi bi-box-arrow-up-right"></i><span>Se a clínica encerrar o contrato, entregamos a exportação dos dados dela.</span></li>
+          <li><i class="bi bi-person-check"></i><span>Você pode pedir acesso, correção ou eliminação dos seus dados pelo e-mail <a href="mailto:{{ SITE.email_dpo }}">{{ SITE.email_dpo }}</a>. Respondemos em até {{ SITE.prazo }} dias.</span></li>
+        </ul>
+      </div>
+
+      <section id="quem">
+        <h2><span class="n">1</span>Quem somos</h2>
+        <p>O AtraVet é um sistema de gestão veterinária desenvolvido e mantido pela <b>{{ SITE.razao }}</b>{% if SITE.cnpj %}, inscrita no CNPJ sob o nº {{ SITE.cnpj }}{% endif %}{% if SITE.endereco %}, com endereço em {{ SITE.endereco }}{% else %}, com sede em {{ SITE.cidade }}{% endif %} ("{{ SITE.empresa }}", "nós").</p>
+        <p>Esta política vale para o site do AtraVet, para o formulário de demonstração, para o sistema usado pelas clínicas (o "painel") e para o Portal do tutor.</p>
+      </section>
+
+      <section id="papeis">
+        <h2><span class="n">2</span>Quem decide sobre os dados</h2>
+        <p>A LGPD separa quem <b>decide</b> sobre os dados (controlador) de quem <b>trata os dados em nome de outro</b> (operador). No AtraVet funciona assim:</p>
+        <div class="rolar">
+        <table class="tabela empilha">
+          <thead><tr><th>Situação</th><th>Controlador</th><th>Operador</th></tr></thead>
+          <tbody>
+            <tr><td>Dados de tutores, pets, prontuários, agenda, financeiro e equipe que a clínica cadastra no sistema</td>
+                <td data-r="Controlador">A clínica veterinária que contratou o AtraVet</td><td data-r="Operador">{{ SITE.empresa }}</td></tr>
+            <tr><td>Dados de quem acessa o Portal do tutor de uma clínica</td>
+                <td data-r="Controlador">A clínica veterinária</td><td data-r="Operador">{{ SITE.empresa }}</td></tr>
+            <tr><td>Pedidos de demonstração, contatos comerciais e dados de quem visita este site</td>
+                <td data-r="Controlador">{{ SITE.empresa }}</td><td data-r="Operador">Nossos provedores (item 6)</td></tr>
+            <tr><td>Dados de cadastro e cobrança da clínica cliente e do responsável pelo contrato</td>
+                <td data-r="Controlador">{{ SITE.empresa }}</td><td data-r="Operador">Nossos provedores (item 6)</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>Na prática: se você é <b>tutor</b> e quer saber o que a sua clínica guarda sobre você, o primeiro contato é com a <b>própria clínica</b>. Se escrever para nós, encaminhamos o pedido para ela e ajudamos no que for preciso. Como operadora, a {{ SITE.empresa }} só usa esses dados para fazer o sistema funcionar para a clínica, nunca para fins próprios.</p>
+      </section>
+
+      <section id="dados">
+        <h2><span class="n">3</span>Dados que tratamos</h2>
+        <h3>3.1 No site e no pedido de demonstração</h3>
+        <ul>
+          <li>Nome, clínica ou empresa, tipo de atendimento, cidade e UF, WhatsApp, e-mail, melhor horário para contato e a mensagem que você escrever;</li>
+          <li>O registro do seu consentimento: texto aceito, data, hora e endereço IP do envio, e se você aceitou receber novidades;</li>
+          <li>Dados técnicos de acesso, como endereço IP, navegador e data e hora, registrados pelos servidores para segurança e prevenção de abuso.</li>
+        </ul>
+        <h3>3.2 Dentro do sistema, cadastrados pela clínica</h3>
+        <ul>
+          <li><b>Tutores:</b> nome, CPF, telefone e WhatsApp, e-mail, endereço e observações de atendimento;</li>
+          <li><b>Pets:</b> nome, espécie, raça, sexo, idade, peso, foto e informações de saúde. Dados de animais não são dados pessoais por si só, mas ficam ligados ao tutor, então recebem o mesmo cuidado;</li>
+          <li><b>Prontuário:</b> consultas, vacinas, exames, receitas, internamentos, cirurgias, fichas anestésicas, termos de autorização e anexos;</li>
+          <li><b>Agenda e serviços:</b> agendamentos, hospedagens no hotel, banho e tosa;</li>
+          <li><b>Financeiro:</b> tickets, orçamentos, pagamentos recebidos, contas a pagar e fornecedores;</li>
+          <li><b>Equipe:</b> nome, e-mail, perfil de acesso, CRMV quando informado, último acesso e as ações registradas no sistema.</li>
+        </ul>
+        <h3>3.3 No Portal do tutor</h3>
+        <ul>
+          <li>E-mail usado para receber o código de acesso, o próprio código (válido por pouco tempo), pedidos de consulta, reservas, fotos enviadas e o registro dessas ações.</li>
+        </ul>
+        <p>Não pedimos nem tratamos dados pessoais sensíveis dos tutores (como origem racial, religião ou saúde de pessoas). Pedimos que a clínica também não registre esse tipo de informação nos campos livres.</p>
+      </section>
+
+      <section id="finalidades">
+        <h2><span class="n">4</span>Para que usamos e com qual base legal</h2>
+        <div class="rolar">
+        <table class="tabela empilha">
+          <thead><tr><th>Finalidade</th><th>Dados</th><th>Base legal (LGPD, art. 7º)</th></tr></thead>
+          <tbody>
+            <tr><td>Responder ao pedido de demonstração e enviar proposta</td><td data-r="Dados">Dados do formulário</td><td data-r="Base">Consentimento (inciso I) e procedimentos preliminares a contrato, a seu pedido (inciso V)</td></tr>
+            <tr><td>Enviar novidades do AtraVet</td><td data-r="Dados">Nome, e-mail, WhatsApp</td><td data-r="Base">Consentimento (inciso I), só se você marcar a opção. Dá para cancelar a qualquer momento</td></tr>
+            <tr><td>Prestar o serviço contratado pela clínica: hospedar, processar e exibir os dados no sistema</td><td data-r="Dados">Todos os dados do item 3.2 e 3.3</td><td data-r="Base">Definida pela clínica, como controladora. Como operadora, seguimos o contrato e as instruções dela</td></tr>
+            <tr><td>Gerir o contrato com a clínica: cadastro, cobrança, suporte</td><td data-r="Dados">Dados do responsável e da clínica</td><td data-r="Base">Execução de contrato (inciso V) e obrigação legal, como a fiscal (inciso II)</td></tr>
+            <tr><td>Segurança, prevenção de fraude e abuso, registros de acesso</td><td data-r="Dados">IP, data e hora, navegador, ações no sistema</td><td data-r="Base">Legítimo interesse (inciso IX) e cumprimento de obrigação legal, como a guarda de registros de acesso do Marco Civil da Internet (Lei 12.965/2014)</td></tr>
+            <tr><td>Defender direitos em processos</td><td data-r="Dados">O necessário em cada caso</td><td data-r="Base">Exercício regular de direitos (inciso VI)</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>Não usamos os dados para decisões automatizadas que afetem você, não montamos perfis para propaganda e não usamos dados das clínicas para treinar serviços de terceiros.</p>
+      </section>
+
+      <section id="cookies">
+        <h2><span class="n">5</span>Cookies e armazenamento no navegador</h2>
+        <p>Usamos <b>apenas o essencial</b> para o sistema funcionar. Não há cookies de propaganda, pixels de redes sociais nem ferramentas de análise de terceiros.</p>
+        <div class="rolar">
+        <table class="tabela empilha">
+          <thead><tr><th>O quê</th><th>Para quê</th><th>Duração</th></tr></thead>
+          <tbody>
+            <tr><td>Cookie de sessão do sistema</td><td data-r="Para quê">Manter você conectado com segurança depois do login</td><td data-r="Duração">Até sair do sistema; o login da equipe expira em 10 horas</td></tr>
+            <tr><td>Cookie de sessão do Portal do tutor</td><td data-r="Para quê">Manter o tutor conectado depois de digitar o código</td><td data-r="Duração">Até sair ou a sessão expirar</td></tr>
+            <tr><td>Preferências no navegador (armazenamento local)</td><td data-r="Para quê">Lembrar modo claro ou escuro e que você já viu o aviso de cookies</td><td data-r="Duração">Até você limpar os dados do navegador</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>As fontes de letra do site são carregadas do Google Fonts. Para entregar os arquivos, os servidores do Google recebem o endereço IP e dados técnicos do navegador, como acontece com qualquer site que usa esse serviço. Os botões de WhatsApp abrem o aplicativo do WhatsApp, que tem a sua própria política de privacidade.</p>
+        <p>Você pode apagar ou bloquear cookies nas configurações do navegador. Se bloquear o cookie de sessão, não será possível entrar no sistema.</p>
+      </section>
+
+      <section id="compartilhamento">
+        <h2><span class="n">6</span>Com quem compartilhamos</h2>
+        <div class="quadro"><b>Não vendemos, alugamos nem trocamos dados pessoais.</b> O compartilhamento acontece só com quem nos ajuda a fazer o sistema funcionar, e só no necessário:</div>
+        <ul>
+          <li><b>Hospedagem e servidores em nuvem:</b> onde o sistema roda;</li>
+          <li><b>Banco de dados e armazenamento de arquivos em nuvem:</b> onde ficam os cadastros, prontuários e anexos;</li>
+          <li><b>Envio de e-mail:</b> para mandar o código de acesso do Portal do tutor, avisos e redefinição de senha;</li>
+          <li><b>Envio de mensagens de WhatsApp:</b> quando a clínica liga os avisos automáticos, o número e o texto da mensagem passam pelo serviço de envio;</li>
+          <li><b>Autoridades públicas:</b> quando houver obrigação legal ou ordem judicial.</li>
+        </ul>
+        <p>Esses provedores tratam os dados por nossa conta, com acesso limitado ao necessário para o serviço. A lista atualizada dos provedores pode ser pedida pelo e-mail do encarregado.</p>
+      </section>
+
+      <section id="onde">
+        <h2><span class="n">7</span>Onde ficam os dados</h2>
+        <p>Os dados ficam em <b>provedores de nuvem com criptografia em trânsito (HTTPS/TLS)</b>. Alguns provedores podem manter servidores fora do Brasil. Quando isso acontece, a transferência internacional segue as regras dos artigos 33 a 36 da LGPD, com provedores que oferecem garantias de proteção compatíveis.</p>
+      </section>
+
+      <section id="seguranca">
+        <h2><span class="n">8</span>Como protegemos</h2>
+        <ul>
+          <li><b>Conexão criptografada:</b> todo acesso ao site, ao sistema e ao portal usa HTTPS;</li>
+          <li><b>Senhas com hash:</b> as senhas são guardadas de forma irreversível. Ninguém, nem a nossa equipe, consegue ler a sua senha;</li>
+          <li><b>Login individual e permissões:</b> cada pessoa da equipe tem o seu usuário, com perfil e acesso só às áreas liberadas pelo administrador da clínica. Usuário desativado perde o acesso na hora;</li>
+          <li><b>Sessão que expira:</b> o login da equipe vale por no máximo 10 horas; depois é preciso entrar de novo;</li>
+          <li><b>Portal do tutor sem senha:</b> o tutor entra com um código temporário enviado ao e-mail cadastrado pela clínica;</li>
+          <li><b>Registro de atividades:</b> o sistema registra ações importantes, como acessos e movimentações, para consulta da clínica;</li>
+          <li><b>Cópias de segurança</b> dos dados, para recuperação em caso de falha;</li>
+          <li><b>Acesso restrito da equipe {{ SITE.empresa }}:</b> só quem precisa, e só para suporte, manutenção ou a pedido da clínica;</li>
+          <li><b>Separação por clínica:</b> cada clínica tem o seu próprio ambiente e banco de dados.</li>
+        </ul>
+        <p>Nenhum sistema é cem por cento invulnerável. Por isso também contamos com a clínica: senhas fortes, não compartilhar logins e desativar quem sai da equipe.</p>
+      </section>
+
+      <section id="retencao">
+        <h2><span class="n">9</span>Por quanto tempo guardamos</h2>
+        <ul>
+          <li><b>Pedidos de demonstração:</b> enquanto durar a conversa comercial e por até 24 meses depois do último contato, ou até você pedir a exclusão. Se você virar cliente, os dados passam a seguir o contrato;</li>
+          <li><b>Novidades:</b> até você cancelar o consentimento;</li>
+          <li><b>Dados da clínica no sistema:</b> enquanto o contrato estiver ativo. A clínica decide o que manter, corrigir ou apagar, respeitando as regras da profissão sobre guarda de prontuários;</li>
+          <li><b>Fim do contrato:</b> a clínica pode pedir a <b>exportação</b> dos dados dela. Depois da entrega, os dados são eliminados dos ambientes ativos no prazo combinado em contrato. Cópias de segurança expiram no ciclo normal de substituição;</li>
+          <li><b>Registros de acesso:</b> pelo prazo exigido em lei (no mínimo 6 meses, pelo Marco Civil da Internet);</li>
+          <li><b>Dados fiscais e de cobrança:</b> pelo prazo exigido pela legislação fiscal.</li>
+        </ul>
+      </section>
+
+      <section id="direitos">
+        <h2><span class="n">10</span>Seus direitos como titular</h2>
+        <p>O artigo 18 da LGPD garante a você, a qualquer momento e sem custo:</p>
+        <div class="direitos">
+          <div><b><i class="bi bi-check2-circle"></i>Confirmação</b>Saber se tratamos dados seus.</div>
+          <div><b><i class="bi bi-eye"></i>Acesso</b>Receber uma cópia dos dados.</div>
+          <div><b><i class="bi bi-pencil"></i>Correção</b>Corrigir dados incompletos, errados ou desatualizados.</div>
+          <div><b><i class="bi bi-incognito"></i>Anonimização, bloqueio ou eliminação</b>De dados desnecessários, excessivos ou tratados fora da lei.</div>
+          <div><b><i class="bi bi-arrow-left-right"></i>Portabilidade</b>Levar seus dados para outro fornecedor.</div>
+          <div><b><i class="bi bi-trash"></i>Eliminação</b>Apagar dados tratados com base no seu consentimento.</div>
+          <div><b><i class="bi bi-share"></i>Informação sobre compartilhamento</b>Saber com quem compartilhamos seus dados.</div>
+          <div><b><i class="bi bi-x-circle"></i>Revogação do consentimento</b>Retirar o consentimento quando quiser, e saber o que acontece se não consentir.</div>
+          <div><b><i class="bi bi-chat-square-text"></i>Revisão e oposição</b>Opor-se a um tratamento irregular.</div>
+          <div><b><i class="bi bi-bank"></i>Reclamação</b>Peticionar à Autoridade Nacional de Proteção de Dados (ANPD).</div>
+        </div>
+        <h3>Como exercer</h3>
+        <ol>
+          <li>Mande um e-mail para <a href="mailto:{{ SITE.email_dpo }}">{{ SITE.email_dpo }}</a> com o assunto "LGPD" e diga o que deseja;</li>
+          <li>Para proteger você, podemos pedir uma confirmação de identidade antes de entregar ou apagar dados;</li>
+          <li>Respondemos em até <b>{{ SITE.prazo }} dias</b>. Se o pedido for sobre dados que uma clínica cadastrou, encaminhamos para a clínica (controladora) e apoiamos a resposta.</li>
+        </ol>
+        <p>Alguns dados podem precisar ser mantidos mesmo depois do pedido de eliminação, quando houver obrigação legal (por exemplo, fiscal ou de guarda de prontuário). Nesses casos explicamos o motivo.</p>
+      </section>
+
+      <section id="encarregado">
+        <h2><span class="n">11</span>Encarregado de dados (DPO)</h2>
+        <div class="quadro esc">
+          <b>Encarregado:</b> {{ SITE.encarregado }}<br>
+          <b>E-mail:</b> <a href="mailto:{{ SITE.email_dpo }}">{{ SITE.email_dpo }}</a><br>
+          <b>WhatsApp:</b> {{ SITE.whats_txt }}
+        </div>
+        <p>O encarregado é o canal entre você, a {{ SITE.empresa }} e a ANPD para qualquer assunto de proteção de dados.</p>
+      </section>
+
+      <section id="criancas">
+        <h2><span class="n">12</span>Crianças e adolescentes</h2>
+        <p>O AtraVet é feito para clínicas e tutores adultos. Não coletamos de propósito dados de crianças. Se a clínica precisar cadastrar um tutor menor de idade, o cadastro deve ser feito em nome do responsável legal. Se percebermos dados de criança tratados sem autorização do responsável, eles serão eliminados.</p>
+      </section>
+
+      <section id="incidentes">
+        <h2><span class="n">13</span>Incidentes de segurança</h2>
+        <p>Se acontecer um incidente que possa trazer risco ou dano relevante, avisamos a clínica afetada sem demora e apoiamos a comunicação à ANPD e aos titulares, como prevê o artigo 48 da LGPD, informando o que aconteceu, quais dados foram afetados e o que foi feito para resolver.</p>
+      </section>
+
+      <section id="alteracoes">
+        <h2><span class="n">14</span>Alterações desta política</h2>
+        <p>Podemos atualizar esta política quando o sistema ou a lei mudarem. A data da última atualização fica no topo da página. Mudanças importantes são avisadas às clínicas clientes com antecedência.</p>
+        <p class="mb-0"><b>Última atualização:</b> {{ SITE.atualizada }}.</p>
+      </section>
+    </article>
+  </div>
+</div>
+{% endblock %}

@@ -170,6 +170,31 @@ def dashboard_agendamentos(inicio, fim):
     }
 
 
+def _init_recusa_vacina():
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("alter table public.vaccinations add column if not exists return_declined_at timestamptz")
+            cur.execute("alter table public.vaccinations add column if not exists return_declined_by text")
+            cur.execute("alter table public.vaccinations add column if not exists return_declined_reason text")
+        conn.commit()
+
+
+def recusar_retorno_vacina(vacina_id, usuario="", motivo=""):
+    """Tutor não quer fazer o reforço: o retorno sai da lista, do sininho e dos lembretes."""
+    if not db._uuid_or_none(vacina_id):
+        raise ValueError("Vacina não encontrada.")
+    _init_recusa_vacina()
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""update public.vaccinations
+                              set return_declined_at = now(), return_declined_by = %s, return_declined_reason = %s
+                            where id = %s::uuid""",
+                        (usuario or None, (motivo or "").strip()[:300] or None, vacina_id))
+            if cur.rowcount != 1:
+                raise ValueError("Vacina não encontrada.")
+        conn.commit()
+
+
 def resumo_agendamentos_hoje():
     """Para o card no Dashboard principal."""
     return db._pg_fetchone(
@@ -250,6 +275,14 @@ def criar_conta(dados):
     except ValueError:
         repetir = 1
     ja_paga = dados.get("ja_paga") == "1"
+    # Fornecedor cadastrado: grava o vínculo e usa o nome/categoria dele; senão, avulso (texto livre).
+    forn = get_fornecedor(dados.get("fornecedor_id")) if dados.get("fornecedor_id") else None
+    if forn:
+        dados = dict(dados)
+        dados["fornecedor"] = forn["nome"]
+        dados["categoria"] = (dados.get("categoria") or "").strip() or forn["categoria"]
+    else:
+        _init_fornecedores()
     import uuid
     grupo = str(uuid.uuid4()) if repetir > 1 else None
     with db._pg_conn() as conn:
@@ -257,15 +290,16 @@ def criar_conta(dados):
             for i in range(repetir):
                 cur.execute(
                     """insert into public.payables
-                         (description, category, supplier, amount, due_date, paid_at, payment_method, notes, group_id)
-                       values (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                         (description, category, supplier, amount, due_date, paid_at, payment_method, notes, group_id,
+                          supplier_id)
+                       values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                     (descricao + (f" ({i + 1}/{repetir})" if repetir > 1 else ""),
                      (dados.get("categoria") or "").strip() or None,
                      (dados.get("fornecedor") or "").strip() or None,
                      valor, _somar_meses(venc, i).isoformat(),
                      date.today().isoformat() if (ja_paga and i == 0) else None,
                      (dados.get("forma") or "").strip() or None if (ja_paga and i == 0) else None,
-                     (dados.get("obs") or "").strip() or None, grupo),
+                     (dados.get("obs") or "").strip() or None, grupo, forn["id"] if forn else None),
                 )
         conn.commit()
     return repetir
@@ -368,3 +402,214 @@ def resumo_despesas(inicio, fim, meses):
              from public.payables where to_char(due_date, 'YYYY-MM') = any(%s) group by 1""",
         (list(meses),))}
     return {"total": tot["total"], "pagas": tot["pagas"], "por_mes": por_mes}
+
+
+# ─── Fornecedores ───────────────────────────────────────────────────────────
+# Quem a clínica paga (distribuidora, aluguel, contador, internet...). No "Contas a
+# pagar" escolhe o fornecedor e a categoria, o valor e o vencimento já vêm preenchidos;
+# quem não está cadastrado entra como avulso (texto livre, como antes).
+
+_FORN_PRONTO = False
+
+
+def _init_fornecedores():
+    global _FORN_PRONTO
+    if _FORN_PRONTO:
+        return
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                create table if not exists public.suppliers (
+                    id uuid primary key default gen_random_uuid(),
+                    name text not null,
+                    category text,
+                    document text,
+                    contact_name text,
+                    phone text,
+                    email text,
+                    pix_key text,
+                    default_amount numeric(12,2),
+                    due_day smallint check (due_day between 1 and 31),
+                    notes text,
+                    active boolean not null default true,
+                    created_at timestamptz not null default now(),
+                    updated_at timestamptz not null default now()
+                )
+            """)
+            cur.execute("alter table public.suppliers enable row level security")
+            cur.execute("alter table public.payables add column if not exists supplier_id uuid")
+        conn.commit()
+    _FORN_PRONTO = True
+
+
+def _map_forn(r):
+    return {"id": str(r["id"]), "nome": r["name"], "categoria": r.get("category") or "",
+            "documento": r.get("document") or "", "contato": r.get("contact_name") or "",
+            "celular": r.get("phone") or "", "email": r.get("email") or "", "pix": r.get("pix_key") or "",
+            "valor": r.get("default_amount"),
+            "valor_txt": (f"{r['default_amount']:.2f}".replace(".", ",") if r.get("default_amount") is not None else ""),
+            "dia": r.get("due_day") or "", "obs": r.get("notes") or "", "ativo": r.get("active", True)}
+
+
+def listar_fornecedores(incluir_inativos=False):
+    _init_fornecedores()
+    rows = db._pg_fetchall(
+        "select * from public.suppliers" + ("" if incluir_inativos else " where active") +
+        " order by active desc, lower(name)")
+    lista = [_map_forn(r) for r in rows]
+    if lista:
+        # Quanto já foi pago e o que está em aberto para cada um.
+        tot = {str(r["supplier_id"]): r for r in db._pg_fetchall(
+            """select supplier_id, coalesce(sum(amount) filter (where paid_at is not null), 0) pago,
+                      coalesce(sum(amount) filter (where paid_at is null), 0) aberto, max(due_date) ultima
+                 from public.payables where supplier_id is not null group by 1""")}
+        for f in lista:
+            t = tot.get(f["id"]) or {}
+            f["pago"], f["aberto"], f["ultima"] = t.get("pago") or 0, t.get("aberto") or 0, t.get("ultima")
+    return lista
+
+
+def get_fornecedor(forn_id):
+    if not db._uuid_or_none(forn_id):
+        return None
+    _init_fornecedores()
+    r = db._pg_fetchone("select * from public.suppliers where id = %s::uuid", (forn_id,))
+    return _map_forn(r) if r else None
+
+
+def salvar_fornecedor(dados, forn_id=None):
+    _init_fornecedores()
+    nome = (dados.get("nome") or "").strip()
+    if not nome:
+        raise ValueError("Informe o nome do fornecedor.")
+    valor = None
+    if (dados.get("valor") or "").strip():
+        valor = _valor(dados.get("valor"))
+    dia = None
+    if (dados.get("dia") or "").strip():
+        try:
+            dia = int(dados.get("dia"))
+        except ValueError:
+            dia = 0
+        if not 1 <= dia <= 31:
+            raise ValueError("O dia do vencimento vai de 1 a 31.")
+    vals = (nome[:160], *[(dados.get(k) or "").strip()[:200] or None
+                          for k in ("categoria", "documento", "contato", "celular", "email", "pix")],
+            valor, dia, (dados.get("obs") or "").strip()[:1000] or None)
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            if forn_id and db._uuid_or_none(forn_id):
+                cur.execute("""update public.suppliers set name=%s, category=%s, document=%s, contact_name=%s,
+                                      phone=%s, email=%s, pix_key=%s, default_amount=%s, due_day=%s, notes=%s,
+                                      updated_at=now() where id=%s::uuid""", vals + (forn_id,))
+            else:
+                cur.execute("""insert into public.suppliers (name, category, document, contact_name, phone, email,
+                                      pix_key, default_amount, due_day, notes)
+                               values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""", vals)
+        conn.commit()
+
+
+def alternar_fornecedor(forn_id):
+    _init_fornecedores()
+    if not db._uuid_or_none(forn_id):
+        return
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("update public.suppliers set active = not active, updated_at = now() where id = %s::uuid",
+                        (forn_id,))
+        conn.commit()
+
+
+# ─── Recibo de pagamento (comissão, fornecedor ou avulso) ───────────────────
+
+_UN = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze",
+       "treze", "quatorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove"]
+_DEZ = ["", "", "vinte", "trinta", "quarenta", "cinquenta", "sessenta", "setenta", "oitenta", "noventa"]
+_CEM = ["", "cento", "duzentos", "trezentos", "quatrocentos", "quinhentos", "seiscentos", "setecentos",
+        "oitocentos", "novecentos"]
+
+
+def _ate_mil(n):
+    if n == 0:
+        return ""
+    if n == 100:
+        return "cem"
+    c, r = divmod(n, 100)
+    partes = [_CEM[c]] if c else []
+    if r:
+        if r < 20:
+            partes.append(_UN[r])
+        else:
+            d, u = divmod(r, 10)
+            partes.append(_DEZ[d] + (f" e {_UN[u]}" if u else ""))
+    return " e ".join(partes)
+
+
+def _inteiro_extenso(n):
+    if n == 0:
+        return "zero"
+    grupos, escalas = [], [("", ""), ("mil", "mil"), ("milhão", "milhões"), ("bilhão", "bilhões")]
+    i = 0
+    while n > 0:
+        n, g = divmod(n, 1000)
+        if g:
+            nome = _ate_mil(g)
+            sing, plur = escalas[i]
+            if i == 1:
+                nome = "mil" if g == 1 else f"{nome} mil"
+            elif i > 1:
+                nome = f"{nome} {sing if g == 1 else plur}"
+            grupos.append((g, nome))
+        i += 1
+    grupos.reverse()
+    texto = grupos[0][1]
+    for g, nome in grupos[1:]:
+        texto += (" e " if (g < 100 or g % 100 == 0) else " ") + nome
+    return texto
+
+
+def valor_extenso(valor):
+    """1234.5 → 'mil, duzentos e trinta e quatro reais e cinquenta centavos'."""
+    centavos_tot = int(round(float(valor) * 100))
+    reais, cent = divmod(centavos_tot, 100)
+    partes = []
+    if reais:
+        r = _inteiro_extenso(reais)
+        de = " de" if reais % 1000000 == 0 and reais >= 1000000 else ""
+        partes.append(f"{r}{de} {'real' if reais == 1 else 'reais'}")
+    if cent:
+        partes.append(f"{_inteiro_extenso(cent)} {'centavo' if cent == 1 else 'centavos'}")
+    return " e ".join(partes) or "zero reais"
+
+
+def dados_recibo(conta_id):
+    """Conta paga + quem recebeu (fornecedor cadastrado ou profissional da comissão)."""
+    _init_contas()
+    _init_fornecedores()
+    if not db._uuid_or_none(conta_id):
+        return None
+    c = db._pg_fetchone("select * from public.payables where id = %s::uuid", (conta_id,))
+    if not c:
+        return None
+    rec = {"nome": c.get("supplier") or "", "documento": "", "crmv": "", "tipo": "Fornecedor"}
+    if c.get("supplier_id"):
+        f = db._pg_fetchone("select name, document from public.suppliers where id = %s", (c["supplier_id"],))
+        if f:
+            rec.update(nome=f["name"], documento=f.get("document") or "")
+    # Comissão: o fechamento aponta para esta conta → profissional da Equipe (nome e CRMV)
+    try:
+        p = db._pg_fetchone(
+            """select t.name, t.crmv, t.crmv_uf from public.commission_closings f
+                 join public.team_members t on t.id::text = f.team_member_id::text
+                where f.payable_id = %s limit 1""", (c["id"],))
+    except Exception:
+        p = None
+    if p:
+        rec.update(nome=p["name"], tipo="Profissional",
+                   crmv=(f"CRMV-{p['crmv_uf']} {p['crmv']}" if p.get("crmv") and p.get("crmv_uf") else (p.get("crmv") or "")))
+    return {"id": str(c["id"]), "numero": str(c["id"])[:8].upper(), "descricao": c["description"],
+            "categoria": c.get("category") or "", "valor": float(c["amount"]),
+            "valor_txt": f"{float(c['amount']):,.2f}".replace(",", "X").replace(".", ",").replace("X", "."),
+            "extenso": valor_extenso(c["amount"]), "paga": c.get("paid_at") is not None,
+            "pago_em": c["paid_at"] if c.get("paid_at") else None, "vencimento": c["due_date"],
+            "forma": c.get("payment_method") or "", "obs": c.get("notes") or "", "recebedor": rec}

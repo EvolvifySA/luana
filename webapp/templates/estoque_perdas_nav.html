@@ -1,0 +1,16 @@
+{# Sub-abas de Perdas e baixas. Precisa de S (setor). #}
+{% set ep = request.endpoint %}
+<style>
+  .pb-nav { display: flex; gap: .3rem; flex-wrap: wrap; margin: -.25rem 0 1rem; padding: .3rem; background: var(--soft);
+    border-radius: 12px; border: 1px solid var(--line); }
+  .pb-nav a { display: inline-flex; align-items: center; gap: .35rem; padding: .42rem .8rem; border-radius: 9px;
+    color: var(--ink); font-weight: 600; font-size: .82rem; text-decoration: none; }
+  .pb-nav a:hover { background: var(--card); }
+  .pb-nav a.on { background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.08); color: var(--primary); }
+  @media (max-width: 575.98px) { .pb-nav a { flex: 1 1 auto; justify-content: center; } }
+</style>
+<nav class="pb-nav">
+  <a href="{{ url_for(S.ep_rel) }}" class="{{ 'on' if ep == S.ep_rel }}"><i class="bi bi-graph-down-arrow"></i>Perdas e baixas</a>
+  <a href="{{ url_for(S.ep_lancar) }}" class="{{ 'on' if ep == S.ep_lancar }}"><i class="bi bi-trash3"></i>Lançar perda</a>
+  <a href="{{ url_for(S.ep_inv) }}" class="{{ 'on' if ep == S.ep_inv }}"><i class="bi bi-clipboard-check"></i>Inventário rápido</a>
+</nav>

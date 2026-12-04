@@ -53,8 +53,8 @@
         <h4 class="cli-nome">{{ nome }}</h4>
         {% if cliente %}
         <div class="cli-meta">
-          {% if cliente.cpf %}<span><i class="bi bi-credit-card-2-front me-1"></i>CPF <b>{{ cliente.cpf }}</b></span>{% endif %}
-          {% if cliente.celular or cliente.telefone %}<span><i class="bi bi-telephone me-1"></i><b>{{ cliente.celular or cliente.telefone }}</b></span>{% endif %}
+          {% if cliente.cpf %}<span><i class="bi bi-credit-card-2-front me-1"></i>CPF <b>{{ cliente.cpf|cpf }}</b></span>{% endif %}
+          {% if cliente.celular or cliente.telefone %}<span><i class="bi bi-telephone me-1"></i><b>{{ (cliente.celular or cliente.telefone)|fone }}</b></span>{% endif %}
           {% if cliente.email %}<span><i class="bi bi-envelope me-1"></i><a href="mailto:{{ cliente.email }}">{{ cliente.email }}</a></span>{% endif %}
           {% if cliente.data_cadastro %}<span><i class="bi bi-calendar3 me-1"></i>Cliente desde {{ cliente.data_cadastro }}</span>{% endif %}
         </div>
@@ -108,6 +108,7 @@
       </div>
       <div class="card-body">
         {% if animais %}
+        {% set pacotes_por_pet = pacotes_cliente(id_cliente) if (petshop_liberado and pacotes_cliente is defined) else {} %}
         <div class="d-flex flex-column gap-2">
           {% for animal in animais %}
           {% set aid = animal.get('id_animal') or animal.get('id') or '' %}
@@ -138,6 +139,10 @@
                       {% if animal.get('castrado_label') %}<span>castrado: {{ animal.castrado_label|lower }}</span>{% endif %}
                       {% if animal.get('chip') and animal.chip != 'Não informado' %}<span>chip {{ animal.chip }}</span>{% endif %}
                     </div>
+                    {% for pk in pacotes_por_pet.get(aid, []) %}
+                    <a href="{{ url_for('petshop_pacote', pacote_id=pk.id) }}" class="pill {{ 'pill-red' if pk.situacao == 'vencido' else ('pill-amber' if pk.situacao in ('acabando', 'vencendo') else 'pill-blue') }} mt-1" title="Pacote de banho e tosa">
+                      <i class="bi bi-ticket-perforated"></i>{{ pk.nome }}: {% if pk.situacao == 'vencido' %}{{ pk.restantes }} sessão(ões) sem usar · {{ pk.vence_txt }}{% else %}{{ pk.restantes }} de {{ pk.sessoes }} restante{{ 's' if pk.restantes != 1 }} · {{ pk.vence_txt }}{% endif %}</a>
+                    {% endfor %}
                   </div>
                   <div class="d-flex gap-1">
                     <div class="dropdown">
@@ -148,14 +153,20 @@
                         <li><a class="dropdown-item" href="{{ url_for('novo_ticket', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-receipt me-2"></i>Ticket</a></li>
                         <li><a class="dropdown-item" href="{{ url_for('novo_orcamento', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-file-earmark-text me-2"></i>Orçamento</a></li>
                         <li><a class="dropdown-item" href="{{ url_for('novo_agendamento', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-calendar-plus me-2"></i>Agendamento</a></li>
+                        <li><a class="dropdown-item" href="{{ url_for('laudo_novo', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-file-earmark-medical me-2"></i>Exame com laudo</a></li>
                         <li><hr class="dropdown-divider"></li>
-                        {% if intern %}
+                        {% if not mod.internamento %}
+                        <li><a class="dropdown-item text-muted" href="{{ url_for('plano_upgrade', modulo='internamento') }}"><i class="bi bi-lock-fill me-2"></i>Internar</a></li>
+                        {% elif intern %}
                         <li><a class="dropdown-item" href="{{ url_for('internamento_ver', internacao_id=intern.id) }}"><i class="bi bi-hospital me-2"></i>Ver internação</a></li>
                         {% else %}
                         <li><a class="dropdown-item" href="{{ url_for('internamento_novo', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-hospital me-2"></i>Internar</a></li>
                         {% endif %}
+                        {% if mod.cirurgia %}<li><a class="dropdown-item" href="{{ url_for('cirurgia_nova', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-scissors me-2"></i>Cirurgia</a></li>{% else %}<li><a class="dropdown-item text-muted" href="{{ url_for('plano_upgrade', modulo='cirurgia') }}"><i class="bi bi-lock-fill me-2"></i>Cirurgia</a></li>{% endif %}
+                        {% if mod.cirurgia %}<li><a class="dropdown-item" href="{{ url_for('anestesia_nova', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-clipboard2-pulse me-2"></i>Sedação / ficha anestésica</a></li>{% endif %}
                         {% if petshop_liberado %}
                         <li><a class="dropdown-item" href="{{ url_for('petshop_servico_novo', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-droplet-half me-2"></i>Banho e tosa</a></li>
+                        <li><a class="dropdown-item" href="{{ url_for('petshop_pacote_vender', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-ticket-perforated me-2"></i>Pacote de banho e tosa</a></li>
                         {% endif %}
                       </ul>
                     </div>
@@ -501,12 +512,19 @@
     <span><i class="bi bi-clipboard2-pulse me-2 text-azul"></i>{{ secao_label }}</span>
     {% if secao_ativa == 'consultas' %}
     <a href="{{ url_for('nova_consulta', id_cliente=id_cliente, id_animal=id_animal_ativo) }}" target="_blank" class="btn btn-sm btn-success"><i class="bi bi-plus me-1"></i>Nova consulta</a>
+    {% elif secao_ativa == 'exames' %}
+    <div class="d-flex gap-1 flex-wrap justify-content-end">
+      <a href="{{ url_for('novo_registro', id_cliente=id_cliente, id_animal=id_animal_ativo, tipo=secao_ativa) }}" target="_blank" class="btn btn-sm btn-light-soft"><i class="bi bi-paperclip me-1"></i>Anexar exame</a>
+      <a href="{{ url_for('laudo_novo', id_cliente=id_cliente, id_animal=id_animal_ativo) }}" class="btn btn-sm btn-primary"><i class="bi bi-file-earmark-medical me-1"></i>Novo exame com laudo</a>
+    </div>
     {% else %}
     <a href="{{ url_for('novo_registro', id_cliente=id_cliente, id_animal=id_animal_ativo, tipo=secao_ativa) }}" target="_blank" class="btn btn-sm btn-primary"><i class="bi bi-plus me-1"></i>Adicionar</a>
     {% endif %}
   </div>
   <div class="card-body p-0">
-    {% if registros %}
+    {% if secao_ativa == 'exames' %}
+    {% include "laudo_exames_lista.html" %}
+    {% elif registros %}
     <div class="table-responsive">
       <table class="table mb-0">
         <thead><tr>

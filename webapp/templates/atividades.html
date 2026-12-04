@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Atividades{% endblock %}
+{% block topbar_title %}Atividades{% endblock %}
+{% block topbar_sub %}O que os tutores fizeram no portal e os avisos do sistema, em tempo real{% endblock %}
+
+{% block head %}
+<style>
+  .feed-item { display: flex; gap: .85rem; align-items: flex-start; padding: .9rem 1.1rem; border-bottom: 1px solid var(--line); color: inherit; position: relative; }
+  .feed-item:last-child { border-bottom: none; }
+  .feed-item:hover { background: var(--soft); }
+  .feed-item .ic { width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+    font-size: 1.15rem; flex: none; background: var(--soft); color: var(--muted); }
+  .feed-item.nova { background: rgba(var(--acc-rgb), .07); }
+  .feed-item.nova .ic { background: rgba(var(--acc-rgb), .2); color: var(--primary); }
+  .feed-item.nova::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--acc); }
+  .feed-item .tit { font-weight: 600; font-size: .9rem; color: var(--ink); }
+  .feed-item.lida .tit { font-weight: 500; }
+  .feed-item .det { font-size: .8rem; color: var(--muted); }
+  .feed-item .meta { font-size: .74rem; color: var(--muted); }
+  .feed-item .quando { font-size: .74rem; color: var(--muted); white-space: nowrap; }
+  .filtro-tipo { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .filtro-tipo a { font-size: .78rem; border: 1px solid var(--line); border-radius: 20px; padding: .3rem .7rem; color: var(--ink);
+    display: inline-flex; gap: .35rem; align-items: center; background: var(--card); }
+  .filtro-tipo a.on { border-color: var(--acc); background: rgba(var(--acc-rgb), .16); }
+  .filtro-tipo a .n { font-size: .7rem; color: var(--muted); }
+  .filtro-tipo a .nl { font-size: .66rem; background: var(--acc); color: var(--acc-fg); border-radius: 10px; padding: 0 .4rem; font-weight: 700; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div class="filtro-tipo">
+    <a class="{{ 'on' if not tipo }}" href="{{ url_for('atividades_tela', nao_lidas='1' if so_nao_lidas else None) }}"><i class="bi bi-list-ul"></i>Tudo</a>
+    {% for t in tipos %}
+    <a class="{{ 'on' if tipo == t.tipo }}" href="{{ url_for('atividades_tela', tipo=t.tipo, nao_lidas='1' if so_nao_lidas else None) }}">
+      <i class="bi {{ t.icone }}"></i>{{ t.rotulo }} <span class="n">{{ t.n }}</span>{% if t.nao_lidas %}<span class="nl">{{ t.nao_lidas }}</span>{% endif %}</a>
+    {% endfor %}
+  </div>
+  <div class="d-flex gap-2 align-items-center">
+    <a class="btn btn-sm btn-light-soft {{ 'active' if so_nao_lidas }}" href="{{ url_for('atividades_tela', tipo=tipo or None, nao_lidas=None if so_nao_lidas else '1') }}">
+      <i class="bi bi-{{ 'check2-square' if so_nao_lidas else 'square' }} me-1"></i>Só não lidas</a>
+    {% if n_nao_lidas %}
+    <form method="post" action="{{ url_for('atividades_marcar_lidas') }}">
+      <input type="hidden" name="voltar" value="{{ request.full_path }}">
+      <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-check2-all me-1"></i>Marcar todas como lidas ({{ n_nao_lidas }})</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  {% if itens %}
+  <div>
+    {% for a in itens %}
+    <div class="feed-item {{ 'lida' if a.lida else 'nova' }}">
+      <div class="ic" title="{{ a.rotulo }}"><i class="bi {{ a.icone }}"></i></div>
+      <div class="flex-grow-1" style="min-width:0">
+        <div class="d-flex justify-content-between gap-2">
+          <div class="tit">
+            {% if a.url %}<a class="text-reset" href="{{ url_for('atividade_abrir', atividade_id=a.id) }}">{{ a.titulo }}</a>{% else %}{{ a.titulo }}{% endif %}
+          </div>
+          <span class="quando" title="{{ a.quando_completo }}">{{ a.quando }}</span>
+        </div>
+        {% if a.detalhe %}<div class="det">{{ a.detalhe }}</div>{% endif %}
+        <div class="meta mt-1 d-flex flex-wrap gap-2 align-items-center">
+          <span class="pill pill-gray">{{ a.rotulo }}</span>
+          {% if a.cliente %}<a href="{{ a.url_cliente }}"><i class="bi bi-person"></i> {{ a.cliente }}</a>{% endif %}
+          {% if a.animal %}<span><i class="bi bi-heart"></i> {{ a.animal }}</span>{% endif %}
+          {% if a.origem == 'sistema' %}<span><i class="bi bi-cpu"></i> automático</span>{% endif %}
+          {% if not a.lida %}
+          <form method="post" action="{{ url_for('atividades_marcar_lidas') }}" class="ms-auto">
+            <input type="hidden" name="id" value="{{ a.id }}"><input type="hidden" name="voltar" value="{{ request.full_path }}">
+            <button class="btn btn-xs btn-light-soft" type="submit" title="Marcar como lida"><i class="bi bi-check2"></i> Lida</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% if tem_mais %}
+  <div class="card-footer text-center">
+    <a class="btn btn-sm btn-light-soft" href="{{ url_for('atividades_tela', tipo=tipo or None, nao_lidas='1' if so_nao_lidas else None, limite=limite + 50) }}">Carregar mais</a>
+  </div>
+  {% endif %}
+  {% else %}
+  <div class="empty-state"><i class="bi bi-inbox"></i>
+    {% if so_nao_lidas %}Tudo lido por aqui.{% else %}Nenhuma atividade ainda. Quando um tutor pedir consulta, hotel ou banho pelo portal, aparece aqui.{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

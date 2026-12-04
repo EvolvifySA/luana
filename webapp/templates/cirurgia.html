@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Bloco cirúrgico{% endblock %}
+{% block topbar_title %}Bloco cirúrgico{% endblock %}
+{% block topbar_sub %}Agenda cirúrgica, quem está no bloco agora e como foi cada cirurgia{% endblock %}
+
+{% block head %}
+<style>
+  .quadro { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; }
+  @media (max-width: 1199px) { .quadro { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 575px) { .quadro { grid-template-columns: 1fr; } }
+  .coluna { background: var(--soft); border-radius: 16px; padding: .7rem; min-height: 120px; }
+  .coluna-tit { display: flex; align-items: center; gap: .45rem; font-weight: 700; font-size: .8rem; text-transform: uppercase;
+    letter-spacing: .05em; color: var(--muted); margin: 0 .2rem .6rem; }
+  .coluna-tit .n { margin-left: auto; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 0 .5rem; color: var(--ink); }
+  .cx { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: .7rem .8rem; color: var(--ink);
+    margin-bottom: .55rem; transition: border-color .15s, transform .15s; }
+  .cx:hover { border-color: var(--acc); transform: translateY(-1px); color: var(--ink); }
+  .cx.cirurgia { border-left: 4px solid #dc2626; }
+  .cx.recuperacao { border-left: 4px solid var(--acc); }
+  .cx.preop { border-left: 4px solid #d97706; }
+  .cx-pet { font-family: Sora, Inter, sans-serif; font-weight: 600; text-transform: capitalize; }
+  .cx-proc { font-size: .8rem; }
+  .cx-meta { font-size: .72rem; color: var(--muted); }
+  .cx .crono { font-family: Sora, Inter, sans-serif; font-weight: 600; font-variant-numeric: tabular-nums; color: #dc2626; }
+  .vazio { font-size: .78rem; color: var(--muted); text-align: center; padding: .8rem .3rem; }
+  .hora-big { font-family: Sora, Inter, sans-serif; font-weight: 600; font-size: .95rem; font-variant-numeric: tabular-nums; }
+  .urg { color: #dc2626; font-weight: 700; font-size: .68rem; text-transform: uppercase; letter-spacing: .04em; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-3">
+    <div class="stat"><div class="top"><div><div class="lbl">Cirurgias em {{ p.mes.nome }}</div><div class="num text-azul">{{ p.mes.total }}</div></div>
+      <div class="ico ico-azul"><i class="bi bi-scissors"></i></div></div>
+      <div class="foot"><i class="bi bi-check2-circle"></i>{{ p.mes.feitas }} finalizada{{ 's' if p.mes.feitas != 1 }}{% if p.mes.canceladas %} · {{ p.mes.canceladas }} cancelada{{ 's' if p.mes.canceladas != 1 }}{% endif %}</div></div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="stat"><div class="top"><div><div class="lbl">Tempo cirúrgico médio</div><div class="num" style="font-size:1.6rem">{{ p.mes.media }}</div></div>
+      <div class="ico ico-ciano"><i class="bi bi-stopwatch"></i></div></div>
+      <div class="foot"><i class="bi bi-moon-stars"></i>{% if p.mes.media_anest %}anestesia média {{ p.mes.media_anest }}{% else %}da incisão ao fim da cirurgia{% endif %}</div></div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="stat"><div class="top"><div><div class="lbl">Intercorrências</div><div class="num {{ 'text-danger' if p.mes.intercorrencias }}">{{ p.mes.intercorrencias }}</div></div>
+      <div class="ico {{ 'ico-red' if p.mes.intercorrencias else 'ico-verde' }}"><i class="bi bi-exclamation-triangle"></i></div></div>
+      <div class="foot">{% if p.mes.feitas %}em {{ p.mes.feitas }} cirurgia{{ 's' if p.mes.feitas != 1 }} finalizada{{ 's' if p.mes.feitas != 1 }} no mês{% else %}nenhuma cirurgia finalizada no mês{% endif %}</div></div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="stat"><div class="top"><div><div class="lbl">No bloco agora</div><div class="num {{ 'text-danger' if p.andamento }}">{{ p.andamento|length }}</div></div>
+      <div class="ico ico-red"><i class="bi bi-heart-pulse"></i></div></div>
+      <div class="foot"><i class="bi bi-cash-coin"></i>R$ {{ p.mes.faturado }} em cirurgias finalizadas no mês</div></div>
+  </div>
+</div>
+
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+  <div class="fw-semibold"><i class="bi bi-calendar-day me-1 text-azul"></i>Hoje e em andamento</div>
+  <span class="flex-grow-1"></span>
+  <a href="{{ url_for('cirurgia_nova') }}" class="btn btn-success"><i class="bi bi-plus-lg me-1"></i>Nova cirurgia</a>
+</div>
+
+{% if p.atrasadas %}
+<div class="alert alert-warning py-2 small">
+  <i class="bi bi-exclamation-triangle-fill me-1"></i><strong>{{ p.atrasadas|length }} cirurgia{{ 's' if p.atrasadas|length > 1 }} de dias anteriores ainda {{ 'estão' if p.atrasadas|length > 1 else 'está' }} como agendada{{ 's' if p.atrasadas|length > 1 }}:</strong>
+  {% for c in p.atrasadas %}<a href="{{ url_for('cirurgia_ver', caso_id=c.id) }}" class="text-capitalize">{{ c.pet|lower }}</a> ({{ c.previsto_dia }}){{ ', ' if not loop.last }}{% endfor %}.
+  Abra para iniciar, remarcar ou cancelar.
+</div>
+{% endif %}
+
+<div class="quadro mb-4">
+  {% for col in p.colunas %}
+  <div class="coluna">
+    <div class="coluna-tit"><i class="bi {{ col.icone }}"></i>{{ 'Agendadas hoje' if col.status == 'agendada' else col.rotulo }}<span class="n">{{ col.casos|length }}</span></div>
+    {% for c in col.casos %}
+    <a href="{{ url_for('cirurgia_ver', caso_id=c.id) }}" class="cx {{ c.status }}">
+      <div class="d-flex align-items-start gap-2">
+        <div class="flex-grow-1" style="min-width:0">
+          {% if c.urgente %}<div class="urg"><i class="bi bi-lightning-fill"></i> Urgência</div>{% endif %}
+          <div class="cx-pet text-truncate">{{ c.pet|lower }}</div>
+          <div class="cx-proc text-truncate">{{ c.procedimento }}</div>
+        </div>
+        <span class="hora-big">{{ c.previsto_hora }}</span>
+      </div>
+      <div class="cx-meta mt-1 d-flex flex-wrap gap-1 align-items-center">
+        {% if c.sala %}<span class="pill pill-gray"><i class="bi bi-door-closed"></i>{{ c.sala }}</span>{% endif %}
+        {% if c.asa_curto %}<span class="pill pill-soft">{{ c.asa_curto }}</span>{% endif %}
+        {% if c.cirurgioes %}<span class="text-truncate"><i class="bi bi-person-badge me-1"></i>{{ c.cirurgioes.split(',')[0] }}</span>{% endif %}
+      </div>
+      {% if c.status == 'cirurgia' and c.seg_cirurgia is not none %}
+      <div class="mt-1 small"><i class="bi bi-scissors me-1"></i>cirurgia <span class="crono" data-seg="{{ c.seg_cirurgia }}" data-rodando="{{ 1 if c.rodando_cirurgia else 0 }}">{{ c.tempo_cirurgia }}</span></div>
+      {% elif c.ativo and c.seg_anestesia is not none %}
+      <div class="mt-1 small"><i class="bi bi-moon-stars me-1"></i>anestesia <span class="crono" data-seg="{{ c.seg_anestesia }}" data-rodando="{{ 1 if c.rodando_anestesia else 0 }}">{{ c.tempo_anestesia }}</span></div>
+      {% elif c.status == 'preop' %}
+      <div class="mt-1 cx-meta">{% if c.termo_assinado %}<i class="bi bi-pen-fill text-success me-1"></i>termo assinado{% else %}<i class="bi bi-pen me-1 text-warning"></i>termo pendente{% endif %}</div>
+      {% endif %}
+    </a>
+    {% else %}
+    <div class="vazio">{{ 'Nenhuma cirurgia marcada para hoje.' if col.status == 'agendada' else 'Ninguém nesta etapa.' }}</div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi bi-calendar-week me-2 text-azul"></i>Próximas cirurgias <span class="text-muted fw-normal">(30 dias)</span></div>
+      <div class="card-body p-0">
+        {% if p.proximas %}
+        <div class="table-responsive"><table class="table mb-0">
+          <thead><tr><th>Quando</th><th>Animal</th><th>Procedimento</th><th></th></tr></thead>
+          <tbody>
+          {% for c in p.proximas %}
+          <tr style="cursor:pointer" onclick="location.href='{{ url_for('cirurgia_ver', caso_id=c.id) }}'">
+            <td class="small text-nowrap"><span class="text-muted">{{ c.dia_semana }}</span> {{ c.previsto_dia }}<div class="fw-semibold">{{ c.previsto_hora }}</div></td>
+            <td><a class="fw-semibold text-reset text-capitalize" href="{{ url_for('cirurgia_ver', caso_id=c.id) }}">{{ c.pet|lower }}</a>
+              <div class="text-muted" style="font-size:.74rem">{{ c.tutor }}</div></td>
+            <td class="small">{{ c.procedimento }}{% if c.sala %}<div class="text-muted" style="font-size:.72rem">{{ c.sala }}</div>{% endif %}</td>
+            <td class="text-end">{% if c.urgente %}<span class="pill pill-red">Urgência</span>{% endif %}
+              {% if c.termo_assinado %}<span class="pill pill-green" title="Termo assinado"><i class="bi bi-pen-fill"></i></span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table></div>
+        {% else %}
+        <div class="empty-state py-4"><i class="bi bi-calendar"></i>Nenhuma cirurgia agendada para os próximos dias.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi bi-clock-history me-2 text-azul"></i>Finalizadas e canceladas recentes</div>
+      <div class="card-body p-0">
+        {% if p.recentes %}
+        <div class="table-responsive"><table class="table mb-0">
+          <thead><tr><th>Animal</th><th>Procedimento</th><th>Tempo</th><th></th><th></th></tr></thead>
+          <tbody>
+          {% for c in p.recentes %}
+          <tr style="cursor:pointer" onclick="location.href='{{ url_for('cirurgia_ver', caso_id=c.id) }}'">
+            <td><a class="fw-semibold text-reset text-capitalize" href="{{ url_for('cirurgia_ver', caso_id=c.id) }}">{{ c.pet|lower }}</a>
+              <div class="text-muted" style="font-size:.74rem">{{ c.finalizado_em or c.previsto }}</div></td>
+            <td class="small">{{ c.procedimento }}{% if c.intercorrencias %}<div class="text-danger" style="font-size:.72rem"><i class="bi bi-exclamation-triangle me-1"></i>intercorrência</div>{% endif %}</td>
+            <td class="small text-nowrap">{{ c.tempo_cirurgia or '—' }}</td>
+            <td>{% if c.cancelado %}<span class="pill pill-gray">Cancelada</span>{% else %}<span class="pill {{ c.destino_classe or 'pill-green' }}">{{ c.destino_rotulo or 'Alta' }}</span>{% endif %}</td>
+            <td class="text-end">{% if c.finalizado %}<a href="{{ url_for('cirurgia_relatorio', caso_id=c.id) }}" target="_blank" class="btn btn-xs btn-light-soft" title="Relatório em PDF" onclick="event.stopPropagation()"><i class="bi bi-file-earmark-pdf"></i></a>{% endif %}</td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table></div>
+        {% else %}
+        <div class="empty-state py-4"><i class="bi bi-scissors"></i>Nenhuma cirurgia finalizada ainda.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}{% include "_cronometro.html" %}{% endblock %}

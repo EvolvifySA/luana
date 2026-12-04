@@ -1,0 +1,31 @@
+{% extends "portal_base.html" %}
+{% block title %}Banho e tosa agendado{% endblock %}
+
+{% block topo_acao %}<a href="{{ url_for('portal_inicio') }}"><i class="bi bi-arrow-left"></i> Meus animais</a>{% endblock %}
+{% block cabecalho %}<h1>{{ 'Pedido enviado' if s.pendente else 'Horário reservado' }}</h1>{% endblock %}
+
+{% block conteudo %}
+<div class="card" style="text-align:center;padding:1.6rem 1.2rem">
+  <i class="bi bi-check-circle-fill" style="font-size:3rem;color:var(--green)"></i>
+  {% if s.status == 'cancelado' %}
+  <h2 style="justify-content:center;font-size:1.25rem;margin:.6rem 0 .4rem">Este agendamento foi cancelado</h2>
+  {% elif s.pendente %}
+  <h2 style="justify-content:center;font-size:1.25rem;margin:.6rem 0 .4rem">Pedido enviado à equipe!</h2>
+  <p class="muted" style="margin:0">O horário ficou reservado e a equipe vai confirmar o banho/tosa do(a) <b>{{ s.pet|title }}</b>.</p>
+  {% else %}
+  <h2 style="justify-content:center;font-size:1.25rem;margin:.6rem 0 .4rem">Banho e tosa agendado!</h2>
+  <p class="muted" style="margin:0">Esperamos o(a) <b>{{ s.pet|title }}</b> no horário marcado.</p>
+  {% endif %}
+  <ul class="lista" style="text-align:left;margin-top:1.1rem">
+    <li><span class="muted">Dia</span><b>{{ s.data }} ({{ s.dia_semana }})</b></li>
+    <li><span class="muted">Horário</span><b>{{ s.hora }}</b></li>
+    <li><span class="muted">Serviços</span><b style="text-align:right">{{ s.servicos|join(', ') }}</b></li>
+    {% if s.pacote_id and s.status != 'cancelado' %}<li><span class="muted">Pacote</span><b style="text-align:right"><i class="bi bi-ticket-perforated"></i> Descontado do seu pacote</b></li>{% endif %}
+    {% if s.obs %}<li><span class="muted">Observação</span><span style="text-align:right">{{ s.obs }}</span></li>{% endif %}
+  </ul>
+  {% if link_whatsapp %}
+  <a class="btn" href="{{ link_whatsapp }}" style="background:#25d366 !important"><i class="bi bi-whatsapp"></i> Avisar a clínica pelo WhatsApp</a>
+  {% endif %}
+  <a href="{{ url_for('portal_banho') }}" style="display:inline-block;margin-top:1rem">Ver meus agendamentos</a>
+</div>
+{% endblock %}

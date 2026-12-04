@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Simulação — Automações{% endblock %}
+{% block topbar_title %}Simulação das automações{% endblock %}
+{% block topbar_sub %}O que seria enviado agora ({{ res.agora.strftime('%d/%m/%Y %H:%M') }}). Nada foi enviado nem gravado.{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+  <a class="breadcrumb-mini" href="{{ url_for('automacoes') }}"><i class="bi bi-arrow-left"></i> Automações</a>
+  <div class="d-flex gap-2">
+    <span class="pill pill-blue"><i class="bi bi-eye"></i>{{ res.totais.candidatos }} lembrete(s) seriam gerados</span>
+  </div>
+</div>
+
+<div class="alert alert-info" style="font-size:.84rem">
+  <i class="bi bi-info-circle me-1"></i>A simulação mostra também as automações desligadas e ignora o horário de início,
+  para você conferir os textos. Lembretes que já foram enviados (ou já estão na fila) não aparecem de novo.
+</div>
+
+{% for a in res.automacoes %}
+<div class="card mb-3">
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span><i class="bi {{ a.icone }} me-2 text-azul"></i>{{ a.nome }}
+      {% if a.ativo %}<span class="pill pill-green ms-1">Ligada</span>{% else %}<span class="pill pill-gray ms-1">Desligada</span>{% endif %}
+    </span>
+    <span class="text-muted" style="font-size:.8rem">{{ canais[a.canal].curto }} · {{ a.itens|length }} lembrete(s)</span>
+  </div>
+  {% if a.motivo %}<div class="px-3 pt-2 text-muted" style="font-size:.78rem"><i class="bi bi-info-circle me-1"></i>{{ a.motivo }}</div>{% endif %}
+  {% if a.itens %}
+  <div class="table-responsive">
+    <table class="table mb-0">
+      <thead><tr><th>Para</th><th>Canal</th><th>Referente a</th><th>Mensagem</th></tr></thead>
+      <tbody>
+      {% for i in a.itens %}
+        <tr>
+          <td style="min-width:160px">
+            {% if i.id_cliente %}<a href="{{ url_for('cliente', id_cliente=i.id_cliente) }}">{{ i.destino }}</a>{% else %}{{ i.destino }}{% endif %}
+            <div class="text-muted" style="font-size:.74rem">{{ i.contato }}</div>
+          </td>
+          <td style="min-width:130px">
+            {% if i.canal %}<span class="pill pill-soft">{{ canais[i.canal].curto if i.canal in canais else i.canal }}</span>
+            {% else %}<span class="pill pill-gray">Sem contato</span>{% endif %}
+            {% if i.nota %}<div class="text-muted" style="font-size:.72rem">{{ i.nota }}</div>{% endif %}
+          </td>
+          <td>{{ i.ref }}</td>
+          <td style="font-size:.82rem">
+            {% if i.canal in ('email', 'email_equipe') and i.assunto %}<div class="fw-semibold">{{ i.assunto }}</div>{% endif %}
+            <div style="white-space:pre-line">{{ i.texto }}</div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% elif not a.motivo %}
+  <div class="card-body text-muted" style="font-size:.84rem">Nada para enviar agora.</div>
+  {% endif %}
+</div>
+{% endfor %}
+{% endblock %}

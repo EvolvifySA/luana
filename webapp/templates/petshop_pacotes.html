@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Pacotes de banho e tosa · Acesso Pet{% endblock %}
+{% block topbar_title %}Pacotes de banho e tosa{% endblock %}
+{% block topbar_sub %}Saldo, validade e renovação de todos os pacotes{% endblock %}
+
+{% block head %}
+<style>
+  .pk-filtros { display: flex; gap: .35rem; flex-wrap: wrap; }
+  .pk-filtros a { padding: .3rem .7rem; border-radius: 99px; border: 1px solid var(--line); font-size: .78rem; font-weight: 600;
+    color: var(--ink); background: var(--card); white-space: nowrap; }
+  .pk-filtros a.on { background: var(--acc); border-color: var(--acc); color: var(--acc-fg); }
+  .pk-filtros a .n { opacity: .7; margin-left: .2rem; }
+  .pk-linha { display: flex; align-items: center; gap: .9rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .pk-linha:last-child { border-bottom: 0; }
+  .pk-pet { flex: 1 1 220px; min-width: 0; }
+  .pk-saldo { flex: 0 1 230px; min-width: 170px; }
+  .pk-barra { display: flex; gap: 3px; margin-top: .3rem; }
+  .pk-barra span { flex: 1; height: 8px; border-radius: 4px; background: var(--soft); border: 1px solid var(--line); }
+  .pk-barra span.ok { background: var(--primary); border-color: var(--primary); }
+  .pk-acoes { display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; }
+  .pk-busca { max-width: 320px; }
+  @media (max-width: 575px) { .pk-busca { max-width: none; flex: 1 1 100%; } .pk-saldo { flex: 1 1 100%; } }
+</style>
+{% endblock %}
+
+{% block content %}
+{% include "_petshop_abas.html" %}
+
+{% set r = d.resumo %}
+<div class="row g-3 mb-3">
+  {% for lbl, num, ico, icls, rodape, f in [
+      ('Pacotes ativos', r.ativos, 'bi-ticket-perforated', 'ico-azul', r.sessoes_abertas ~ ' sessões a usar', 'ativos'),
+      ('Acabando', r.acabando, 'bi-hourglass-bottom', 'ico-amber', 'só 1 sessão restante', 'acabando'),
+      ('Vencendo', r.vencendo, 'bi-calendar-event', 'ico-amber', 'nos próximos ' ~ dias_vencendo ~ ' dias', 'vencendo'),
+      ('Vencidos com saldo', r.vencidos, 'bi-calendar-x', 'ico-red', 'sessões não usadas', 'vencidos')] %}
+  <div class="col-xl col-md-4 col-6">
+    <a href="{{ url_for('petshop_pacotes', filtro=f) }}" class="text-reset text-decoration-none">
+    <div class="stat"><div class="top">
+      <div><div class="lbl">{{ lbl }}</div><div class="num">{{ num }}</div></div>
+      <div class="ico {{ icls }}"><i class="bi {{ ico }}"></i></div>
+    </div><div class="foot">{{ rodape }}</div></div></a>
+  </div>
+  {% endfor %}
+  <div class="col-xl col-md-4 col-12">
+    <div class="stat"><div class="top">
+      <div><div class="lbl">Receita de pacotes no mês</div><div class="num text-success">R$ {{ r.mes_vendido|brl }}</div></div>
+      <div class="ico ico-verde"><i class="bi bi-cash-stack"></i></div>
+    </div><div class="foot">{{ r.mes_n }} vendido{{ 's' if r.mes_n != 1 }} · R$ {{ r.mes_recebido|brl }} recebido</div></div>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+    <form method="get" class="d-flex gap-2 m-0 pk-busca">
+      <input type="hidden" name="filtro" value="{{ filtro }}">
+      <input name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Buscar pet, tutor ou telefone" aria-label="Buscar">
+      <button class="btn btn-sm btn-light-soft" aria-label="Buscar"><i class="bi bi-search"></i></button>
+    </form>
+    <a href="{{ url_for('petshop_pacote_modelos') }}" class="btn btn-sm btn-light-soft ms-auto"><i class="bi bi-sliders me-1"></i>Modelos de pacote</a>
+    <a href="{{ url_for('petshop_pacote_vender') }}" class="btn btn-sm btn-success"><i class="bi bi-plus-lg me-1"></i>Vender pacote</a>
+  </div>
+  <div class="card-body pt-0 pb-2">
+    <div class="pk-filtros">
+      {% for k, lbl in filtros %}
+      <a href="{{ url_for('petshop_pacotes', filtro=k, q=q or None) }}" class="{{ 'on' if filtro == k }}">{{ lbl }}</a>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+{% if not modelos %}
+<div class="card mb-3" style="border-color:var(--primary)">
+  <div class="card-body d-flex align-items-center gap-3 flex-wrap">
+    <i class="bi bi-lightbulb text-azul" style="font-size:1.4rem"></i>
+    <div class="flex-grow-1">Comece criando os modelos de pacote que a clínica vende, por exemplo “4 banhos/mês P”.</div>
+    <a href="{{ url_for('petshop_pacote_modelos') }}" class="btn btn-sm btn-primary">Criar modelo</a>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-ticket-perforated me-2 text-azul"></i>{{ dict(filtros)[filtro] }}{% if q %} · “{{ q }}”{% endif %}</span>
+    <span class="pill pill-gray">{{ d.lista|length }}</span>
+  </div>
+  <div class="card-body p-0">
+    {% for p in d.lista %}
+    <div class="pk-linha {{ 'opacity-50' if p.situacao == 'cancelado' }}">
+      <div class="pk-pet">
+        <div class="fw-semibold">
+          <a href="{{ url_for('petshop_pacote', pacote_id=p.id) }}" class="text-reset">{{ p.pet|title }}</a>
+          {% if p.tutor %}<span class="text-muted fw-normal">· {{ p.tutor }}</span>{% endif %}
+        </div>
+        <div class="small text-muted">{{ p.nome }} · {{ p.servicos|join(', ') }}</div>
+      </div>
+      <div class="pk-saldo">
+        <div class="small"><strong>{{ p.restantes }} de {{ p.sessoes }}</strong> restante{{ 's' if p.restantes != 1 }} · <span class="{{ 'text-danger' if p.dias_para_vencer < 0 else ('text-warning' if p.dias_para_vencer <= dias_vencendo) }}">{{ p.vence_txt }}</span></div>
+        <div class="pk-barra" aria-hidden="true">{% for i in range(p.sessoes if p.sessoes <= 12 else 12) %}<span class="{{ 'ok' if i < (p.restantes if p.sessoes <= 12 else (p.restantes * 12 / p.sessoes)|round|int) }}"></span>{% endfor %}</div>
+      </div>
+      <div class="d-flex flex-column align-items-start gap-1" style="min-width:120px">
+        <span class="pill {{ p.situacao_classe }}">{{ p.situacao_rotulo }}</span>
+        <span class="pill {{ p.pagamento_classe }}">{{ p.pagamento }}{% if p.forma %} · {{ p.forma }}{% endif %}</span>
+      </div>
+      <div class="pk-acoes">
+        {% if p.zap and p.situacao in ('acabando', 'vencendo', 'vencido', 'esgotado') %}
+        <a class="btn btn-xs" style="background:#25d366;color:#fff" href="{{ p.zap }}" target="_blank" rel="noopener" title="Oferecer renovação pelo WhatsApp"><i class="bi bi-whatsapp"></i> Renovar</a>
+        {% elif p.zap %}
+        <a class="btn btn-xs btn-light-soft" href="{{ p.zap }}" target="_blank" rel="noopener" title="WhatsApp do tutor"><i class="bi bi-whatsapp"></i></a>
+        {% endif %}
+        {% if p.id_cliente and p.id_animal and p.modelo_id and p.situacao != 'cancelado' %}
+        <a class="btn btn-xs btn-light-soft" href="{{ url_for('petshop_pacote_vender', id_cliente=p.id_cliente, id_animal=p.id_animal, modelo=p.modelo_id) }}" title="Vender outro pacote igual"><i class="bi bi-arrow-repeat"></i> Vender de novo</a>
+        {% endif %}
+        <a class="btn btn-xs btn-light-soft" href="{{ url_for('petshop_pacote', pacote_id=p.id) }}">Ver</a>
+      </div>
+    </div>
+    {% else %}
+    <div class="empty-state py-4"><i class="bi bi-ticket-perforated"></i>
+      {% if q %}Nenhum pacote encontrado para “{{ q }}”.{% else %}Nenhum pacote neste filtro.{% endif %}
+      <div class="mt-3"><a href="{{ url_for('petshop_pacote_vender') }}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg me-1"></i>Vender pacote</a></div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

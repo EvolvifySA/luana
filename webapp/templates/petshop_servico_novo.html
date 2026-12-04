@@ -46,9 +46,31 @@
         </div>
         <input name="servico_extra" class="form-control mb-3" maxlength="80" placeholder="Outro serviço (opcional), ex.: Tosa na tesoura" value="{{ form.servico_extra or '' }}">
 
+        {% set pacotes_pet = pacotes_utilizaveis(id_animal) if animal and pacotes_utilizaveis is defined else [] %}
+        {% if pacotes_pet %}
+        {% set usar = (form.usar_pacote == '1') if request.method == 'POST' else true %}
+        <div class="sec-label">Pacote</div>
+        <div class="p-3 mb-3" style="border:1px solid var(--primary);border-radius:12px;background:color-mix(in srgb, var(--primary) 6%, transparent)" id="pacoteBox">
+          <div class="form-check form-switch mb-1">
+            <input class="form-check-input" type="checkbox" name="usar_pacote" value="1" id="usarPacote" {{ 'checked' if usar }}>
+            <label class="form-check-label fw-semibold" for="usarPacote">Usar pacote (desconta 1 sessão)</label>
+          </div>
+          {% if pacotes_pet|length > 1 %}
+          <select name="pacote_id" class="form-select form-select-sm mt-2" style="max-width:420px" id="pacoteSel">
+            {% for p in pacotes_pet %}<option value="{{ p.id }}" data-servicos="{{ p.servicos|join('|') }}" {{ 'selected' if form.pacote_id == p.id }}>{{ p.nome }}: {{ p.restantes }} de {{ p.sessoes }} restantes, {{ p.vence_txt }}</option>{% endfor %}
+          </select>
+          {% else %}
+          {% set p = pacotes_pet[0] %}
+          <input type="hidden" name="pacote_id" value="{{ p.id }}" id="pacoteSel" data-servicos="{{ p.servicos|join('|') }}">
+          <div class="small text-muted"><strong class="text-reset">{{ p.nome }}</strong>: {{ p.restantes }} de {{ p.sessoes }} restantes · {{ p.vence_txt }} · inclui {{ p.servicos|join(', ') }}</div>
+          {% endif %}
+          <div class="small text-warning mt-1" id="pacoteAviso" hidden><i class="bi bi-exclamation-triangle"></i> O pacote não inclui nenhum dos serviços marcados.</div>
+        </div>
+        {% endif %}
+
         <div class="sec-label">Valor</div>
         <div class="row g-3 mb-3 align-items-end">
-          <div class="col-6 col-md-4"><label class="form-label">Valor (R$)</label><input name="preco" class="form-control" inputmode="decimal" placeholder="0,00" value="{{ form.preco or '' }}"></div>
+          <div class="col-6 col-md-4"><label class="form-label" id="precoLbl">Valor (R$)</label><input name="preco" class="form-control" inputmode="decimal" placeholder="0,00" value="{{ form.preco or '' }}"></div>
           <div class="col-6 col-md-4">
             <div class="form-check form-switch mb-2">
               <input class="form-check-input" type="checkbox" name="ja_pago" value="1" id="jaPago" {{ 'checked' if form.ja_pago }}>
@@ -79,6 +101,18 @@
   var c = document.getElementById('jaPago'), b = document.getElementById('formaBox');
   function f() { b.style.visibility = c.checked ? 'visible' : 'hidden'; }
   c.addEventListener('change', f); f();
+  // Pacote: o valor passa a ser só o extra (o que o pacote não cobre).
+  var u = document.getElementById('usarPacote');
+  if (!u) return;
+  var lbl = document.getElementById('precoLbl'), sel = document.getElementById('pacoteSel'), aviso = document.getElementById('pacoteAviso');
+  function pac() {
+    lbl.textContent = u.checked ? 'Valor extra fora do pacote (R$)' : 'Valor (R$)';
+    var op = sel.tagName === 'SELECT' ? sel.options[sel.selectedIndex] : sel;
+    var inclui = (op.dataset.servicos || '').split('|');
+    var marcados = Array.prototype.map.call(document.querySelectorAll('input[name="servicos"]:checked'), function (i) { return i.value; });
+    aviso.hidden = !u.checked || marcados.some(function (m) { return inclui.indexOf(m) >= 0; });
+  }
+  document.querySelector('form').addEventListener('change', pac); pac();
 })();
 </script>
 {% endblock %}

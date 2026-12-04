@@ -49,6 +49,7 @@
     </div>
     </a>
   </div>
+  {% if pode is not defined or pode('financeiro') %}
   <div class="col-md-3 col-6">
     <a href="{{ url_for('financeiro', mes=filtro.mes, dia=filtro.dia) }}" class="text-decoration-none text-reset">
     <div class="stat" style="cursor:pointer">
@@ -71,6 +72,7 @@
     </div>
     </a>
   </div>
+  {% endif %}
 </div>
 
 <!-- Atalhos -->
@@ -84,7 +86,8 @@
 
 <div class="row g-3">
   <!-- Gráfico -->
-  <div class="col-lg-7">
+  {% set _ver_fin = pode is not defined or pode('financeiro') %}
+  <div class="col-lg-7 {{ '' if _ver_fin else 'd-none' }}">
     <div class="card h-100">
       <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="bi bi-bar-chart-fill me-2 text-azul"></i>Faturamento — últimos 12 meses</span>
@@ -167,6 +170,12 @@
                   {% if r.id_cliente %}
                   <a href="{{ url_for('cliente', id_cliente=r.id_cliente, animal=r.id_animal, secao='vacinas') }}"
                      class="btn btn-xs btn-light-soft">Ver histórico</a>
+                  <form method="post" action="{{ url_for('retorno_recusado', vacina_id=r.id) }}" class="d-inline"
+                        onsubmit="var m = prompt('O cliente não quer fazer o reforço de {{ r.vacina|e }} do {{ r.animal|e }}.\nMotivo (opcional):', ''); if (m === null) return false; this.motivo.value = m; return true;">
+                    <input type="hidden" name="motivo" value="">
+                    <input type="hidden" name="voltar" value="{{ request.full_path }}">
+                    <button class="btn btn-xs btn-outline-danger" title="O tutor não quer fazer o reforço"><i class="bi bi-x-circle"></i> Cliente não quer fazer</button>
+                  </form>
                   {% endif %}
                 </td>
               </tr>

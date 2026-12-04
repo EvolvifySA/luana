@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Perdas e baixas · {{ S.modulo }} · {{ de|data_br }} a {{ ate|data_br }}</title>
+  <style>
+    @page { size: A4; margin: 12mm; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Arial, Helvetica, sans-serif; font-size: 10.5px; color: #111; background: #fff; }
+    .pagina { max-width: 186mm; margin: 0 auto; }
+    .barra { background: #f0f4f8; padding: 10px 14px; display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .barra button, .barra a { padding: 8px 18px; border: none; border-radius: 6px; font-size: 13px; cursor: pointer; text-decoration: none; color: #fff; font-family: inherit; }
+    h1 { font-size: 16px; margin-bottom: 2px; }
+    .sub { color: #555; margin-bottom: 10px; }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+    .kpis div { border: 1px solid #ccc; border-radius: 6px; padding: 6px 8px; }
+    .kpis span { display: block; font-size: 8.5px; color: #666; text-transform: uppercase; }
+    .kpis b { font-size: 14px; }
+    h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 4px; }
+    table { width: 100%; border-collapse: collapse; }
+    th { background: #f3f4f6; text-align: left; font-size: 8.5px; text-transform: uppercase; padding: 4px 6px; border-bottom: 1px solid #999; }
+    td { padding: 3px 6px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+    .r { text-align: right; white-space: nowrap; }
+    tr { page-break-inside: avoid; }
+    .dois { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .rodape { margin-top: 12px; font-size: 8px; color: #777; text-align: center; }
+    @media print { .barra { display: none; } }
+    @media screen { body { background: #e9ecef; } .pagina { background: #fff; padding: 12mm; margin: 0 auto 20px; box-shadow: 0 2px 10px rgba(0,0,0,.12); } }
+    @media screen and (max-width: 800px) { .pagina { padding: 5mm; } .kpis, .dois { grid-template-columns: 1fr 1fr; } .dois { display: block; } table { font-size: 9.5px; } }
+  </style>
+</head>
+<body>
+<div class="barra">
+  <button onclick="window.print()" style="background:#0d6efd">Imprimir</button>
+  <a href="{{ url_for(S.ep_csv, de=de, ate=ate) }}" style="background:#198754">Baixar CSV</a>
+  <a href="{{ url_for(S.ep_rel, de=de, ate=ate) }}" style="background:#6c757d">Voltar</a>
+</div>
+<div class="pagina">
+  <h1>Perdas e baixas do estoque</h1>
+  <div class="sub">{{ S.modulo }} · período de {{ de|data_br }} a {{ ate|data_br }}</div>
+  <div class="kpis">
+    <div><span>Perdido (custo)</span><b>R$ {{ rel.total_txt }}</b></div>
+    <div><span>Lançamentos</span><b>{{ rel.n }}</b></div>
+    <div><span>Vencidos em estoque</span><b>R$ {{ risco.valor_vencidos_txt }}</b></div>
+    <div><span>Vencem em 30 dias</span><b>R$ {{ risco.valor_vencendo_txt }}</b></div>
+  </div>
+  <div class="dois">
+    <div>
+      <h2>Por motivo</h2>
+      <table><thead><tr><th>Motivo</th><th class="r">Lanç.</th><th class="r">Valor</th><th class="r">%</th></tr></thead><tbody>
+      {% for m in rel.motivos %}<tr><td>{{ m.rotulo }}</td><td class="r">{{ m.n }}</td><td class="r">R$ {{ m.valor_txt }}</td><td class="r">{{ '%.0f'|format(m.pct) }}%</td></tr>
+      {% else %}<tr><td colspan="4">Nenhuma perda no período.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+    <div>
+      <h2>Por mês</h2>
+      <table><thead><tr><th>Mês</th><th class="r">Lanç.</th><th class="r">Valor</th></tr></thead><tbody>
+      {% for m in rel.meses %}<tr><td>{{ m.rotulo }}</td><td class="r">{{ m.n }}</td><td class="r">R$ {{ m.valor_txt }}</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+  <h2>Por produto</h2>
+  <table><thead><tr><th>Produto</th><th class="r">Quantidade</th><th class="r">Valor</th><th>Motivos</th></tr></thead><tbody>
+  {% for p in rel.produtos %}<tr><td>{{ p.nome }}</td><td class="r">{{ p.qtd_txt }} {{ p.unidade }}</td><td class="r">R$ {{ p.valor_txt }}</td><td>{{ p.motivos }}</td></tr>
+  {% else %}<tr><td colspan="4">Nenhuma perda no período.</td></tr>{% endfor %}
+  </tbody></table>
+  {% set lista_risco = risco.vencidos + risco.vencendo %}
+  {% if lista_risco %}
+  <h2>Vencidos e vencendo em 30 dias (estoque atual)</h2>
+  <table><thead><tr><th>Produto</th><th>Validade</th><th class="r">Em estoque</th><th class="r">Valor</th></tr></thead><tbody>
+  {% for p in lista_risco %}<tr><td>{{ p.nome }}{% if p.lote %} (lote {{ p.lote }}){% endif %}</td><td>{{ p.validade_txt }}{{ ' (vencido)' if p.validade == 'vencido' }}</td><td class="r">{{ p.qtd_txt }} {{ p.unidade }}</td><td class="r">{{ ('R$ ' ~ p.valor_txt) if p.valor_txt else '' }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+  <h2>Lançamentos</h2>
+  <table><thead><tr><th>Data</th><th>Produto</th><th>Motivo</th><th class="r">Qtd.</th><th class="r">Valor</th><th>Por</th></tr></thead><tbody>
+  {% for m in rel.lancamentos %}<tr><td style="white-space:nowrap">{{ m.quando }}</td><td>{{ m.produto }}{% if m.obs %}<br><span style="color:#666">{{ m.obs }}</span>{% endif %}</td><td>{{ m.motivo_rotulo }}</td>
+    <td class="r">{{ '+' if m.sobra else '−' }}{{ m.qtd_txt }} {{ m.unidade }}</td><td class="r">{{ ('R$ ' ~ m.valor_txt) if m.valor_txt else '' }}</td><td>{{ m.por }}</td></tr>
+  {% else %}<tr><td colspan="6">Nenhum lançamento.</td></tr>{% endfor %}
+  </tbody></table>
+  <div class="rodape">Valores pelo custo do produto no momento da baixa. Emitido pelo {{ APP_NOME }}.</div>
+</div>
+</body>
+</html>

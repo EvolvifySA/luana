@@ -1020,7 +1020,9 @@ _PG_CONNECT_OPTS = {
     "keepalives_idle": 30,
     "keepalives_interval": 10,
     "keepalives_count": 3,
-    "options": "-c statement_timeout=15000",
+    # Fuso de Brasília na sessão: current_date, now()::date e os horários saem no horário local
+    # (o servidor do banco fica em UTC; às 21h de Brasília já seria "amanhã").
+    "options": f"-c statement_timeout=15000 -c timezone={getattr(config, 'FUSO', 'America/Sao_Paulo')}",
 }
 
 
@@ -1837,12 +1839,17 @@ def buscar_clientes_paginado(q="", limite=50, offset=0):
     params = []
     if q:
         like = f"%{q}%"
-        where_sql = """where lower(coalesce(c.name, '')) like lower(%s)
+        # CPF e celular comparam só os números: acha "709.675.664-79" buscando 70967566479 e vice-versa.
+        digitos = re.sub(r"\D", "", q)
+        like_dig = f"%{digitos}%" if len(digitos) >= 4 else None
+        where_sql = r"""where lower(coalesce(c.name, '')) like lower(%s)
                     or coalesce(c.cpf, '') like %s
+                    or (%s::text is not null and (regexp_replace(coalesce(c.cpf, ''), '\D', '', 'g') like %s
+                        or regexp_replace(coalesce(c.mobile, '') || ' ' || coalesce(c.phone, ''), '\D', '', 'g') like %s))
                     or exists (select 1 from public.animals a
                                 where a.client_id = c.id
                                   and lower(coalesce(a.name, '')) like lower(%s))"""
-        params.extend([like, like, like])
+        params.extend([like, like, like_dig, like_dig, like_dig, like])
 
     with _pg_conn() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
@@ -2221,6 +2228,7 @@ def inserir_registro(dados):
     # "desplularizar" com rstrip('s'): "pesagens" vira "pesagen" (não
     # "pesagem"), o que fazia toda pesagem cair silenciosamente em anotações.
     secao = dados.get("tipo") or ""
+    novo_id = None   # devolvido só para vacinas (baixa no estoque fica ligada a ela)
     with _pg_conn() as conn:
         with conn.cursor() as cur:
             if secao == "consultas":
@@ -2236,9 +2244,11 @@ def inserir_registro(dados):
                     """
                     insert into public.vaccinations (client_id, animal_id, vaccine_name, applied_at, veterinarian, notes, source)
                     values (%s,%s,%s,%s,%s,%s,'manual')
+                    returning id
                     """,
                     (client["id"], animal["id"], dados.get("descricao"), dados.get("data") or None, dados.get("veterinario"), dados.get("observacao")),
                 )
+                novo_id = str(cur.fetchone()[0])
             elif secao == "exames":
                 cur.execute(
                     """
@@ -2272,6 +2282,7 @@ def inserir_registro(dados):
                     (client["id"], animal["id"], dados.get("data") or None, dados.get("descricao"), dados.get("veterinario"), dados.get("observacao")),
                 )
         conn.commit()
+    return novo_id
 
 
 def _consulta_document_path(consulta_id):
@@ -2429,8 +2440,8 @@ def salvar_consulta(dados):
     completed_at = None
     completed_by = dados.get("completed_by") or ""
     if status in {"done", "cancelled"}:
-        from datetime import datetime
-        completed_at = dados.get("completed_at") or datetime.utcnow()
+        from datetime import datetime, timezone
+        completed_at = dados.get("completed_at") or datetime.now(timezone.utc)
 
     payload = _consulta_payload_from_dados(dados, status=status, completed_at=completed_at, completed_by=completed_by)
     payload["source"] = dados.get("source") or "manual"
@@ -3374,10 +3385,16 @@ def ultimos_tickets(limite=15, inicio=None, fim=None):
         return _LEGACY_ultimos_tickets(limite=limite, inicio=inicio, fim=fim)
     rows = _pg_fetchall(
         """
-        select t.*, c.name as client_name, a.name as animal_name
+        select t.*, c.name as client_name, a.name as animal_name, itens.descricao, itens.qtd_itens
           from public.tickets t
           join public.clients c on c.id = t.client_id
      left join public.animals a on a.id = t.animal_id
+     left join lateral (
+            select string_agg(x.description, ' · ' order by x.created_at) filter (where x.rn <= 3) as descricao,
+                   count(*) as qtd_itens
+              from (select description, created_at, row_number() over (order by created_at) as rn
+                      from public.ticket_items where ticket_id = t.id) x
+          ) itens on true
          where t.record_type = 'ticket'
            and (%s::date is null or t.ticket_date >= %s::date)
            and (%s::date is null or t.ticket_date <= %s::date)
@@ -3396,12 +3413,31 @@ def ultimos_tickets(limite=15, inicio=None, fim=None):
             "forma_pagamento": r.get("payment_method") or "",
             "cliente": r.get("client_name") or "",
             "animal": r.get("animal_name") or "",
-            "numero": str(r["id"]),
+            "numero": _numero_ticket(r),
             "id_cliente": str(r["client_id"]),
-            "origem": "postgres",
+            "descricao": (r.get("descricao") or "") + (f" +{r['qtd_itens'] - 3}" if (r.get("qtd_itens") or 0) > 3 else ""),
+            "origem": _origem_ticket(r),
         }
         for r in rows
     ]
+
+
+def _numero_ticket(r):
+    """Número curto e legível: o do sistema antigo (importados) ou os 8 primeiros caracteres."""
+    legado = r.get("legacy_ticket_id") or ""
+    return str(legado) if legado else str(r["id"])[:8].upper()
+
+
+def _origem_ticket(r):
+    """De onde veio o ticket, para o Financeiro mostrar algo que faça sentido."""
+    notas = (r.get("notes") or "").lower()
+    if notas.startswith("hotel"):
+        return "hotel"
+    if "pet shop" in notas or "banho" in notas or "tosa" in notas:
+        return "petshop"
+    if (r.get("source") or "") in ("csv", "import"):
+        return "importado"
+    return "sistema"
 
 
 def dashboard_overview(inicio=None, fim=None):
@@ -3567,6 +3603,7 @@ def get_retornos_vacinas(limit=12):
           join public.clients c on c.id = v.client_id
      left join public.animals a on a.id = v.animal_id
          where coalesce(v.return_attended, false) = false
+           and v.return_declined_at is null
            and coalesce(v.return_at, v.applied_at + interval '1 year')
                between current_date - interval '90 days' and current_date + interval '60 days'
          order by due_date

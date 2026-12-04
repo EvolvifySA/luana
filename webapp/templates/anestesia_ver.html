@@ -1,0 +1,751 @@
+{% extends "base.html" %}
+{% from "cirurgia_graficos_macro.html" import graficos_svg, graficos_css %}
+{% block title %}{{ c.pet|title }} · Ficha anestésica{% if r.numero %} Nº {{ r.numero }}{% endif %}{% endblock %}
+{% block topbar_title %}Ficha anestésica{% if r.numero %} Nº {{ r.numero }}{% endif %}{% endblock %}
+{% block topbar_sub %}{{ c.pet|title }} · {{ c.procedimento }} · {{ c.status_rotulo }}{% endblock %}
+
+{# ─── Macros ─── #}
+{% macro hora(name, value='', ph='hh:mm') %}
+<div class="input-group input-group-sm hora-g">
+  <input type="text" name="{{ name }}" class="form-control hora24" inputmode="numeric" maxlength="5" autocomplete="off"
+         placeholder="{{ ph }}" value="{{ value }}" pattern="([01]?[0-9]|2[0-3]):?[0-5][0-9]" title="Horário em 24h, ex.: 14:30">
+  <button type="button" class="btn btn-light-soft agora-btn" title="Usar o horário de agora">agora</button>
+</div>
+{% endmacro %}
+
+{% macro chips(name, opcoes, atual, pref) %}
+<div class="chips d-flex flex-wrap gap-1">
+  {% for o in opcoes %}
+  <input type="radio" class="btn-check" name="{{ name }}" id="{{ pref }}{{ loop.index }}" value="{{ o }}" {{ 'checked' if atual == o }}>
+  <label class="btn btn-sm btn-light-soft" for="{{ pref }}{{ loop.index }}">{{ o }}</label>
+  {% endfor %}
+  <input type="radio" class="btn-check" name="{{ name }}" id="{{ pref }}0" value="" {{ 'checked' if not atual }}>
+  <label class="btn btn-sm btn-link text-muted px-1" for="{{ pref }}0" title="Deixar em branco">—</label>
+</div>
+{% endmacro %}
+
+{% macro sn(name, atual, pref) %}
+<div class="d-flex gap-1">
+  <input type="radio" class="btn-check" name="{{ name }}" id="{{ pref }}S" value="S" {{ 'checked' if atual == 'S' }}><label class="btn btn-sm btn-light-soft px-3" for="{{ pref }}S">Sim</label>
+  <input type="radio" class="btn-check" name="{{ name }}" id="{{ pref }}N" value="N" {{ 'checked' if atual == 'N' }}><label class="btn btn-sm btn-light-soft px-3" for="{{ pref }}N">Não</label>
+  <input type="radio" class="btn-check" name="{{ name }}" id="{{ pref }}X" value="" {{ 'checked' if not atual }}><label class="btn btn-sm btn-link text-muted px-1" for="{{ pref }}X" title="Deixar em branco">—</label>
+</div>
+{% endmacro %}
+
+{% macro tabela_farmacos(lista, ancora) %}
+{% if lista %}
+<div class="table-responsive"><table class="table table-sm mb-0 align-middle farm-tab">
+  <thead><tr><th style="width:56px">Hora</th><th>Fármaco</th><th>Dose</th><th>Via</th><th class="d-none d-md-table-cell">Por</th><th></th></tr></thead>
+  <tbody>
+  {% for i in lista %}
+  <tr>
+    <td class="fw-semibold">{{ i.hora }}</td>
+    <td><strong>{{ i.nome }}</strong>
+      <div class="text-muted" style="font-size:.7rem">{% if ancora == 'trans' %}{{ i.rotulo }}{% endif %}{% if i.estoque %}{{ ' · ' if ancora == 'trans' }}<i class="bi bi-box-seam"></i> {{ i.estoque }}{% endif %}{% if i.obs %} · {{ i.obs }}{% endif %}</div></td>
+    <td class="small">{% if i.volume_ml %}<span class="fw-semibold">{{ i.volume_ml }} ml{{ '/h' if i.dose_unidade.endswith('/h') }}</span><div class="text-muted" style="font-size:.7rem">{{ i.dose_valor }} {{ i.dose_unidade }}{% if i.total_mg %} · {{ i.total_mg }} mg{{ '/h' if i.dose_unidade.endswith('/h') }}{% endif %}{% if i.conc %} · {{ i.conc }} mg/ml{% endif %}</div>{% else %}{{ i.dose or '—' }}{% endif %}</td>
+    <td class="small">{{ i.via or '—' }}</td>
+    <td class="small d-none d-md-table-cell">{{ i.por or '—' }}</td>
+    <td class="text-end">
+      <form method="post" action="{{ url_for('anestesia_farmaco_apagar', item_id=i.id) }}" onsubmit="return confirm('Apagar este lançamento?{{ ' A baixa do estoque será devolvida.' if i.estoque }}')">
+        <input type="hidden" name="ancora" value="{{ ancora }}">
+        <button class="btn btn-xs btn-link text-danger p-0" title="Apagar"><i class="bi bi-trash"></i></button></form></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<div class="text-muted small">Nenhum fármaco lançado.</div>
+{% endif %}
+{% endmacro %}
+
+{% macro form_farmaco(etapa, hora_padrao, titulo='Lançar fármaco') %}
+<form method="post" action="{{ url_for('anestesia_farmaco', caso_id=c.id, etapa=etapa) }}" class="farm-form sub-form mt-3">
+  <div class="fw-semibold small mb-2"><i class="bi bi-plus-circle me-1 text-azul"></i>{{ titulo }}</div>
+  {% if etapa == 'trans' %}
+  <div class="d-flex flex-wrap gap-1 mb-2">
+    {% for k in tipos_trans if k != 'bloqueio' %}
+    <input type="radio" class="btn-check" name="tipo" id="tt_{{ k }}" value="{{ k }}" {{ 'checked' if loop.first }}>
+    <label class="btn btn-sm btn-light-soft" for="tt_{{ k }}"><i class="bi {{ tipos_itens[k][1] }} me-1"></i>{{ tipos_itens[k][0] }}</label>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="row g-2">
+    <div class="col-12 col-md-4"><label class="form-label">Fármaco *</label>
+      <input name="nome" class="form-control form-control-sm f-nome" list="farmacosL" required maxlength="160" placeholder="ex.: Metadona"></div>
+    <div class="col-7 col-md-3"><label class="form-label">Dose</label>
+      <div class="input-group input-group-sm"><input name="dose_valor" class="form-control f-dose" inputmode="decimal" placeholder="0,3">
+        <select name="unidade" class="form-select f-un" style="max-width:98px">{% for u in unidades %}<option>{{ u }}</option>{% endfor %}</select></div></div>
+    <div class="col-5 col-md-2"><label class="form-label">Conc. <small class="text-muted">mg/ml</small></label>
+      <input name="conc" class="form-control form-control-sm f-conc" inputmode="decimal" placeholder="10"></div>
+    <div class="col-7 col-md-3"><label class="form-label">Via</label>
+      <select name="via" class="form-select form-select-sm"><option value="">—</option>{% for v in vias %}<option {{ 'selected' if (etapa == 'inducao' and v == 'Intravenosa (IV)') or (etapa == 'local' and v == 'Intradérmica / infiltrativa') }}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-5 col-md-3"><label class="form-label">Hora</label>{{ hora('hora', hora_padrao, 'agora') }}</div>
+    <div class="col-12 col-md-9 d-flex align-items-end"><div class="calc-out w-100"><i class="bi bi-calculator me-1"></i><span class="calc-txt">Digite a dose e a concentração: o volume aparece aqui.</span></div></div>
+  </div>
+  <details class="mt-2 mais">
+    <summary class="small text-muted">Estoque, quem aplicou, observação{% if not c.so_anestesia %}, cobrança{% endif %}</summary>
+    <div class="row g-2 mt-1">
+      <div class="col-md-4"><label class="form-label">Quem aplicou</label><input name="por" class="form-control form-control-sm" maxlength="120" list="nomesEquipe" value="{{ equipe.anestesista.nome or usuario }}"></div>
+      <div class="col-md-8"><label class="form-label">Observação / dose em texto</label><input name="obs" class="form-control form-control-sm" maxlength="500" placeholder="ex.: diluído em 10 ml de NaCl 0,9%"></div>
+      {% if estoque %}
+      <div class="col-md-8"><label class="form-label">Saiu do estoque da clínica? <span class="text-muted fw-normal">(dá baixa)</span></label>
+        <select name="produto_id" class="form-select form-select-sm prod-sel">
+          <option value="">Não baixar do estoque</option>
+          {% for p in estoque %}<option value="{{ p.id }}" data-un="{{ p.unidade }}" data-nome="{{ p.nome }}">{{ p.nome }} — {{ p.qtd_txt }} {{ p.unidade }}{% if p.lote %} · lote {{ p.lote }}{% endif %}</option>{% endfor %}
+        </select></div>
+      <div class="col-md-4 prod-qtd" style="display:none"><label class="form-label">Quantidade usada</label>
+        <div class="input-group input-group-sm"><input name="produto_qtd" class="form-control" inputmode="decimal" placeholder="ex.: 1"><span class="input-group-text prod-un">un</span></div></div>
+      {% endif %}
+      {% if not c.so_anestesia %}
+      <div class="col-md-5 d-flex align-items-center"><div class="form-check"><input class="form-check-input cobrar-chk" type="checkbox" name="cobrar" value="1" id="cob_{{ etapa }}">
+        <label class="form-check-label small" for="cob_{{ etapa }}">Cobrar no ticket da cirurgia</label></div></div>
+      <div class="col-md-4 cobrar-val" style="display:none"><div class="input-group input-group-sm"><span class="input-group-text">R$</span><input name="cobrar_valor" class="form-control" inputmode="decimal" placeholder="valor"></div></div>
+      {% endif %}
+    </div>
+  </details>
+  <button class="btn btn-primary btn-sm mt-2"><i class="bi bi-plus-lg me-1"></i>Lançar</button>
+</form>
+{% endmacro %}
+
+{% block head %}
+{{ graficos_css() }}
+<style>
+  .ficha-wrap { max-width: 1080px; }
+  .num-ficha { border: 2px solid var(--ink); border-radius: 12px; padding: .35rem .8rem; text-align: center; line-height: 1.1; }
+  .num-ficha small { display: block; font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .num-ficha b { font-family: Sora, Inter, sans-serif; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+  .passos { display: flex; gap: .35rem; flex-wrap: wrap; }
+  .passo { display: flex; align-items: center; gap: .35rem; font-size: .74rem; font-weight: 600; padding: .28rem .6rem; border-radius: 30px; background: var(--soft); color: var(--muted); }
+  .passo.feito { background: rgba(var(--acc-rgb), .18); color: var(--primary); }
+  .passo.atual { background: var(--acc); color: var(--acc-fg); }
+  .atalhos { position: sticky; top: 64px; z-index: 5; background: var(--bg, var(--card)); padding: .4rem 0; display: flex; gap: .3rem;
+    overflow-x: auto; flex-wrap: nowrap; scrollbar-width: thin; max-width: 100%; }
+  .atalhos .btn { font-size: .76rem; white-space: nowrap; flex-shrink: 0; }
+  .sec-n { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; background: var(--acc); color: var(--acc-fg); font-size: .72rem;
+    font-weight: 700; align-items: center; justify-content: center; margin-right: .45rem; flex-shrink: 0; }
+  .sec-n.extra { background: var(--soft); color: var(--ink); border: 1px solid var(--line); }
+  .card-header .hora-sec { margin-left: auto; font-size: .78rem; color: var(--muted); font-weight: 500; }
+  .sub-form { border: 1px dashed var(--line); border-radius: 12px; padding: .8rem; }
+  .btn-check:checked + .btn-light-soft { background: var(--acc); border-color: var(--acc); color: var(--acc-fg); }
+  .hora-g { max-width: 150px; }
+  .hora-g .agora-btn { font-size: .7rem; }
+  .calc-out { font-size: .8rem; background: var(--soft); border-radius: 10px; padding: .4rem .6rem; min-height: 31px; }
+  .calc-out b { font-variant-numeric: tabular-nums; }
+  .calc-out.aviso { color: #b45309; }
+  .farm-tab td, .farm-tab th { font-size: .8rem; }
+  .farm-tab td:nth-child(3) { min-width: 120px; }
+  .labs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: .5rem; }
+  .lab { border: 1px solid var(--line); border-radius: 10px; padding: .35rem .45rem; }
+  .lab label { font-size: .74rem; font-weight: 700; margin-bottom: .1rem; display: block; }
+  .lab label small { font-weight: 500; color: var(--muted); }
+  .lab input { font-variant-numeric: tabular-nums; }
+  .lab .ref { font-size: .64rem; color: var(--muted); margin-top: .15rem; }
+  .lab.alto, .lab.baixo { border-color: #dc2626; background: rgba(220,38,38,.05); }
+  .lab.alto .ref, .lab.baixo .ref { color: #dc2626; font-weight: 600; }
+  .lab.ok { border-color: rgba(22,163,74,.5); }
+  .crono-box { border: 1px solid var(--line); border-radius: 14px; padding: .45rem .8rem; text-align: center; min-width: 130px; }
+  .crono-box .crono { font-family: Sora, Inter, sans-serif; font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .crono-box.rodando { border-color: #dc2626; background: rgba(220,38,38,.05); }
+  .crono-box.rodando .crono { color: #dc2626; }
+  .crono-box small { font-size: .64rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; }
+  .dados dt { font-size: .66rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .dados dd { margin-bottom: .4rem; font-size: .86rem; }
+  .vit-tab td, .vit-tab th { font-size: .78rem; white-space: nowrap; }
+  .ultimo-reg { font-size: .76rem; border-radius: 20px; padding: .15rem .6rem; background: var(--soft); }
+  .ultimo-reg.atrasado { background: rgba(217,119,6,.15); color: #b45309; font-weight: 600; }
+  .fotos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: .55rem; }
+  .foto { position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--soft); }
+  .foto button.abrir, .foto a.abrir { display: block; width: 100%; aspect-ratio: 1; border: 0; padding: 0; background: none; }
+  .foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .foto .pdf { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #dc2626; font-size: 2rem; }
+  .foto .leg { font-size: .66rem; padding: .25rem .35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .foto form { position: absolute; top: 4px; right: 4px; }
+  .foto form button { width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: .75rem; }
+  .up-btns .btn { flex: 1 1 140px; }
+  .assin { border: 1px solid var(--line); border-radius: 12px; padding: .7rem .8rem; height: 100%; }
+  .assin .linha-ass { border-top: 1px solid var(--ink); margin-top: 1.6rem; padding-top: .2rem; font-size: .76rem; text-align: center; color: var(--muted); }
+  .inter-chip { font-size: .72rem; }
+  .vertical-label { font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: .25rem; }
+  #fotoModal img { max-width: 100%; max-height: 78vh; display: block; margin: 0 auto; border-radius: 8px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="ficha-wrap">
+<div class="d-flex flex-wrap gap-2 mb-3">
+  {% if c.so_anestesia %}
+  <a href="{{ url_for('anestesia_painel') }}" class="btn btn-sm btn-light-soft"><i class="bi bi-arrow-left me-1"></i>Fichas anestésicas</a>
+  {% else %}
+  <a href="{{ url_for('cirurgia_ver', caso_id=c.id) }}" class="btn btn-sm btn-light-soft"><i class="bi bi-arrow-left me-1"></i>Cirurgia</a>
+  <a href="{{ url_for('anestesia_painel') }}" class="btn btn-sm btn-light-soft"><i class="bi bi-list-ul me-1"></i>Fichas anestésicas</a>
+  {% endif %}
+  {% if c.id_cliente %}<a href="{{ url_for('cliente', id_cliente=c.id_cliente) }}" class="btn btn-sm btn-light-soft"><i class="bi bi-person me-1"></i>Cliente</a>{% endif %}
+  <span class="flex-grow-1"></span>
+  <a href="{{ url_for('anestesia_pdf', caso_id=c.id, ver=1) }}" target="_blank" class="btn btn-sm btn-light-soft"><i class="bi bi-printer me-1"></i>Imprimir</a>
+  <a href="{{ url_for('anestesia_pdf', caso_id=c.id, baixar=1) }}" class="btn btn-sm btn-primary"><i class="bi bi-file-earmark-pdf me-1"></i>Baixar PDF</a>
+</div>
+
+{% if c.cancelado %}
+<div class="alert alert-secondary d-flex flex-wrap align-items-center gap-2">
+  <div><strong>{{ 'Ficha cancelada.' if c.so_anestesia else 'Cirurgia cancelada.' }}</strong>{% if c.motivo_cancelamento %} Motivo: {{ c.motivo_cancelamento }}{% endif %}</div>
+  {% if c.so_anestesia %}<form method="post" action="{{ url_for('anestesia_etapa', caso_id=c.id) }}" class="ms-auto"><input type="hidden" name="acao" value="reativar"><button class="btn btn-sm btn-light-soft">Reativar</button></form>{% endif %}
+</div>
+{% elif c.finalizado %}
+<div class="alert alert-success d-flex flex-wrap align-items-center gap-2">
+  <div><strong>{{ 'Ficha finalizada' if c.so_anestesia else 'Alta do bloco' }}</strong> em {{ c.finalizado_em }}.</div>
+  {% if c.so_anestesia %}<form method="post" action="{{ url_for('anestesia_etapa', caso_id=c.id) }}" class="ms-auto"><input type="hidden" name="acao" value="reabrir"><button class="btn btn-sm btn-light-soft">Reabrir</button></form>{% endif %}
+</div>
+{% endif %}
+
+<!-- ═══ 1. Cabeçalho ═══ -->
+<div class="card mb-3" id="cabecalho">
+  <div class="card-body">
+    <div class="d-flex flex-wrap gap-3 align-items-start">
+      <div class="flex-grow-1" style="min-width:200px">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <span style="font-family:Sora,Inter,sans-serif;font-size:1.3rem;font-weight:600" class="text-capitalize">{{ c.pet|lower }}</span>
+          <span class="pill {{ c.status_classe }}"><i class="bi {{ c.status_icone }}"></i>{{ c.status_rotulo }}</span>
+          <span class="pill {{ 'pill-soft' if c.so_anestesia else 'pill-blue' }}"><i class="bi {{ 'bi-moon-stars' if c.so_anestesia else 'bi-scissors' }}"></i>{{ 'Só anestesia / sedação' if c.so_anestesia else 'Cirurgia' }}</span>
+          {% if c.urgente %}<span class="pill pill-red"><i class="bi bi-lightning-fill"></i>Urgência</span>{% endif %}
+        </div>
+        <div class="text-muted small">{{ especie or '—' }}{% if animal and animal.raca %} · {{ animal.raca }}{% endif %}{% if animal and animal.sexo %} · {{ animal.sexo }}{% endif %}{% if animal and animal.idade %} · {{ animal.idade }}{% endif %}{% if c.tutor %} — tutor(a) {{ c.tutor }}{% endif %}</div>
+        <div class="fw-semibold mt-1"><i class="bi {{ 'bi-moon-stars' if c.so_anestesia else 'bi-scissors' }} me-1 text-azul"></i>{{ c.procedimento }}</div>
+      </div>
+      <div class="crono-box {{ 'rodando' if c.rodando_anestesia }}"><small>Tempo anestésico</small>
+        <div class="crono" {% if c.seg_anestesia is not none %}data-seg="{{ c.seg_anestesia }}" data-rodando="{{ 1 if c.rodando_anestesia else 0 }}"{% endif %}>{{ c.tempo_anestesia or '—' }}</div></div>
+      <div class="num-ficha"><small>Ficha anestésica Nº</small><b>{{ r.numero or '—' }}</b></div>
+    </div>
+
+    {% if c.so_anestesia and not c.cancelado %}
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+      <div class="passos flex-grow-1">
+        {% set idx = fluxo.index(c.status) if c.status in fluxo else -1 %}
+        {% for st in fluxo %}<span class="passo {{ 'atual' if st == c.status else 'feito' if idx > loop.index0 }}"><i class="bi {{ status_avulsa[st][2] }}"></i>{{ status_avulsa[st][0] }}</span>{% endfor %}
+      </div>
+      {% set prox = {'agendada': ('iniciar', 'Iniciar pré-anestésico', 'btn-warning', 'bi-clipboard2-check'), 'preop': ('induzir', 'Induzir agora', 'btn-danger', 'bi-moon-stars'), 'cirurgia': ('recuperar', 'Fim do procedimento → recuperação', 'btn-primary', 'bi-lungs'), 'recuperacao': ('finalizar', 'Finalizar ficha', 'btn-success', 'bi-check2-circle')}.get(c.status) %}
+      {% if prox %}
+      <form method="post" action="{{ url_for('anestesia_etapa', caso_id=c.id) }}"><input type="hidden" name="acao" value="{{ prox[0] }}">
+        <button class="btn btn-sm {{ prox[2] }}"><i class="bi {{ prox[3] }} me-1"></i>{{ prox[1] }}</button></form>
+      {% endif %}
+      {% if c.editavel %}<button class="btn btn-sm btn-light-soft" data-bs-toggle="modal" data-bs-target="#cancelarModal" title="Cancelar ficha"><i class="bi bi-x-circle"></i></button>{% endif %}
+    </div>
+    {% elif not c.so_anestesia %}
+    <div class="small text-muted mt-2"><i class="bi bi-link-45deg me-1"></i>Esta ficha usa os mesmos dados da cirurgia (equipe, peso, ASA, fármacos, monitoração e tempos). As etapas seguem a <a href="{{ url_for('cirurgia_ver', caso_id=c.id) }}">tela do bloco cirúrgico</a>.</div>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('anestesia_salvar', caso_id=c.id, secao='cabecalho') }}" class="mt-3">
+      <div class="row g-2">
+        <div class="col-6 col-md-2"><label class="form-label">Nº da ficha</label><input name="numero" class="form-control form-control-sm" inputmode="numeric" value="{{ r.numero or '' }}" required></div>
+        <div class="col-6 col-md-2"><label class="form-label">Peso</label><div class="input-group input-group-sm"><input name="peso" class="form-control" inputmode="decimal" value="{{ c.peso }}" placeholder="{{ peso_ultimo or '' }}"><span class="input-group-text">kg</span></div>
+          {% if peso_ultimo and not c.peso %}<div class="text-muted" style="font-size:.66rem">Última pesagem: {{ peso_ultimo }}</div>{% endif %}</div>
+        <div class="col-12 col-md-8"><label class="form-label">ASA</label>
+          <div class="d-flex flex-wrap gap-1 align-items-center">
+            {% for k in asa %}<input type="radio" class="btn-check" name="asa" id="asa{{ k }}" value="{{ k }}" {{ 'checked' if c.asa == k }}><label class="btn btn-sm btn-light-soft px-3" for="asa{{ k }}" title="{{ asa[k] }}">{{ k }}</label>{% endfor %}
+            <input type="radio" class="btn-check" name="asa" id="asa0" value="" {{ 'checked' if not c.asa }}><label class="btn btn-sm btn-link text-muted px-1" for="asa0">—</label>
+            <div class="form-check ms-2"><input class="form-check-input" type="checkbox" name="asa_e" value="1" id="asaE" {{ 'checked' if c.asa_e }}><label class="form-check-label small" for="asaE">Emergência (E)</label></div>
+          </div>
+          {% if c.asa_txt %}<div class="text-muted" style="font-size:.7rem">{{ c.asa_txt }}</div>{% endif %}</div>
+        {% if c.so_anestesia %}
+        <div class="col-12"><label class="form-label">Procedimento</label><input name="procedimento" class="form-control form-control-sm" list="procsL" maxlength="200" value="{{ c.procedimento }}"></div>
+        {% endif %}
+        {% for p, rot in papeis %}
+        <div class="col-7 col-md-4"><label class="form-label">{{ rot }}{% if p == 'aux_anestesia' %} <span class="text-muted fw-normal">(anestesia)</span>{% elif p == 'auxiliar' %} <span class="text-muted fw-normal">(cirurgia)</span>{% endif %}</label>
+          <input name="{{ p }}_nome" class="form-control form-control-sm vet-nome" data-crmv="crmv_{{ p }}" list="vets" maxlength="120" value="{{ equipe[p].nome }}"></div>
+        <div class="col-5 col-md-2"><label class="form-label">CRMV</label><input name="{{ p }}_crmv" id="crmv_{{ p }}" class="form-control form-control-sm" maxlength="40" value="{{ equipe[p].crmv }}"></div>
+        {% endfor %}
+      </div>
+      <button class="btn btn-primary btn-sm mt-2"><i class="bi bi-check2 me-1"></i>Salvar cabeçalho</button>
+    </form>
+  </div>
+</div>
+
+<div class="atalhos mb-2">
+  <a href="#exames" class="btn btn-sm btn-light-soft">Exames</a>
+  <a href="#avaliacao" class="btn btn-sm btn-light-soft">Pré-anestésica</a>
+  <a href="#mpa" class="btn btn-sm btn-light-soft">MPA</a>
+  <a href="#inducao" class="btn btn-sm btn-light-soft">Indução</a>
+  <a href="#trans" class="btn btn-sm btn-light-soft">Transanestésica</a>
+  <a href="#local" class="btn btn-sm btn-light-soft">Local</a>
+  <a href="#monitoracao" class="btn btn-sm btn-light-soft">Monitoração</a>
+  <a href="#recuperacao" class="btn btn-sm btn-light-soft">Recuperação</a>
+  <a href="#intercorrencias" class="btn btn-sm btn-light-soft">Intercorrências</a>
+  <a href="#fotos" class="btn btn-sm btn-light-soft">Fotos ({{ anexos|length }})</a>
+  <a href="#assinaturas" class="btn btn-sm btn-light-soft">Assinaturas</a>
+</div>
+
+<!-- ═══ 2. Exames laboratoriais ═══ -->
+<div class="card mb-3" id="exames">
+  <div class="card-header d-flex align-items-center"><span class="sec-n">2</span>Exames laboratoriais
+    <span class="hora-sec">referência: {{ 'gato' if 'gat' in especie|lower or 'fel' in especie|lower else 'cão' }}</span></div>
+  <div class="card-body">
+    <form method="post" action="{{ url_for('anestesia_salvar', caso_id=c.id, secao='exames') }}">
+      <div class="labs mb-2">
+        {% for l in labs %}
+        <div class="lab {{ l.estado }}" data-min="{{ l.min }}" data-max="{{ l.max }}" data-chave="{{ l.chave }}">
+          <label for="lab_{{ l.chave }}">{{ l.rotulo }} <small>{{ l.unidade }}</small></label>
+          <input id="lab_{{ l.chave }}" name="lab_{{ l.chave }}" class="form-control form-control-sm" inputmode="decimal" maxlength="20" value="{{ l.valor }}">
+          <div class="ref"><span class="seta">{{ '↑ ' if l.estado == 'alto' else '↓ ' if l.estado == 'baixo' }}</span>ref. {{ l.ref }}</div>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="row g-2">
+        <div class="col-md-8"><label class="form-label">Outros</label><input name="lab_outros" class="form-control form-control-sm" maxlength="300" value="{{ r.labs.outros if r.labs else '' }}" placeholder="ex.: glicemia 92 mg/dL; lactato 1,8; SNAP 4Dx negativo"></div>
+        <div class="col-6 col-md-4"><label class="form-label">Data dos exames</label><input type="date" name="labs_data" class="form-control form-control-sm" value="{{ r.labs_data_iso or '' }}"></div>
+      </div>
+      <div class="text-muted mt-1" style="font-size:.68rem">Faixas aproximadas de referência para {{ 'gatos' if 'gat' in especie|lower or 'fel' in especie|lower else 'cães' }} — confira com as do laboratório. Plaquetas em mil/µL (250 = 250.000).</div>
+      <button class="btn btn-primary btn-sm mt-2"><i class="bi bi-check2 me-1"></i>Salvar exames</button>
+    </form>
+    {% if exames_preop %}
+    <div class="sec-label mt-3">Exames do pré-operatório (bloco cirúrgico)</div>
+    <ul class="small mb-0 ps-3">{% for e in exames_preop %}<li><strong>{{ e.exame }}</strong> — <span class="pill {{ e.status_classe }}" style="font-size:.66rem">{{ e.status_rotulo }}</span>{% if e.resultado %} {{ e.resultado }}{% endif %}</li>{% endfor %}</ul>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ═══ 3. Avaliação pré-anestésica ═══ -->
+<div class="card mb-3" id="avaliacao">
+  <div class="card-header d-flex align-items-center"><span class="sec-n">3</span>Avaliação pré-anestésica{% if r.aval_hora %}<span class="hora-sec">Hora: <strong>{{ r.aval_hora }}</strong></span>{% endif %}</div>
+  <div class="card-body">
+    <form method="post" action="{{ url_for('anestesia_salvar', caso_id=c.id, secao='avaliacao') }}">
+      <div class="row g-3">
+        <div class="col-12 col-md-3"><label class="form-label">Hora</label>{{ hora('hora', r.aval_hora) }}</div>
+        <div class="col-12 col-md-9"><div class="vertical-label">Estado</div>{{ chips('estado', estados, r.estado, 'est') }}</div>
+        <div class="col-12 col-md-9 offset-md-3"><div class="vertical-label">Dor</div>{{ chips('dor', dores, r.dor, 'dor') }}</div>
+        <div class="col-12"><label class="form-label">Observações</label><input name="obs" class="form-control form-control-sm" maxlength="2000" value="{{ r.aval_obs or '' }}" placeholder="ex.: jejum 8h sólido / 2h hídrico; mucosas normocoradas; TPC &lt; 2 s"></div>
+      </div>
+      <button class="btn btn-primary btn-sm mt-2"><i class="bi bi-check2 me-1"></i>Salvar avaliação</button>
+    </form>
+  </div>
+</div>
+
+<!-- ═══ 4. Medicação pré-anestésica ═══ -->
+<div class="card mb-3" id="mpa">
+  <div class="card-header d-flex align-items-center"><span class="sec-n">4</span>Medicação pré-anestésica{% if r.mpa_hora %}<span class="hora-sec">Hora: <strong>{{ r.mpa_hora }}</strong></span>{% endif %}</div>
+  <div class="card-body">
+    {{ tabela_farmacos(farmacos.mpa, 'mpa') }}
+    {% if not c.cancelado %}{{ form_farmaco('mpa', r.mpa_hora) }}{% endif %}
+    <form method="post" action="{{ url_for('anestesia_salvar', caso_id=c.id, secao='mpa') }}" class="mt-3">
+      <div class="row g-3">
+        <div class="col-12 col-md-3"><label class="form-label">Hora da MPA</label>{{ hora('hora', r.mpa_hora) }}</div>
+        <div class="col-12 col-md-9"><div class="vertical-label">Sedação obtida</div>{{ chips('sedacao', sedacoes, r.sedacao, 'sed') }}</div>
+        <div class="col-12"><label class="form-label">Obs.</label><input name="obs" class="form-control form-control-sm" maxlength="2000" value="{{ r.mpa_obs or '' }}" placeholder="ex.: êmese após a MPA; sedação em 15 min"></div>
+      </div>
+      <button class="btn btn-primary btn-sm mt-2"><i class="bi bi-check2 me-1"></i>Salvar MPA</button>
+    </form>
+  </div>
+</div>
+
+<!-- ═══ 5. Indução ═══ -->
+<div class="card mb-3" id="inducao">
+  <div class="card-header d-flex align-items-center"><span class="sec-n">5</span>Indução{% if c.t.induction_at.hora %}<span class="hora-sec">Hora: <strong>{{ c.t.induction_at.hora }}</strong></span>{% endif %}</div>
+  <div class="card-body">
+    {{ tabela_farmacos(farmacos.inducao, 'inducao') }}
+    {% if not c.cancelado %}{{ form_farmaco('inducao', c.t.induction_at.hora) }}{% endif %}
+    <form method="post" action="{{ url_for('anestesia_salvar', caso_id=c.id, secao='inducao') }}" class="mt-3">
+      <div class="row g-3">
+        <div class="col-6 col-md-3"><label class="form-label">Hora da indução</label>{{ hora('hora', c.t.induction_at.hora) }}</div>
+        <div class="col-6 col-md-3"><label class="form-label">Intubação</label>{{ sn('intubado', r.intubado, 'int') }}</div>
+        <div class="col-4 col-md-2"><label class="form-label">Nº sonda</label><input name="sonda" class="form-control form-control-sm" maxlength="20" value="{{ r.sonda or '' }}" placeholder="7,0"></div>
+        <div class="col-8 col-md-4"><label class="form-label">Fluido</label><input name="fluido" class="form-control form-control-sm" list="fluidosL" maxlength="120" value="{{ r.fluido or '' }}" placeholder="Ringer lactato"></div>
+        <div class="col-6 col-md-3"><label class="form-label">Veloc.</label><input name="fluido_vel" class="form-control form-control-sm" maxlength="60" value="{{ r.fluido_vel or '' }}" placeholder="5 ml/kg/h"></div>
+        <div class="col-12 col-md-9"><label class="form-label">Obs.</label><input name="obs" class="form-control form-control-sm" maxlength="2000" value="{{ r.inducao_obs or '' }}" placeholder="ex.: acesso venoso cefálica D, cateter 22G; pré-oxigenação 3 min"></div>
+      </div>
+      <button class="btn btn-primary btn-sm mt-2"><i class="bi bi-check2 me-1"></i>Salvar indução</button>
+      <span class="text-muted ms-2" style="font-size:.68rem">A hora da indução é a mesma do bloco cirúrgico e inicia o tempo anestésico.</span>
+    </form>
+  </div>
+</div>
+
+<!-- ═══ 6. Medicação transanestésica ═══ -->
+<div class="card mb-3" id="trans">
+  <div class="card-header d-flex align-items-center"><span class="sec-n">6</span>Medicação transanestésica</div>
+  <div class="card-body">
+    <form method="post" action="{{ url_for('anestesia_salvar', caso_id=c.id, secao='manutencao') }}" class="d-flex flex-wrap gap-2 align-items-end mb-3">
+      <div style="flex:1 1 240px"><label class="form-label">Manutenção</label><input name="anestesia" class="form-control form-control-sm" list="manutL" maxlength="120" value="{{ c.anestesia }}" placeholder="ex.: Inalatória (isoflurano)"></div>
+      <button class="btn btn-sm btn-light-soft">Salvar</button>
+    </form>
+    {{ tabela_farmacos(farmacos.trans, 'trans') }}
+    {% if not c.cancelado %}{{ form_farmaco('trans', '') }}{% endif %}
+  </div>
+</div>
+
+<!-- ═══ 7. Anestesia local ═══ -->
+<div class="card mb-3" id="local">
+  <div class="card-header d-flex align-items-center"><span class="sec-n">7</span>Anestesia local{% if r.local_hora %}<span class="hora-sec">Hora: <strong>{{ r.local_hora }}</strong></span>{% endif %}</div>
+  <div class="card-body">
+    <form method="post" action="{{ url_for('anestesia_salvar', caso_id=c.id, secao='local') }}">
+      <div class="row g-3">
+        <div class="col-6 col-md-3"><label class="form-label">Hora</label>{{ hora('hora', r.local_hora) }}</div>
+        <div class="col-12 col-md-6"><label class="form-label">Técnica</label><input name="tecnica" class="form-control form-control-sm" list="tecnicasL" maxlength="160" value="{{ r.local_tecnica or '' }}"></div>
+        <div class="col-6 col-md-3"><label class="form-label">Vol.</label><input name="volume" class="form-control form-control-sm" maxlength="40" value="{{ r.local_volume or '' }}" placeholder="ex.: 2 ml"></div>
+        <div class="col-6 col-md-3"><div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="lido" value="1" id="lido" {{ 'checked' if r.lido }}><label class="form-check-label" for="lido">Lidocaína</label></div>
+          <div class="input-group input-group-sm"><input name="lido_pct" class="form-control" maxlength="10" value="{{ r.lido_pct or '' }}" placeholder="2"><span class="input-group-text">%</span></div></div>
+        <div class="col-6 col-md-3"><div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="bupi" value="1" id="bupi" {{ 'checked' if r.bupi }}><label class="form-check-label" for="bupi">Bupivacaína</label></div>
+          <div class="input-group input-group-sm"><input name="bupi_pct" class="form-control" maxlength="10" value="{{ r.bupi_pct or '' }}" placeholder="0,5"><span class="input-group-text">%</span></div></div>
+        <div class="col-6 col-md-3"><label class="form-label">Êxito</label>{{ sn('exito', r.local_exito, 'exi') }}</div>
+        <div class="col-12"><label class="form-label">Obs.</label><input name="obs" class="form-control form-control-sm" maxlength="2000" value="{{ r.local_obs or '' }}"></div>
+      </div>
+      <button class="btn btn-primary btn-sm mt-2"><i class="bi bi-check2 me-1"></i>Salvar anestesia local</button>
+    </form>
+    {% if farmacos.local %}<div class="sec-label mt-3">Fármacos do bloqueio</div>{{ tabela_farmacos(farmacos.local, 'local') }}{% endif %}
+    {% if not c.cancelado %}
+    <details class="mt-2"><summary class="small text-muted">Lançar o anestésico local como fármaco (dose por peso / baixa no estoque)</summary>
+      {{ form_farmaco('local', r.local_hora, 'Lançar fármaco do bloqueio') }}</details>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ═══ Monitoração ═══ -->
+<div class="card mb-3" id="monitoracao">
+  <div class="card-header d-flex align-items-center flex-wrap gap-2"><span class="sec-n extra">+</span>Monitoração transanestésica
+    <span class="ms-auto d-flex align-items-center gap-2">
+      {% if ultimo_sinal_seg is not none and c.ativo %}<span class="ultimo-reg" id="ultimoReg" data-seg="{{ ultimo_sinal_seg }}">último registro há —</span>{% endif %}
+      <span class="text-muted small">{{ sinais|length }} registro{{ 's' if sinais|length != 1 }}</span></span></div>
+  <div class="card-body">
+    {% if not c.cancelado %}
+    <form method="post" action="{{ url_for('anestesia_sinais', caso_id=c.id) }}" class="sub-form mb-3">
+      <div class="row g-2">
+        <div class="col-6 col-md-2"><label class="form-label">Hora</label>{{ hora('hora', '', 'agora') }}</div>
+        <div class="col-3 col-md-1"><label class="form-label">FC</label><input name="fc" class="form-control form-control-sm" inputmode="numeric" placeholder="bpm"></div>
+        <div class="col-3 col-md-1"><label class="form-label">FR</label><input name="fr" class="form-control form-control-sm" inputmode="numeric" placeholder="mpm"></div>
+        <div class="col-3 col-md-1"><label class="form-label">SpO₂</label><input name="spo2" class="form-control form-control-sm" inputmode="numeric" placeholder="%"></div>
+        <div class="col-3 col-md-1"><label class="form-label">ETCO₂</label><input name="etco2" class="form-control form-control-sm" inputmode="numeric" placeholder="mmHg"></div>
+        <div class="col-3 col-md-1"><label class="form-label">PAS</label><input name="pas" class="form-control form-control-sm" inputmode="numeric" placeholder="sist."></div>
+        <div class="col-3 col-md-1"><label class="form-label">PAD</label><input name="pad" class="form-control form-control-sm" inputmode="numeric" placeholder="diast."></div>
+        <div class="col-3 col-md-1"><label class="form-label">PAM</label><input name="pam" class="form-control form-control-sm" inputmode="numeric" placeholder="auto"></div>
+        <div class="col-3 col-md-1"><label class="form-label">T °C</label><input name="temperatura" class="form-control form-control-sm" inputmode="decimal" placeholder="37,5"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Plano</label><select name="plano" class="form-select form-select-sm"><option value="">—</option>{% for p in planos %}<option>{{ p }}</option>{% endfor %}</select></div>
+        <div class="col-6 col-md-4"><label class="form-label">Fluido</label><input name="fluido" class="form-control form-control-sm" maxlength="160" value="{{ (sinais|last).fluido if sinais else (r.fluido ~ (' ' ~ r.fluido_vel if r.fluido_vel else '') if r.fluido else '') }}" placeholder="ex.: RL 5 ml/kg/h"></div>
+        <div class="col-12 col-md-8"><label class="form-label">Obs.</label><input name="obs" class="form-control form-control-sm" maxlength="500" placeholder="ex.: isoflurano 1,5%; incisão de pele"></div>
+      </div>
+      <button class="btn btn-sm btn-primary mt-2"><i class="bi bi-plus-lg me-1"></i>Registrar parâmetros</button>
+      <span class="text-muted ms-2" style="font-size:.68rem">Registre a cada 5–10 min. Hora vazia = agora. PAS + PAD sem PAM: a média é calculada.</span>
+    </form>
+    {% endif %}
+    {% if graficos %}
+    {{ graficos_svg(graficos) }}
+    <div class="text-muted mt-1 mb-3" style="font-size:.68rem">Faixa verde = referência aproximada para paciente anestesiado; ponto vermelho = fora dela. Toque no ponto para ver hora e valor.</div>
+    {% endif %}
+    {% if sinais %}
+    <div class="table-responsive"><table class="table table-sm mb-0 vit-tab">
+      <thead><tr><th>Hora</th><th>FC</th><th>FR</th><th>SpO₂</th><th>ETCO₂</th><th>PA (PAM)</th><th>T °C</th><th>Plano</th><th>Fluido / obs.</th><th></th></tr></thead>
+      <tbody>
+      {% for s in sinais|reverse %}
+      <tr>
+        <td class="fw-semibold">{{ s.hora }}</td>
+        <td>{{ s.fc if s.fc is not none else '—' }}</td><td>{{ s.fr if s.fr is not none else '—' }}</td>
+        <td>{{ s.spo2 if s.spo2 is not none else '—' }}</td><td>{{ s.etco2 if s.etco2 is not none else '—' }}</td>
+        <td>{{ s.pa or '' }}{% if s.pam is not none %} ({{ s.pam }}){% elif not s.pa %}—{% endif %}</td>
+        <td>{{ s.temp or '—' }}</td><td>{{ s.plano or '—' }}</td>
+        <td style="white-space:normal;min-width:140px">{{ s.fluido }}{% if s.fluido and s.obs %} · {% endif %}{{ s.obs }}</td>
+        <td class="text-end"><form method="post" action="{{ url_for('anestesia_sinais_apagar', sinal_id=s.id) }}" onsubmit="return confirm('Apagar este registro?')">
+          <button class="btn btn-xs btn-link text-danger p-0" title="Apagar"><i class="bi bi-trash"></i></button></form></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+    <div class="text-muted small">Nenhum parâmetro registrado ainda.</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ═══ Recuperação ═══ -->
+<div class="card mb-3" id="recuperacao">
+  <div class="card-header d-flex align-items-center"><span class="sec-n extra">+</span>Recuperação anestésica
+    {% if rec.tempo_esternal %}<span class="hora-sec">Decúbito esternal em <strong>{{ rec.tempo_esternal }}</strong></span>{% endif %}</div>
+  <div class="card-body">
+    <form method="post" action="{{ url_for('anestesia_salvar', caso_id=c.id, secao='recuperacao') }}">
+      <div class="row g-3">
+        <div class="col-6 col-md-3"><label class="form-label">Extubação</label>{{ hora('extubacao', c.t.extubation_at.hora) }}</div>
+        <div class="col-6 col-md-3"><label class="form-label">Decúbito esternal</label>{{ hora('esternal', r.esternal_hora) }}
+          {% if rec.tempo_esternal %}<div class="text-muted" style="font-size:.68rem">{{ rec.tempo_esternal }} após a extubação</div>{% endif %}</div>
+        <div class="col-6 col-md-3"><label class="form-label">Temperatura</label><div class="input-group input-group-sm"><input name="temp" class="form-control" inputmode="decimal" value="{{ r.rec_temp or '' }}" placeholder="37,2"><span class="input-group-text">°C</span></div></div>
+        <div class="col-12"><div class="vertical-label">Qualidade da recuperação</div>
+          <div class="d-flex flex-wrap gap-1">
+            {% for q, desc in qualidades.items() %}
+            <input type="radio" class="btn-check" name="qualidade" id="q{{ loop.index }}" value="{{ q }}" {{ 'checked' if r.rec_qualidade == q }}>
+            <label class="btn btn-sm btn-light-soft text-start" for="q{{ loop.index }}"><strong>{{ q }}</strong> <span class="d-none d-md-inline" style="font-size:.7rem;opacity:.8">— {{ desc }}</span></label>
+            {% endfor %}
+            <input type="radio" class="btn-check" name="qualidade" id="q0" value="" {{ 'checked' if not r.rec_qualidade }}><label class="btn btn-sm btn-link text-muted px-1" for="q0">—</label>
+          </div></div>
+        <div class="col-12"><label class="form-label">Obs.</label><input name="obs" class="form-control form-control-sm" maxlength="2000" value="{{ r.rec_obs or '' }}" placeholder="ex.: aquecimento com colchão térmico; recebeu dipirona"></div>
+      </div>
+      <button class="btn btn-primary btn-sm mt-2"><i class="bi bi-check2 me-1"></i>Salvar recuperação</button>
+    </form>
+  </div>
+</div>
+
+<!-- ═══ Intercorrências ═══ -->
+<div class="card mb-3" id="intercorrencias">
+  <div class="card-header d-flex align-items-center"><span class="sec-n extra">+</span>Intercorrências anestésicas</div>
+  <div class="card-body">
+    <form method="post" action="{{ url_for('anestesia_salvar', caso_id=c.id, secao='intercorrencias') }}">
+      <div class="d-flex flex-wrap gap-1 mb-2">
+        {% for x in inter_rapidas %}<button type="button" class="btn btn-xs btn-light-soft inter-chip" data-txt="{{ x }}">+ {{ x }}</button>{% endfor %}
+      </div>
+      <textarea name="intercorrencias" id="interTxt" class="form-control" rows="3" maxlength="3000" placeholder="Vazio = sem intercorrências. ex.: 10:20 hipotensão (PAM 55) — reduzido isoflurano e bolus de RL 5 ml/kg; PAM 70 às 10:30">{{ r.intercorrencias or '' }}</textarea>
+      <button class="btn btn-primary btn-sm mt-2"><i class="bi bi-check2 me-1"></i>Salvar intercorrências</button>
+    </form>
+    {% if not c.so_anestesia and c.intercorrencias %}
+    <div class="small mt-3"><span class="text-muted">Intercorrências cirúrgicas (descrição da cirurgia):</span> {{ c.intercorrencias }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ═══ Fotos e anexos ═══ -->
+<div class="card mb-3" id="fotos">
+  <div class="card-header d-flex align-items-center"><span class="sec-n extra">+</span>Fotos e anexos <span class="text-muted fw-normal ms-1">({{ anexos|length }})</span></div>
+  <div class="card-body">
+    {% if anexos %}
+    <div class="fotos-grid mb-3">
+      {% for a in anexos %}
+      <div class="foto">
+        {% if a.pdf %}
+        <a class="abrir" href="{{ url_for('cirurgia_anexo', anexo_id=a.id) }}" target="_blank" title="Abrir PDF"><span class="pdf"><i class="bi bi-file-earmark-pdf"></i></span></a>
+        {% else %}
+        <button type="button" class="abrir" data-foto="{{ url_for('cirurgia_anexo', anexo_id=a.id) }}" data-leg="{{ a.legenda or a.nome }} · {{ a.quando }}" title="Ver em tamanho grande">
+          <img src="{{ url_for('cirurgia_anexo', anexo_id=a.id) }}" alt="{{ a.legenda or a.nome }}" loading="lazy"></button>
+        {% endif %}
+        <div class="leg" title="{{ a.legenda or a.nome }}">{{ a.legenda or a.nome }}<span class="d-block text-muted">{{ a.quando }}</span></div>
+        <form method="post" action="{{ url_for('anestesia_anexo_apagar', anexo_id=a.id) }}" onsubmit="return confirm('Apagar este anexo?')"><button title="Apagar"><i class="bi bi-trash"></i></button></form>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <form method="post" action="{{ url_for('anestesia_anexar', caso_id=c.id) }}" enctype="multipart/form-data" id="upForm">
+      <input name="legenda" class="form-control form-control-sm mb-2" list="legendasL" maxlength="300" placeholder="Descrição (ex.: ficha em papel, monitor às 10:30)">
+      <input type="file" name="anexos" id="upCamera" accept="image/*" capture="environment" class="d-none">
+      <input type="file" name="anexos" id="upGaleria" accept="image/*,application/pdf" multiple class="d-none">
+      <div class="d-flex flex-wrap gap-2 up-btns">
+        <label for="upCamera" class="btn btn-primary btn-sm mb-0"><i class="bi bi-camera me-1"></i>Tirar foto</label>
+        <label for="upGaleria" class="btn btn-light-soft btn-sm mb-0"><i class="bi bi-images me-1"></i>Galeria ou PDF</label>
+      </div>
+      <div class="text-muted mt-2" style="font-size:.68rem" id="upInfo">No celular, “Tirar foto” abre a câmera. Fotos grandes são reduzidas antes de enviar. PDF ou foto (JPG, PNG, WEBP), até 10 MB. As fotos entram no PDF da ficha.</div>
+    </form>
+  </div>
+</div>
+
+<!-- ═══ 8. Assinaturas ═══ -->
+<div class="card mb-3" id="assinaturas">
+  <div class="card-header d-flex align-items-center"><span class="sec-n">8</span>Assinaturas</div>
+  <div class="card-body">
+    <div class="row g-3">
+      {% for quem, rot, nome, crmv, por, em in [('anestesista', 'Anestesista', equipe.anestesista.nome, equipe.anestesista.crmv, r.ass_anest_por, r.ass_anest_em), ('cirurgiao', 'Cirurgião(ã)' if not c.so_anestesia else 'Cirurgião(ã) / responsável', equipe.cirurgiao.nome, equipe.cirurgiao.crmv, r.ass_cir_por, r.ass_cir_em)] %}
+      <div class="col-md-6"><div class="assin">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <div class="flex-grow-1"><div class="vertical-label mb-0">{{ rot }}</div><div class="fw-semibold">{{ nome or '—' }}{% if crmv %} <span class="text-muted small">· {{ '' if (crmv[:4])|upper == 'CRMV' else 'CRMV ' }}{{ crmv }}</span>{% endif %}</div></div>
+          {% if por %}
+          <span class="pill pill-green"><i class="bi bi-patch-check"></i>Conferido</span>
+          <form method="post" action="{{ url_for('anestesia_assinar', caso_id=c.id, quem=quem) }}" onsubmit="return confirm('Desfazer a conferência?')"><input type="hidden" name="desfazer" value="1"><button class="btn btn-xs btn-link text-muted">Desfazer</button></form>
+          {% else %}
+          <form method="post" action="{{ url_for('anestesia_assinar', caso_id=c.id, quem=quem) }}"><button class="btn btn-sm btn-light-soft"><i class="bi bi-pen me-1"></i>Conferir como {{ rot|lower }}</button></form>
+          {% endif %}
+        </div>
+        {% if por %}<div class="text-muted" style="font-size:.7rem">Conferido por {{ por }} em {{ em }}</div>{% endif %}
+        <div class="linha-ass">Assinatura do {{ 'Anestesista' if quem == 'anestesista' else 'Cirurgião' }}</div>
+      </div></div>
+      {% endfor %}
+    </div>
+    <div class="text-muted mt-2" style="font-size:.7rem">A conferência fica registrada no sistema com nome e horário. A assinatura de próprio punho vai na ficha impressa (Imprimir / Baixar PDF).</div>
+  </div>
+</div>
+
+{% if c.so_anestesia %}
+<form method="post" action="{{ url_for('anestesia_apagar', caso_id=c.id) }}" class="text-end mb-3"
+      onsubmit="return confirm('Apagar esta ficha anestésica inteira? O estoque usado volta. Isso não pode ser desfeito.')">
+  <button class="btn btn-sm btn-link text-danger"><i class="bi bi-trash me-1"></i>Apagar ficha (aberta por engano)</button>
+</form>
+{% endif %}
+</div>
+
+<datalist id="farmacosL">{% for nome, conc in farmacos_lista %}<option value="{{ nome }}" data-conc="{{ conc if conc is not none else '' }}">{% endfor %}</datalist>
+<datalist id="vets">{% for v in vets %}<option value="{{ v.nome }}" data-crmv="{{ v.crmv }}">{% endfor %}</datalist>
+<datalist id="nomesEquipe">{% for p, _ in papeis %}{% if equipe[p].nome %}<option value="{{ equipe[p].nome }}">{% endif %}{% endfor %}{% if usuario %}<option value="{{ usuario }}">{% endif %}</datalist>
+<datalist id="manutL">{% for m in manutencao %}<option value="{{ m }}">{% endfor %}</datalist>
+<datalist id="tecnicasL">{% for t in tecnicas %}<option value="{{ t }}">{% endfor %}</datalist>
+<datalist id="procsL">{% for p in procedimentos %}<option value="{{ p }}">{% endfor %}</datalist>
+<datalist id="fluidosL"><option value="Ringer lactato"><option value="NaCl 0,9%"><option value="Plasma-Lyte"><option value="Glicose 5%"><option value="Coloide (HES)"></datalist>
+<datalist id="legendasL"><option value="Ficha em papel"><option value="Monitor multiparamétrico"><option value="Acesso venoso"><option value="Bloqueio local"><option value="Intubação"><option value="Recuperação"></datalist>
+
+<div class="modal fade" id="fotoModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-xl">
+    <div class="modal-content" style="background:var(--card);border-radius:16px">
+      <div class="modal-header py-2"><div class="small fw-semibold text-truncate" id="fotoLeg"></div><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body p-2"><img id="fotoGrande" src="" alt=""></div>
+      <div class="modal-footer py-2"><a id="fotoOrig" href="#" target="_blank" class="btn btn-sm btn-light-soft"><i class="bi bi-box-arrow-up-right me-1"></i>Abrir original</a></div>
+    </div>
+  </div>
+</div>
+
+{% if c.so_anestesia and c.editavel %}
+<div class="modal fade" id="cancelarModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" method="post" action="{{ url_for('anestesia_etapa', caso_id=c.id) }}" style="background:var(--card);border-radius:16px">
+      <input type="hidden" name="acao" value="cancelar">
+      <div class="modal-header"><h5 class="modal-title">Cancelar ficha anestésica</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body"><label class="form-label">Motivo *</label><input name="motivo" class="form-control" required maxlength="500" placeholder="ex.: exame remarcado"></div>
+      <div class="modal-footer"><button type="button" class="btn btn-light-soft" data-bs-dismiss="modal">Voltar</button><button class="btn btn-danger">Cancelar ficha</button></div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% include "_cronometro.html" %}
+<script>
+(function () {
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function num(v) { var n = parseFloat(String(v == null ? '' : v).trim().replace(',', '.')); return isNaN(n) ? null : n; }
+  function br(v, casas) {
+    if (v === null || isNaN(v)) return '';
+    casas = casas == null ? 2 : casas; if (Math.abs(v) < 0.1 && v !== 0) casas = Math.max(casas, 3);
+    return v.toFixed(casas).replace(/\.?0+$/, '').replace('.', ',');
+  }
+
+  // Horário 24h: "1430" vira "14:30"; botão "agora".
+  document.querySelectorAll('.hora24').forEach(function (el) {
+    el.addEventListener('input', function () {
+      var d = el.value.replace(/\D/g, '').slice(0, 4);
+      el.value = d.length > 2 ? d.slice(0, 2) + ':' + d.slice(2) : d;
+    });
+  });
+  document.querySelectorAll('.agora-btn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var d = new Date(), el = b.parentNode.querySelector('.hora24');
+      el.value = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    });
+  });
+
+  // Cálculo de dose: dose × peso ÷ concentração = volume.
+  var peso = num('{{ peso_num }}');
+  var concs = {};
+  document.querySelectorAll('#farmacosL option').forEach(function (o) { if (o.dataset.conc) concs[o.value.toLowerCase()] = o.dataset.conc.replace('.', ','); });
+  document.querySelectorAll('.farm-form').forEach(function (f) {
+    var nome = f.querySelector('.f-nome'), dose = f.querySelector('.f-dose'), un = f.querySelector('.f-un'),
+        conc = f.querySelector('.f-conc'), out = f.querySelector('.calc-out'), txt = f.querySelector('.calc-txt');
+    function calc() {
+      var d = num(dose.value), u = un.value, cc = num(conc.value), taxa = /\/h$/.test(u), sfx = taxa ? '/h' : '';
+      out.classList.remove('aviso');
+      if (d === null) { txt.textContent = 'Digite a dose e a concentração: o volume aparece aqui.'; return; }
+      var mg = null, ml = null;
+      if (u === 'mg/kg' || u === 'mg/kg/h') mg = peso ? d * peso : null;
+      else if (u === 'µg/kg' || u === 'µg/kg/h') mg = peso ? d * peso / 1000 : null;
+      else if (u === 'mg') mg = d;
+      if (u === 'ml') ml = d; else if (mg !== null && cc) ml = mg / cc;
+      if (mg === null && u !== 'ml') { out.classList.add('aviso'); txt.innerHTML = 'Informe o <b>peso</b> no cabeçalho da ficha para calcular a dose por kg.'; return; }
+      var partes = [];
+      if (u !== 'mg' && u !== 'ml') partes.push(br(peso) + ' kg × ' + br(d) + ' ' + u + ' = <b>' + br(mg) + ' mg' + sfx + '</b>');
+      else if (u === 'mg') partes.push('<b>' + br(mg) + ' mg</b>');
+      if (ml !== null) partes.push((u === 'ml' ? '' : '÷ ' + br(cc) + ' mg/ml = ') + '<b>' + br(ml) + ' ml' + sfx + '</b>');
+      else if (u !== 'ml') partes.push('<span class="text-muted">informe a concentração para ver o volume</span>');
+      txt.innerHTML = partes.join(' ');
+    }
+    [dose, un, conc].forEach(function (el) { el.addEventListener('input', calc); el.addEventListener('change', calc); });
+    nome.addEventListener('change', function () {
+      var c = concs[nome.value.toLowerCase()];
+      if (c && !conc.value) { conc.value = c; calc(); }
+    });
+    var sel = f.querySelector('.prod-sel'), box = f.querySelector('.prod-qtd');
+    if (sel) sel.addEventListener('change', function () {
+      var o = sel.options[sel.selectedIndex];
+      box.style.display = sel.value ? '' : 'none';
+      f.querySelector('.prod-un').textContent = o.dataset.un || 'un';
+      if (sel.value && !nome.value) nome.value = o.dataset.nome;
+    });
+    var chk = f.querySelector('.cobrar-chk'), val = f.querySelector('.cobrar-val');
+    if (chk) chk.addEventListener('change', function () { val.style.display = chk.checked ? '' : 'none'; });
+  });
+
+  // Exames: destaca fora da faixa enquanto digita.
+  document.querySelectorAll('.lab').forEach(function (box) {
+    var inp = box.querySelector('input'), seta = box.querySelector('.seta'),
+        mn = parseFloat(box.dataset.min), mx = parseFloat(box.dataset.max);
+    inp.addEventListener('input', function () {
+      var v = parseFloat(inp.value.replace(',', '.'));
+      if (box.dataset.chave === 'plaq' && v > 5000) v = v / 1000;
+      box.classList.remove('alto', 'baixo', 'ok');
+      seta.textContent = '';
+      if (isNaN(v)) return;
+      if (v < mn) { box.classList.add('baixo'); seta.textContent = '↓ '; }
+      else if (v > mx) { box.classList.add('alto'); seta.textContent = '↑ '; }
+      else box.classList.add('ok');
+    });
+  });
+
+  // Intercorrências: botões rápidos acrescentam no texto (com a hora).
+  var inter = document.getElementById('interTxt');
+  document.querySelectorAll('.inter-chip').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var d = new Date(), linha = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ' ' + b.dataset.txt + ' — ';
+      inter.value = (inter.value.trim() ? inter.value.replace(/\s+$/, '') + '\n' : '') + linha;
+      inter.focus(); inter.setSelectionRange(inter.value.length, inter.value.length);
+    });
+  });
+
+  // Último registro da monitoração.
+  var ult = document.getElementById('ultimoReg');
+  if (ult) {
+    var base = parseInt(ult.dataset.seg, 10), ini = Date.now();
+    var tick = function () {
+      var s = base + Math.floor((Date.now() - ini) / 1000), m = Math.floor(s / 60);
+      ult.textContent = 'último registro há ' + (m < 1 ? 'menos de 1 min' : m < 120 ? m + ' min' : Math.floor(m / 60) + 'h');
+      ult.classList.toggle('atrasado', m >= 10);
+    };
+    tick(); setInterval(tick, 15000);
+  }
+
+  // CRMV já usado aparece sozinho ao escolher o nome.
+  var mapa = {};
+  document.querySelectorAll('#vets option').forEach(function (o) { if (o.dataset.crmv) mapa[o.value] = o.dataset.crmv; });
+  document.querySelectorAll('.vet-nome').forEach(function (el) {
+    el.addEventListener('change', function () {
+      var alvo = document.getElementById(el.dataset.crmv);
+      if (alvo && !alvo.value && mapa[el.value]) alvo.value = mapa[el.value];
+    });
+  });
+
+  // Foto em tamanho grande.
+  var modalEl = document.getElementById('fotoModal');
+  document.querySelectorAll('.foto button.abrir').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.getElementById('fotoGrande').src = b.dataset.foto;
+      document.getElementById('fotoOrig').href = b.dataset.foto;
+      document.getElementById('fotoLeg').textContent = b.dataset.leg;
+      bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    });
+  });
+
+  // Envio de fotos: reduz fotos grandes (câmera do celular) para no máx. 2000 px antes de enviar.
+  var form = document.getElementById('upForm'), info = document.getElementById('upInfo');
+  function reduzir(file) {
+    return new Promise(function (ok) {
+      if (!/^image\//.test(file.type) || (file.size < 1500000 && /jpe?g|png|webp/.test(file.type))) return ok(file);
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var max = 2000, w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, max / Math.max(w, h));
+        var cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(url);
+        cv.toBlob(function (b) { ok(b ? new File([b], (file.name || 'foto').replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }) : file); }, 'image/jpeg', 0.85);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); ok(file); };
+      img.src = url;
+    });
+  }
+  ['upCamera', 'upGaleria'].forEach(function (id) {
+    var inp = document.getElementById(id);
+    inp.addEventListener('change', function () {
+      if (!inp.files.length) return;
+      var outro = document.getElementById(id === 'upCamera' ? 'upGaleria' : 'upCamera'); outro.value = '';
+      info.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Enviando…';
+      Promise.all(Array.prototype.map.call(inp.files, reduzir)).then(function (arqs) {
+        try { var dt = new DataTransfer(); arqs.forEach(function (a) { dt.items.add(a); }); inp.files = dt.files; } catch (e) {}
+        form.submit();
+      }).catch(function () { form.submit(); });
+    });
+  });
+})();
+</script>
+{% endblock %}

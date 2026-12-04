@@ -31,8 +31,8 @@
                 </div>
               </div>
             </td>
-            <td class="text-muted">{{ c.cpf or '—' }}</td>
-            <td>{% if c.celular %}<i class="bi bi-telephone text-muted me-1" style="font-size:.78rem"></i>{{ c.celular }}{% else %}—{% endif %}</td>
+            <td class="text-muted">{{ c.cpf|cpf if c.cpf else '—' }}</td>
+            <td>{% if c.celular %}<i class="bi bi-telephone text-muted me-1" style="font-size:.78rem"></i>{{ c.celular|fone }}{% else %}—{% endif %}</td>
             <td class="text-muted">{{ c.data_cadastro or '—' }}</td>
             <td class="text-end">
               <a href="{{ url_for('cliente', id_cliente=c.id_cliente) }}" class="btn btn-sm btn-outline-primary">

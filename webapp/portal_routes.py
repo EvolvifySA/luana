@@ -7,6 +7,8 @@ Endpoints do tutor começam com "portal_" e ficam fora do login da equipe
 """
 
 import logging
+import secrets
+import time
 from datetime import date, timedelta
 from functools import wraps
 from io import BytesIO
@@ -17,7 +19,8 @@ from flask import (abort, current_app, flash, redirect, render_template, request
 
 import config
 
-from . import aparencia, db, gestao_db, portal_db, whatsapp
+from . import planos
+from . import aparencia, atividades, db, gestao_db, portal_db, whatsapp
 from .email_utils import email_configurado, enviar_codigo_portal, enviar_email
 
 log = logging.getLogger(__name__)
@@ -51,6 +54,19 @@ def tutor_obrigatorio(view):
             return redirect(url_for("portal_entrar"))
         return view(clientes, *args, **kwargs)
     return wrapper
+
+
+def _hotel_do_pet(animal_row):
+    """Hospedagem atual/próxima e o diário visível ao tutor (se o módulo Hotel estiver ligado)."""
+    if not planos.liberado("hotel"):
+        return {"hotel": None, "hotel_diario": []}
+    try:
+        from . import hotel_db
+        e = hotel_db.estadia_atual_pet(animal_row["id"])
+        return {"hotel": e, "hotel_diario": hotel_db.diario(e["id"], so_visiveis=True) if e else []}
+    except Exception:
+        log.exception("portal: hotel indisponível")
+        return {"hotel": None, "hotel_diario": []}
 
 
 def register_portal_routes(app):
@@ -103,6 +119,159 @@ def register_portal_routes(app):
             erro = "Código incorreto ou expirado. Confira o e-mail mais recente ou peça um novo código."
         return render_template("portal_entrar.html", etapa="codigo", email=email, erro=erro)
 
+    # ─── Tutor: entrar com CPF (quem não tem e-mail no cadastro) ──────────────
+    # Sessão: "portal_cpf" = {"ids": [...], "t": quando conferiu, "email": digitado
+    # | "idx": qual e-mail do cadastro}. O cookie de sessão é legível pelo
+    # navegador, então o e-mail que JÁ está no cadastro nunca vai para ele.
+    CPF_FLUXO_MIN = 20
+    MSG_CPF_BLOQUEADO = ("Muitas tentativas sem sucesso. Por segurança, espere 1 hora e tente de novo, "
+                         "ou fale com a clínica pelo WhatsApp.")
+
+    def _cpf_sessao():
+        if not session.get("portal_cpf_sid"):
+            session["portal_cpf_sid"] = secrets.token_hex(12)
+        return session["portal_cpf_sid"]
+
+    def _cpf_fluxo():
+        """(estado, clientes) do fluxo do CPF em andamento, ou (None, [])."""
+        estado = session.get("portal_cpf")
+        if not estado or time.time() - estado.get("t", 0) > CPF_FLUXO_MIN * 60:
+            session.pop("portal_cpf", None)
+            return None, []
+        try:
+            clientes = portal_db.clientes_por_ids(estado.get("ids"))
+        except Exception:
+            log.exception("portal: falha ao recarregar cadastros do CPF")
+            clientes = []
+        if not clientes:
+            session.pop("portal_cpf", None)
+            return None, []
+        return estado, clientes
+
+    def _cpf_email(estado, clientes):
+        if estado.get("email"):
+            return estado["email"]
+        emails = portal_db.emails_dos_clientes(clientes)
+        idx = estado.get("idx")
+        return emails[idx] if isinstance(idx, int) and 0 <= idx < len(emails) else ""
+
+    @app.route("/portal/cpf", methods=["GET", "POST"])
+    def portal_cpf():
+        if _clientes_logados():
+            return redirect(url_for("portal_inicio"))
+        erro, cpf = "", ""
+        sid = _cpf_sessao()
+        if request.method == "POST":
+            cpf = (request.form.get("cpf") or "").strip()
+            final = portal_db.so_digitos(request.form.get("final"))
+            try:
+                if portal_db.cpf_bloqueado(_ip(), sid, cpf if portal_db.cpf_valido(cpf) else None):
+                    erro = MSG_CPF_BLOQUEADO
+                elif not portal_db.cpf_valido(cpf):
+                    erro = "CPF inválido. Confira os números e tente de novo."
+                elif len(final) != 4:
+                    erro = "Digite os 4 últimos números do seu WhatsApp."
+                else:
+                    clientes = portal_db.clientes_do_cpf(cpf, final)
+                    if clientes:
+                        session["portal_cpf"] = {"ids": [str(c["id"]) for c in clientes],
+                                                 "t": time.time()}
+                        return redirect(url_for("portal_cpf_email"))
+                    portal_db.registrar_erro_cpf(_ip(), sid, cpf)
+                    # Mensagem genérica: não conta se o CPF existe ou não.
+                    erro = ("Não encontramos um cadastro com esses dados. Confira o CPF e o final "
+                            "do WhatsApp que você passou para a clínica.")
+                    if portal_db.cpf_bloqueado(_ip(), sid, cpf):
+                        erro = MSG_CPF_BLOQUEADO
+            except Exception:
+                log.exception("portal: falha ao conferir CPF")
+                erro = "Não conseguimos conferir agora. Tente novamente em instantes."
+        return render_template("portal_cpf.html", etapa="cpf", cpf=cpf, erro=erro)
+
+    @app.route("/portal/cpf/email", methods=["GET", "POST"])
+    def portal_cpf_email():
+        estado, clientes = _cpf_fluxo()
+        if not estado:
+            return redirect(url_for("portal_cpf"))
+        emails = portal_db.emails_dos_clientes(clientes)
+        primeiro_nome = (clientes[0].get("name") or "").split(" ")[0]
+        erro, email = "", ""
+        if request.method == "POST":
+            if emails:
+                try:
+                    idx = int(request.form.get("idx", "0"))
+                except ValueError:
+                    idx = 0
+                idx = idx if 0 <= idx < len(emails) else 0
+                destino, novo = emails[idx], {"idx": idx, "email": None}
+            else:
+                email = portal_db.normalizar_email(request.form.get("email"))
+                destino, novo = email, {"email": email, "idx": None}
+            if not portal_db.email_valido(destino):
+                erro = "Digite um e-mail válido."
+            else:
+                try:
+                    codigo = portal_db.criar_codigo(destino, _ip())
+                    enviar_codigo_portal(destino, codigo)
+                except portal_db.LimiteCodigos:
+                    erro = "Você pediu vários códigos seguidos. Aguarde alguns minutos e tente de novo."
+                except Exception:
+                    log.exception("portal: falha ao gerar/enviar código (CPF)")
+                    erro = "Não conseguimos enviar o código agora. Tente novamente em instantes."
+                else:
+                    estado.update(novo)
+                    session["portal_cpf"] = estado
+                    return redirect(url_for("portal_cpf_codigo"))
+        return render_template("portal_cpf.html", etapa="tem_email" if emails else "email",
+                               emails=[portal_db.mascarar_email(e) for e in emails],
+                               email=email, erro=erro, primeiro_nome=primeiro_nome)
+
+    @app.route("/portal/cpf/codigo", methods=["GET", "POST"])
+    def portal_cpf_codigo():
+        estado, clientes = _cpf_fluxo()
+        email = _cpf_email(estado, clientes) if estado else ""
+        if not email:
+            return redirect(url_for("portal_cpf"))
+        digitado = bool(estado.get("email"))
+        erro = ""
+        if request.method == "POST":
+            try:
+                ok = portal_db.verificar_codigo(email, request.form.get("codigo"))
+            except Exception:
+                log.exception("portal: falha ao verificar código (CPF)")
+                ok = False
+            if ok:
+                try:
+                    # Só agora, com o e-mail confirmado, ele entra no cadastro.
+                    alterados = portal_db.gravar_email_cpf([str(c["id"]) for c in clientes], email)
+                except Exception:
+                    log.exception("portal: falha ao gravar e-mail pelo CPF")
+                    alterados = None
+                if alterados is None:
+                    erro = "Não conseguimos salvar agora. Tente novamente em instantes."
+                elif portal_db.clientes_do_email(email):
+                    session.pop("portal_cpf", None)
+                    session.pop("portal_email_pendente", None)
+                    session["tutor_email"] = email
+                    session.permanent = True
+                    if alterados:
+                        nome = alterados[0].get("name") or "Tutor"
+                        detalhe = f"E-mail confirmado por código: {email}"
+                        if len(alterados) > 1:
+                            detalhe += f" (gravado em {len(alterados)} cadastros com o mesmo CPF)"
+                        atividades.registrar(
+                            "cadastro_atualizado",
+                            f"{nome} entrou no portal com o CPF e cadastrou o e-mail",
+                            detalhe=detalhe, id_cliente=str(alterados[0]["id"]),
+                            link=("cliente", {"id_cliente": str(alterados[0]["id"])}))
+                    return redirect(url_for("portal_inicio"))
+                else:
+                    erro = "Não conseguimos liberar seu acesso. Fale com a clínica pelo WhatsApp."
+            else:
+                erro = "Código incorreto ou expirado. Confira o e-mail mais recente ou peça um novo código."
+        return render_template("portal_cpf.html", etapa="codigo", erro=erro,
+                               email=email if digitado else portal_db.mascarar_email(email))
+
     @app.route("/portal/convite/<token>", methods=["GET", "POST"])
     def portal_convite(token):
         """Primeiro acesso: link pessoal que a Luana manda pelo WhatsApp."""
@@ -147,6 +316,11 @@ def register_portal_routes(app):
                     session.pop("portal_convite_ok", None)
                     session["tutor_email"] = email
                     session.permanent = True
+                    atividades.registrar(
+                        "convite_ativado", f"{form['nome']} entrou no portal do tutor",
+                        detalhe=f"Cadastro atualizado: e-mail {email}, WhatsApp {form['celular']}",
+                        id_cliente=str(convite["client_id"]),
+                        link=("cliente", {"id_cliente": str(convite["client_id"])}))
                     return redirect(url_for("portal_inicio"))
 
         if not form:
@@ -214,7 +388,8 @@ def register_portal_routes(app):
                                proximas=proximas, dados=dados, secoes=secoes,
                                atividade=portal_db.atividade_recente(aplicadas, dados),
                                ultima_visita=portal_db.ultima_visita(row), hoje=date.today(),
-                               agenda=portal_db.agenda_pet(row), clinica=config.CLINICA)
+                               agenda=portal_db.agenda_pet(row), clinica=config.CLINICA,
+                               **_hotel_do_pet(row))
 
     @app.route("/portal/agendar", methods=["GET", "POST"])
     @tutor_obrigatorio
@@ -268,6 +443,11 @@ def register_portal_routes(app):
                     msg = (f"Olá! Sou {cliente['name']} e acabei de pedir uma consulta para o(a) "
                            f"{animal['nome']} pelo portal, para {quando}."
                            + (f" Motivo: {form['motivo']}." if form["motivo"] else ""))
+                    atividades.registrar(
+                        "consulta_pedida", f"{cliente['name']} pediu uma consulta para {animal['nome'].title()}",
+                        detalhe=quando + (f" · {form['motivo']}" if form["motivo"] else ""),
+                        id_cliente=animal["id_cliente"], id_animal=animal["id_animal"],
+                        link=("agendamentos", {}))
                     return render_template("portal_agendado.html", animal=animal, quando=quando,
                                            link_whatsapp=whatsapp.link_clinica(msg))
         return render_template("portal_agendar.html", animais=animais, form=form, erro=erro,
@@ -283,6 +463,10 @@ def register_portal_routes(app):
         try:
             portal_db.salvar_foto_pet(row["id"], arquivo, "tutor")
             flash("Foto atualizada!", "ok")
+            atividades.registrar(
+                "foto_pet", f"O tutor colocou uma foto nova de {(row.get('name') or 'pet').title()}",
+                id_cliente=str(row["client_id"]), id_animal=str(row["id"]),
+                link=("cliente", {"id_cliente": str(row["client_id"])}))
         except ValueError as e:
             flash(str(e), "erro")
         except Exception:

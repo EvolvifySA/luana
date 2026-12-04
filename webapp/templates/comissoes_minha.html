@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "comissoes_macros.html" import estilos, extrato, por_tipo with context %}
+{% block title %}Minha comissão{% endblock %}
+{% block head %}{{ estilos() }}{% endblock %}
+
+{% block content %}
+{% if not info %}
+<div class="pg-head"><h1 class="pg-tit">Minha comissão</h1></div>
+<div class="card"><div class="empty-state"><i class="bi bi-person-vcard"></i>Seu login não está ligado a um profissional da Equipe.<br>Peça ao administrador da clínica para ligar em Usuários e permissões.</div></div>
+{% else %}
+<div class="pg-head d-flex flex-wrap align-items-end gap-2">
+  <div class="me-auto">
+    <h1 class="pg-tit">Minha comissão</h1>
+    <div class="pg-sub">{{ p.nome }} · {{ info.label }}</div>
+  </div>
+  <a href="{{ url_for('minha_comissao_imprimir', **filtros) }}" target="_blank" class="btn btn-sm btn-light-soft"><i class="bi bi-printer me-1"></i>Imprimir / PDF</a>
+</div>
+
+<form class="card mb-3 com-filtro" method="get">
+  <div class="card-body py-2 d-flex flex-wrap align-items-end gap-2">
+    {% if not info.livre %}<a class="btn btn-sm btn-light-soft" href="{{ url_for('minha_comissao', mes=info.anterior) }}" title="Mês anterior"><i class="bi bi-chevron-left"></i></a>{% endif %}
+    <div>
+      <label class="form-label mb-1">Mês</label>
+      <input type="month" name="mes" value="{{ info.mes }}" class="form-control form-control-sm" onchange="this.form.submit()">
+    </div>
+    {% if not info.livre %}<a class="btn btn-sm btn-light-soft" href="{{ url_for('minha_comissao', mes=info.proximo) }}" title="Próximo mês"><i class="bi bi-chevron-right"></i></a>{% endif %}
+    {% if info.livre or not info.atual %}<a href="{{ url_for('minha_comissao') }}" class="btn btn-sm btn-light-soft">Mês atual</a>{% endif %}
+  </div>
+</form>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-4 col-6"><div class="stat"><div class="top"><div><div class="lbl">Comissão do mês</div><div class="num text-success">R$ {{ p.comissao|reais }}</div></div><div class="ico ico-verde"><i class="bi bi-cash-coin"></i></div></div><div class="foot">{{ p.qtd }} {{ 'item pago' if p.qtd == 1 else 'itens pagos' }} · base R$ {{ p.base|reais }}</div></div></div>
+  <div class="col-md-4 col-6"><div class="stat"><div class="top"><div><div class="lbl">A receber</div><div class="num text-warning">R$ {{ p.comissao_receber|reais }}</div></div><div class="ico ico-amber"><i class="bi bi-hourglass-split"></i></div></div><div class="foot">quando o tutor pagar</div></div></div>
+  <div class="col-md-4 col-12"><div class="stat"><div class="top"><div><div class="lbl">Pagamento</div><div class="num num-sm" style="font-size:1.25rem">
+    {% if p.todo_pago %}<span class="text-success">Pago</span>{% elif p.fechado %}<span class="text-azul">Lançado</span>{% else %}<span class="text-muted">Mês aberto</span>{% endif %}</div></div><div class="ico ico-dourado"><i class="bi bi-journal-check"></i></div></div>
+    <div class="foot">{% if p.fechado %}R$ {{ p.valor_fechado|reais }}{% for f in p.fechamentos[:1] %} · vence {{ f.vencimento }}{% endfor %}{% else %}a clínica fecha o mês e lança o pagamento{% endif %}</div></div></div>
+</div>
+
+<div class="small text-muted mb-2"><i class="bi bi-sliders me-1"></i>Sua regra: {{ p.regra_txt }}</div>
+{% if p.por_tipo %}<div class="mb-3">{{ por_tipo(p) }}</div>{% endif %}
+
+<div class="card mb-3">
+  <div class="card-header"><i class="bi bi-list-check me-2"></i>Extrato: itens pagos</div>
+  <div class="card-body p-0">{{ extrato(p.itens) }}</div>
+</div>
+{% if p.a_receber %}
+<div class="card mb-3">
+  <div class="card-header"><i class="bi bi-hourglass-split me-2 text-warning"></i>A receber <span class="text-muted small fw-normal">(atendidos e ainda não pagos; não entram no total)</span></div>
+  <div class="card-body p-0">{{ extrato(p.a_receber) }}</div>
+</div>
+{% endif %}
+<div class="text-muted small"><i class="bi bi-info-circle me-1"></i>Viu algo errado? Fale com a recepção ou o financeiro da clínica.</div>
+{% endif %}
+{% endblock %}

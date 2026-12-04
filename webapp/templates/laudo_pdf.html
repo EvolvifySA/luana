@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+{% set A = exame.animal or {} %}
+{% macro crmv(x) %}{{ '' if (x[:4])|upper == 'CRMV' else 'CRMV ' }}{{ x }}{% endmacro %}
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Laudo{% if laudo.numero %} nº {{ laudo.numero }}{% endif %} · {{ exame.tipo }} · {{ exame.pet|title }}</title>
+  <style>
+    @page { size: A4; margin: 12mm 12mm 14mm; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; font-size: 10.5px; color: #111; line-height: 1.4; background: #fff; }
+    .pagina { max-width: 186mm; margin: 0 auto; position: relative; }
+    .barra { background: #f0f4f8; padding: 10px 14px; display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .barra button, .barra a { padding: 8px 18px; border: none; border-radius: 6px; font-size: 13px; cursor: pointer; text-decoration: none; color: #fff; font-family: inherit; }
+    .topo { display: flex; align-items: center; gap: 12px; padding-bottom: 8px; border-bottom: 2px solid #1f2937; }
+    .topo img { height: 42px; max-width: 120px; object-fit: contain; }
+    .topo .clin { flex: 1; font-size: 9.5px; color: #444; }
+    .topo .clin b { font-size: 13px; color: #111; display: block; }
+    .topo .num { text-align: right; font-size: 9px; color: #555; }
+    .topo .num b { display: block; font-size: 12px; color: #111; }
+    h1 { font-size: 15px; text-align: center; margin: 12px 0 8px; letter-spacing: .06em; text-transform: uppercase; }
+    .pac { border: 1px solid #9ca3af; border-radius: 6px; display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 8px; overflow: hidden; }
+    .pac div { padding: 4px 7px; border-right: 1px solid #e5e7eb; border-bottom: 1px solid #e5e7eb; }
+    .pac div:nth-child(4n) { border-right: 0; }
+    .pac span { display: block; font-size: 8px; color: #6b7280; text-transform: uppercase; letter-spacing: .04em; }
+    .pac b { font-size: 10.5px; }
+    .meta { font-size: 9.5px; color: #333; margin-bottom: 8px; }
+    .meta span { margin-right: 14px; }
+    .meta i { font-style: normal; color: #6b7280; }
+    table.res { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+    table.res th { background: #f3f4f6; text-align: left; font-size: 8.5px; text-transform: uppercase; letter-spacing: .04em; color: #374151;
+      padding: 4px 7px; border-bottom: 1px solid #9ca3af; }
+    table.res td { padding: 3.5px 7px; border-bottom: 1px solid #e5e7eb; }
+    table.res tr.g td { background: #f9fafb; font-weight: bold; font-size: 9.5px; color: #1f2937; padding-top: 6px; border-bottom: 1px solid #d1d5db; }
+    table.res td.v { font-weight: bold; white-space: nowrap; }
+    table.res td.ref, table.res td.un { color: #4b5563; font-size: 9.5px; }
+    table.res tr.fora td.v { color: #b91c1c; }
+    table.res tr.fora td:first-child::before { content: "* "; color: #b91c1c; font-weight: bold; }
+    .seta { color: #b91c1c; font-weight: bold; margin-left: 3px; }
+    tr { page-break-inside: avoid; }
+    .sec { margin-bottom: 7px; page-break-inside: avoid; }
+    .sec .r { font-weight: bold; font-size: 9.5px; text-transform: uppercase; letter-spacing: .03em; color: #1f2937; margin-bottom: 1px; }
+    .sec .t { white-space: pre-line; }
+    .bloco { border: 1px solid #9ca3af; border-radius: 6px; padding: 7px 9px; margin: 8px 0; page-break-inside: avoid; }
+    .bloco .r { font-weight: bold; font-size: 9.5px; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 2px; }
+    .bloco .t { white-space: pre-line; }
+    .alt { font-size: 9.5px; margin: 0 0 8px; color: #b91c1c; }
+    .fotos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .fotos figure { border: 1px solid #d1d5db; border-radius: 6px; padding: 5px; page-break-inside: avoid; }
+    .fotos img { width: 100%; max-height: 80mm; object-fit: contain; }
+    .fotos figcaption { font-size: 8.5px; color: #555; margin-top: 3px; }
+    .arqs { font-size: 9px; color: #444; margin-top: 4px; }
+    .assin { margin: 34px auto 0; width: 80mm; text-align: center; border-top: 1px solid #111; padding-top: 4px; page-break-inside: avoid; }
+    .assin .nome { font-weight: bold; font-size: 11px; }
+    .assin .sub { font-size: 9px; color: #444; }
+    .rodape { margin-top: 14px; font-size: 8px; color: #6b7280; text-align: center; border-top: 1px solid #e5e7eb; padding-top: 5px; }
+    .rascunho { position: fixed; top: 45%; left: 0; right: 0; text-align: center; font-size: 90px; font-weight: bold;
+      color: rgba(220, 38, 38, .09); transform: rotate(-28deg); pointer-events: none; letter-spacing: .1em; }
+    @media print { .barra { display: none !important; } }
+    @media screen { body { background: #e9ecef; } .pagina { background: #fff; padding: 12mm; margin: 0 auto 20px; box-shadow: 0 2px 10px rgba(0,0,0,.12); } }
+    @media screen and (max-width: 800px) { .pagina { padding: 5mm; } .pac { grid-template-columns: repeat(2, 1fr); }
+      .pac div:nth-child(4n) { border-right: 1px solid #e5e7eb; } .pac div:nth-child(2n) { border-right: 0; } table.res { font-size: 10px; } }
+  </style>
+</head>
+<body>
+{% if tela %}
+<div class="barra">
+  <button onclick="window.print()" style="background:#0d6efd">Imprimir</button>
+  <a href="{{ url_for('laudo_pdf', exam_id=exame.id, baixar=1) }}" style="background:#198754">Baixar PDF</a>
+  <a href="{{ url_for('laudo_ver', exam_id=exame.id) }}" style="background:#6c757d">Voltar ao laudo</a>
+</div>
+{% endif %}
+{% if not laudo.liberado %}<div class="rascunho">RASCUNHO</div>{% endif %}
+<div class="pagina">
+  <div class="topo">
+    {% if logo_src %}<img src="{{ logo_src }}" alt="">{% endif %}
+    <div class="clin"><b>{{ clinica.nome }}</b>{% if clinica.endereco %}{{ clinica.endereco }}{% if clinica.cidade %}, {{ clinica.cidade }}{% endif %}<br>{% endif %}{% if clinica.tel1 %}Tel.: {{ clinica.tel1|fone }}{% endif %}{% if clinica.email %} · {{ clinica.email }}{% endif %}</div>
+    <div class="num"><b>Laudo nº {{ laudo.numero }}</b>Emitido em {{ emitido }}</div>
+  </div>
+
+  <h1>{{ exame.tipo }}</h1>
+
+  <div class="pac">
+    <div><span>Paciente</span><b style="text-transform:uppercase">{{ exame.pet }}</b></div>
+    <div><span>Espécie</span><b>{{ A.especie or laudo.especie_nome }}</b></div>
+    <div><span>Raça</span><b>{{ A.raca or '—' }}</b></div>
+    <div><span>Sexo / idade</span><b>{{ A.sexo or '—' }}{% if A.idade %} · {{ A.idade }}{% endif %}</b></div>
+    <div><span>Tutor(a)</span><b>{{ exame.tutor }}</b></div>
+    <div><span>Data da coleta</span><b>{{ laudo.coleta or exame.data or '—' }}</b></div>
+    <div><span>Solicitante</span><b>{{ exame.solicitante or laudo.vet_nome or '—' }}</b></div>
+    <div><span>Referência</span><b>{{ laudo.especie_nome }}</b></div>
+  </div>
+  {% if laudo.material or laudo.metodo %}
+  <div class="meta">{% if laudo.material %}<span><i>Material:</i> {{ laudo.material }}</span>{% endif %}{% if laudo.metodo %}<span><i>Método:</i> {{ laudo.metodo }}</span>{% endif %}</div>
+  {% endif %}
+
+  {% if grupos and grupos|selectattr('preenchidos')|list %}
+  <table class="res">
+    <thead><tr><th style="width:40%">Parâmetro</th><th style="width:20%">Resultado</th><th style="width:13%">Unidade</th><th>Valor de referência</th></tr></thead>
+    <tbody>
+    {% for g in grupos if g.preenchidos %}
+      <tr class="g"><td colspan="4">{{ g.titulo }}</td></tr>
+      {% for l in g.linhas if l.valor %}
+      <tr class="{{ 'fora' if l.flag }}">
+        <td>{{ l.rotulo }}</td>
+        <td class="v">{{ l.valor }}{% if l.flag %}<span class="seta">{{ l.seta if l.seta != '!' else '(alt.)' }}</span>{% endif %}</td>
+        <td class="un">{{ l.unidade }}</td>
+        <td class="ref">{{ l.ref }}</td>
+      </tr>
+      {% endfor %}
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if alterados %}<div class="alt">* Fora do valor de referência ({{ alterados|length }}): {% for a in alterados %}{{ a.rotulo }} {{ a.valor }}{{ (' ' ~ a.seta) if a.seta != '!' else '' }}{{ ', ' if not loop.last }}{% endfor %}.</div>{% endif %}
+  {% endif %}
+
+  {% for s in secoes if s.texto %}
+  <div class="sec">{% if laudo.modelo != 'livre' %}<div class="r">{{ s.rotulo }}</div>{% endif %}<div class="t">{{ s.texto }}</div></div>
+  {% endfor %}
+
+  {% if laudo.conclusao %}
+  <div class="bloco"><div class="r">{{ 'Impressão diagnóstica' if secoes and laudo.modelo != 'livre' else 'Conclusão' }}</div><div class="t">{{ laudo.conclusao }}</div></div>
+  {% endif %}
+  {% if laudo.obs %}
+  <div class="sec"><div class="r">Observações</div><div class="t">{{ laudo.obs }}</div></div>
+  {% endif %}
+
+  {% set imgs = anexos|selectattr('imagem')|list %}
+  {% if imgs %}
+  <div class="fotos">
+    {% for a in imgs %}<figure><img src="{{ a.src }}" alt="">{% if a.legenda %}<figcaption>{{ a.legenda }}</figcaption>{% endif %}</figure>{% endfor %}
+  </div>
+  {% endif %}
+  {% set pdfs = anexos|selectattr('pdf')|list %}
+  {% if pdfs and not portal %}<div class="arqs">Arquivos anexos: {% for a in pdfs %}{{ a.nome }}{{ ', ' if not loop.last }}{% endfor %}.</div>{% endif %}
+
+  <div class="assin">
+    <div class="nome">{{ laudo.vet_nome or ' ' }}</div>
+    <div class="sub">Médico(a) veterinário(a){% if laudo.vet_crmv %} · {{ crmv(laudo.vet_crmv) }}{% endif %}</div>
+    {% if laudo.liberado and laudo.liberado_em %}<div class="sub">Liberado em {{ laudo.liberado_em }}</div>{% endif %}
+  </div>
+
+  <div class="rodape">
+    {% if grupos %}Valores de referência aproximados para {{ laudo.especie_nome|lower }}; podem variar conforme método, equipamento e laboratório. {% endif %}
+    A interpretação do resultado deve ser feita pelo médico(a) veterinário(a) junto com o exame clínico.
+  </div>
+</div>
+</body>
+</html>

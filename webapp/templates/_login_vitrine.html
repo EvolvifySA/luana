@@ -1,0 +1,126 @@
+{# Vitrine da tela de entrada (painel da direita): abas Soluções e Planos.
+   Dados em webapp/planos.py. #}
+<div class="vitrine" id="vitrine">
+  <div class="v-abas" role="tablist">
+    <button type="button" class="v-aba ativa" data-aba="solucoes" role="tab">Soluções</button>
+    <button type="button" class="v-aba" data-aba="planos" role="tab">Planos</button>
+  </div>
+
+  <div class="v-painel ativo" id="v-solucoes">
+    <div class="v-chips">
+      {% for s in vit.solucoes %}<button type="button" class="v-chip {% if loop.first %}ativo{% endif %}" data-slide="{{ loop.index0 }}">{{ s.aba }}</button>{% endfor %}
+    </div>
+    <div class="v-slides">
+      {% for s in vit.solucoes %}
+      <div class="v-slide {% if loop.first %}ativo{% endif %}" data-slide="{{ loop.index0 }}">
+        <div class="v-ic"><i class="bi {{ s.icone }}"></i></div>
+        {% if s.em_breve %}<div class="v-breve">em breve</div>{% endif %}
+        <h2>{{ s.titulo }}</h2>
+        <p>{{ s.texto }}</p>
+        <a class="v-cta" href="{{ s.link }}" target="_blank" rel="noopener">{{ s.cta }} <i class="bi bi-arrow-right"></i></a>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="v-nav">
+      <button type="button" class="v-seta" data-dir="-1" aria-label="Anterior"><i class="bi bi-chevron-left"></i></button>
+      <div class="v-pontos">{% for s in vit.solucoes %}<span class="{% if loop.first %}ativo{% endif %}"></span>{% endfor %}</div>
+      <button type="button" class="v-seta" data-dir="1" aria-label="Próxima"><i class="bi bi-chevron-right"></i></button>
+    </div>
+  </div>
+
+  <div class="v-painel" id="v-planos">
+    <div class="mono">Planos AtraVet</div>
+    <h2 class="v-tit">Escolha o tamanho da sua operação.</h2>
+    <div class="v-planos">
+      {% for p in vit.planos %}
+      <div class="v-plano {% if p.destaque %}destaque{% endif %}">
+        {% if p.destaque %}<span class="v-selo">mais escolhido</span>{% endif %}
+        <div class="v-pnome">{{ p.nome }}</div>
+        <div class="v-ppara">{{ p.para }}</div>
+        <div class="v-preco">{% if p.preco_txt %}{{ p.preco_txt }}<small>/mês</small>{% else %}<span>Fale com a gente</span>{% endif %}</div>
+        <ul>{% for i in p.itens %}<li><i class="bi bi-check2"></i>{{ i }}</li>{% endfor %}</ul>
+        <a class="v-pbtn" href="{{ p.link }}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> Quero esse</a>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="v-incluso"><i class="bi bi-stars"></i> {{ vit.incluso }}</div>
+  </div>
+</div>
+
+<style>
+  .right .vitrine { display: flex !important; flex-direction: column; position: relative; z-index: 1; width: 100%; height: 100%;
+    padding: 1.6rem 2.2rem 1.4rem; color: #f2f3ee; overflow-y: auto; }
+  .v-abas { display: inline-flex; align-self: center; gap: 4px; padding: 4px; border-radius: 99px; background: rgba(255,255,255,.06);
+    border: 1px solid rgba(255,255,255,.08); margin-bottom: 1.2rem; }
+  .v-aba { border: none; background: transparent; color: #8a8f98; font: 600 .88rem Inter, sans-serif; padding: .45rem 1.2rem; border-radius: 99px; cursor: pointer; }
+  .v-aba.ativa { background: #bef264; color: #0b0c0e; }
+  .v-painel { display: none; flex: 1; flex-direction: column; }
+  .v-painel.ativo { display: flex; }
+  .v-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  .v-chip { border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.04); color: #c9ccd1; font: 600 .78rem Inter, sans-serif;
+    padding: .38rem .8rem; border-radius: 99px; cursor: pointer; }
+  .v-chip.ativo { border-color: #bef264; color: #bef264; background: rgba(190,242,100,.08); }
+  .v-slides { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; min-height: 300px; }
+  .v-slide { display: none; max-width: 520px; animation: vEntra .45s ease both; }
+  .v-slide.ativo { display: block; }
+  @keyframes vEntra { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .v-ic { width: 96px; height: 96px; margin: 0 auto 1.1rem; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: 2.4rem; color: #bef264; background: radial-gradient(circle, rgba(190,242,100,.16), rgba(190,242,100,.03) 70%);
+    border: 1px solid rgba(190,242,100,.25); box-shadow: 0 0 0 10px rgba(190,242,100,.04); }
+  .v-breve { display: inline-block; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: .1em; text-transform: uppercase; color: #c4b5fd;
+    border: 1px solid rgba(196,181,253,.4); border-radius: 6px; padding: 2px 8px; margin-bottom: .6rem; }
+  .v-slide h2, .v-tit { font: 600 clamp(24px, 2.6vw, 34px)/1.12 Sora, sans-serif; margin: 0 0 .6rem; color: #f2f3ee; }
+  .v-slide p { color: #a1a6ae; font-size: 1rem; line-height: 1.55; margin: 0 auto 1.3rem; max-width: 440px; }
+  .v-cta { display: inline-flex; gap: .45rem; align-items: center; background: #bef264; color: #0b0c0e; font-weight: 600; padding: .7rem 1.3rem;
+    border-radius: 12px; text-decoration: none; }
+  .v-cta:hover { background: #a7d558; color: #0b0c0e; }
+  .v-nav { display: flex; align-items: center; justify-content: center; gap: 1rem; }
+  .v-seta { width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04); color: #f2f3ee; cursor: pointer; }
+  .v-seta:hover { border-color: #bef264; color: #bef264; }
+  .v-pontos { display: flex; gap: 6px; }
+  .v-pontos span { width: 7px; height: 7px; border-radius: 99px; background: rgba(255,255,255,.18); transition: width .25s, background .25s; }
+  .v-pontos span.ativo { width: 22px; background: #bef264; }
+  #v-planos .mono { text-align: center; font: 500 12px 'JetBrains Mono', monospace; letter-spacing: .12em; text-transform: uppercase; color: #bef264; }
+  .v-tit { text-align: center; margin-top: .4rem !important; margin-bottom: 1.1rem !important; font-size: clamp(22px, 2.2vw, 28px) !important; }
+  .v-planos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .v-plano { position: relative; border: 1px solid rgba(255,255,255,.09); background: rgba(21,23,27,.72); border-radius: 16px; padding: 1rem 1.05rem;
+    display: flex; flex-direction: column; backdrop-filter: blur(4px); }
+  .v-plano.destaque { border-color: #bef264; box-shadow: 0 0 0 1px rgba(190,242,100,.25), 0 14px 40px rgba(190,242,100,.08); }
+  .v-selo { position: absolute; top: -10px; right: 14px; background: #bef264; color: #0b0c0e; font: 600 10px 'JetBrains Mono', monospace;
+    letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; border-radius: 6px; }
+  .v-pnome { font: 600 1.05rem Sora, sans-serif; }
+  .v-ppara { color: #8a8f98; font-size: .78rem; margin-top: 1px; }
+  .v-preco { font: 600 1.45rem Sora, sans-serif; margin: .55rem 0 .5rem; color: #f2f3ee; }
+  .v-preco small { font: 500 .78rem Inter, sans-serif; color: #8a8f98; margin-left: 2px; }
+  .v-preco span { font: 600 .95rem Inter, sans-serif; color: #bef264; }
+  .v-plano ul { list-style: none; padding: 0; margin: 0 0 .8rem; display: grid; gap: .3rem; font-size: .8rem; color: #c9ccd1; }
+  .v-plano li { display: flex; gap: .4rem; align-items: flex-start; }
+  .v-plano li i { color: #bef264; margin-top: 1px; }
+  .v-pbtn { margin-top: auto; text-align: center; border: 1px solid rgba(255,255,255,.14); color: #f2f3ee; border-radius: 10px; padding: .5rem;
+    font-size: .82rem; font-weight: 600; text-decoration: none; }
+  .v-pbtn:hover { border-color: #25d366; color: #4ade80; }
+  .v-plano.destaque .v-pbtn { background: #bef264; color: #0b0c0e; border-color: #bef264; }
+  .v-incluso { text-align: center; color: #8a8f98; font-size: .8rem; margin-top: .9rem; }
+  .v-incluso i { color: #bef264; }
+  @media (max-width: 1200px) { .v-planos { grid-template-columns: 1fr; } }
+</style>
+<script>
+  (function () {
+    const v = document.getElementById('vitrine'); if (!v) return;
+    v.querySelectorAll('.v-aba').forEach(b => b.addEventListener('click', () => {
+      v.querySelectorAll('.v-aba').forEach(x => x.classList.toggle('ativa', x === b));
+      v.querySelectorAll('.v-painel').forEach(p => p.classList.toggle('ativo', p.id === 'v-' + b.dataset.aba));
+      parar();
+    }));
+    const slides = [...v.querySelectorAll('.v-slide')], chips = [...v.querySelectorAll('.v-chip')], pontos = [...v.querySelectorAll('.v-pontos span')];
+    let atual = 0, timer = null;
+    function mostrar(i) {
+      atual = (i + slides.length) % slides.length;
+      [slides, chips, pontos].forEach(l => l.forEach((el, k) => el.classList.toggle('ativo', k === atual)));
+    }
+    function parar() { clearInterval(timer); timer = null; }
+    chips.forEach(c => c.addEventListener('click', () => { mostrar(+c.dataset.slide); parar(); }));
+    v.querySelectorAll('.v-seta').forEach(b => b.addEventListener('click', () => { mostrar(atual + (+b.dataset.dir)); parar(); }));
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) timer = setInterval(() => mostrar(atual + 1), 6000);
+  })();
+</script>

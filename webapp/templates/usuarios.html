@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% from "_macros.html" import avatar %}
+{% block title %}Usuários e permissões{% endblock %}
+{% block topbar_title %}Usuários e permissões{% endblock %}
+{% block topbar_sub %}Quem entra no sistema e o que cada um pode acessar.{% endblock %}
+
+{% block head %}
+<style>
+  .us-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+  .us-lim { display: flex; align-items: center; gap: .75rem; }
+  .us-lim .barra { width: 140px; height: 8px; border-radius: 8px; background: var(--soft); overflow: hidden; border: 1px solid var(--line); }
+  .us-lim .barra span { display: block; height: 100%; background: var(--acc); }
+  .us-lim .barra.cheia span { background: var(--amber); }
+  .us-item { display: flex; align-items: center; gap: .85rem; padding: .85rem 1rem; border-top: 1px solid var(--line); }
+  .us-item:first-child { border-top: 0; }
+  .us-item.inativo { opacity: .6; }
+  .us-item .info { flex: 1; min-width: 0; }
+  .us-item .nome { font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+  .us-item .det { color: var(--muted); font-size: .8rem; display: flex; flex-wrap: wrap; gap: .2rem .8rem; }
+  .us-item .areas { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .35rem; }
+  .us-item .areas i { font-size: .85rem; width: 26px; height: 26px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--soft); color: var(--muted); }
+  .us-item .areas i.on { background: rgba(var(--acc-rgb), .2); color: var(--primary); }
+  .us-item .acoes { display: flex; gap: .35rem; flex: none; }
+  .lim-aviso { border: 1px dashed var(--amber); border-radius: 14px; background: var(--amber-bg); }
+  @media (max-width: 575.98px) {
+    .us-item { flex-wrap: wrap; }
+    .us-item .acoes { width: 100%; justify-content: flex-end; }
+    .us-lim .barra { width: 90px; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="card mb-3"><div class="card-body us-topo">
+  <div class="us-lim">
+    <div>
+      <div class="text-muted small">Usuários ativos · plano {{ lim.plano }}</div>
+      <div class="fw-semibold">{{ lim.ativos }}{% if lim.limite %} de {{ lim.limite }}{% else %} · ilimitado{% endif %}</div>
+    </div>
+    {% if lim.limite %}
+    <div class="barra {{ 'cheia' if lim.atingido }}"><span style="width:{{ [100, (lim.ativos * 100 / lim.limite)|round|int]|min }}%"></span></div>
+    {% endif %}
+  </div>
+  {% if lim.atingido %}
+  <button type="button" class="btn btn-success" disabled title="Limite do plano atingido"><i class="bi bi-person-plus me-1"></i>Novo usuário</button>
+  {% else %}
+  <a href="{{ url_for('usuarios_novo') }}" class="btn btn-success"><i class="bi bi-person-plus me-1"></i>Novo usuário</a>
+  {% endif %}
+</div></div>
+
+{% if lim.atingido %}
+<div class="lim-aviso p-3 mb-3 d-flex flex-wrap align-items-center gap-3">
+  <i class="bi bi-people-fill fs-4" style="color:var(--amber)"></i>
+  <div class="flex-grow-1" style="min-width:220px">
+    <div class="fw-semibold">Seu plano permite até {{ lim.limite }} usuário{{ 's' if lim.limite != 1 }} ativo{{ 's' if lim.limite != 1 }}.</div>
+    <div class="small">Para cadastrar mais alguém, desative um usuário que não usa mais o sistema ou libere mais usuários.</div>
+  </div>
+  <a href="{{ link_upgrade }}" target="_blank" rel="noopener" class="btn btn-sm btn-success"><i class="bi bi-whatsapp me-1"></i>Liberar mais usuários</a>
+</div>
+{% endif %}
+
+<div class="card">
+  {% for u in usuarios %}
+  <div class="us-item {{ '' if u.active else 'inativo' }}">
+    {{ avatar(u.full_name or u.username, 'verde' if u.perfil == 'admin' else 'azul', 42) }}
+    <div class="info">
+      <div class="nome">{{ u.full_name or u.username }}
+        <span class="pill {{ 'pill-soft' if u.perfil == 'admin' else 'pill-blue' }}"><i class="bi {{ u.perfil_icone }}"></i>{{ u.perfil_nome }}{% if u.personalizado %} · ajustado{% endif %}</span>
+        {% if not u.active %}<span class="pill pill-gray">Desativado</span>{% endif %}
+        {% if u.id == eu %}<span class="pill pill-gray">Você</span>{% endif %}
+      </div>
+      <div class="det">
+        <span><i class="bi bi-person"></i> {{ u.username }}</span>
+        {% if u.email %}<span class="text-truncate" style="max-width:100%"><i class="bi bi-envelope"></i> {{ u.email }}</span>{% endif %}
+        {% if u.profissional_nome %}<span><i class="bi bi-person-vcard"></i> {{ u.profissional_nome }}</span>{% endif %}
+        <span><i class="bi bi-clock-history"></i> {{ ('Último acesso ' ~ u.ultimo_acesso_txt) if u.ultimo_acesso_txt else 'Ainda não entrou' }}</span>
+      </div>
+      <div class="areas">
+        {% for a in AREAS %}<i class="bi {{ a.icone }} {{ 'on' if a.chave in u.areas }}" title="{{ a.nome }}: {{ 'liberado' if a.chave in u.areas else 'sem acesso' }}"></i>{% endfor %}
+      </div>
+    </div>
+    <div class="acoes">
+      <a href="{{ url_for('usuarios_editar', uid=u.id) }}" class="btn btn-sm btn-light-soft"><i class="bi bi-pencil"></i> Editar</a>
+      {% if u.id != eu %}
+      <form method="post" action="{{ url_for('usuarios_ativo', uid=u.id) }}">
+        <input type="hidden" name="ativo" value="{{ '0' if u.active else '1' }}">
+        <button class="btn btn-sm btn-light-soft" {% if u.active %}onclick="return confirm('Desativar {{ u.full_name or u.username }}? Ele(a) não vai conseguir mais entrar.')"{% endif %}>
+          <i class="bi {{ 'bi-person-dash' if u.active else 'bi-person-check' }}"></i><span class="d-none d-md-inline ms-1">{{ 'Desativar' if u.active else 'Reativar' }}</span></button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<h2 class="h6 text-uppercase text-muted mb-2 mt-4">Perfis prontos</h2>
+<div class="card"><div class="card-body small">
+  <div class="row g-3">
+    {% for chave, p in PERFIS.items() %}
+    <div class="col-md-6 col-xl-4">
+      <div class="fw-semibold"><i class="bi {{ p.icone }} me-1"></i>{{ p.nome }}</div>
+      <div class="text-muted">{% if chave == 'admin' %}Tudo, inclusive usuários e permissões.{% else %}{% for a in AREAS if a.chave in p.areas %}{{ a.nome }}{{ ', ' if not loop.last }}{% endfor %}.{% endif %}</div>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="text-muted mt-3"><i class="bi bi-info-circle me-1"></i>Em cada usuário dá para ajustar as áreas uma a uma. A mudança vale na próxima tela que ele abrir, sem precisar sair e entrar de novo.</div>
+</div></div>
+{% endblock %}

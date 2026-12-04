@@ -1,8 +1,17 @@
 {# Cores das telas que o cliente vê (portal e pré-cadastro), vindas de Aparência.
+   Sem nada configurado vale o padrão Atrator (aparencia.PADRAO), com o botão em verde-limão.
    Sempre no modo claro, para a cor escolhida valer em qualquer celular. #}
-{% if tema and tema.personalizado %}{% set tp = tema.portal %}
+{% if tema %}{% set tp = tema.portal %}
 <style>
   :root { --primary: {{ tp.primaria }}; --azul-d: {{ tp.primaria_d }}; --nav-1: {{ tp.topo }}; --bg: {{ tp.fundo }}; }
   input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px rgba({{ tp.primaria_rgb }}, .15) !important; border-color: var(--primary) !important; }
 </style>
+{% if not tema.personalizado %}
+<style>
+  /* Padrão de fábrica Atrator: Sinal (#BEF264) com texto em Vácuo (#0B0C0E). */
+  :root { --blue-bg: #ecf8d4; --line: #e3e5dd; --field: #f8f9f4; }
+  html body .btn, html body .send { background: #bef264 !important; color: #0b0c0e !important; }
+  input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px rgba(190, 242, 100, .55) !important; border-color: #0b0c0e !important; }
+</style>
+{% endif %}
 {% endif %}

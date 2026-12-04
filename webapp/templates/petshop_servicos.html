@@ -14,20 +14,50 @@
       {% if s.id_cliente %}<a href="{{ url_for('cliente', id_cliente=s.id_cliente) }}" class="text-reset">{{ s.pet }}</a>{% else %}{{ s.pet }}{% endif %}
       {% if s.tutor %}<span class="text-muted fw-normal">· {{ s.tutor }}</span>{% endif %}
       {% if s.exemplo %}<span class="pill pill-gray ms-1">exemplo</span>{% endif %}
+      {% if s.pelo_portal %}<span class="pill pill-soft ms-1" title="Agendado pelo tutor no portal"><i class="bi bi-phone"></i>portal</span>{% endif %}
     </div>
     <div class="d-flex flex-wrap gap-1 mt-1">
       {% for sv in s.servicos %}<span class="pill pill-gray">{{ sv }}</span>{% endfor %}
       {% if mostrar_data and s.hora %}<span class="text-muted small">· {{ s.hora }}</span>{% endif %}
     </div>
     {% if s.obs %}<div class="text-muted mt-1" style="font-size:.76rem"><i class="bi bi-chat-left-text"></i> {{ s.obs }}</div>{% endif %}
+    {% if s.status != 'cancelado' and not s.pendente %}
+    {% set equipe_banho = profissionais(['tosador']) if profissionais is defined else [] %}
+    {% if equipe_banho %}
+    <form method="post" action="{{ url_for('petshop_servico_profissional', servico_id=s.id) }}" class="d-flex align-items-center gap-1 mt-1 m-0" style="max-width:260px">
+      <input type="hidden" name="voltar" value="{{ request.full_path }}">
+      <i class="bi bi-person-vcard text-muted" title="Quem fez (para a comissão)"></i>
+      <select name="membro" class="form-select form-select-sm py-0" style="font-size:.76rem" onchange="this.form.submit()" aria-label="Quem fez o banho e tosa">
+        <option value="">Quem fez?</option>
+        {% for p in equipe_banho %}<option value="{{ p.id }}" {% if p.id == s.profissional_id %}selected{% endif %}>{{ p.nome }}</option>{% endfor %}
+      </select>
+    </form>
+    {% endif %}
+    {% endif %}
   </div>
   <div class="text-end" style="min-width:92px">
+    {% if s.pacote_id %}{% set pk = pacote_resumo(s.pacote_id) if pacote_resumo is defined else none %}
+    <a href="{{ url_for('petshop_pacote', pacote_id=s.pacote_id) }}" class="pill pill-blue mb-1" title="Coberto pelo pacote{% if pk %} {{ pk.nome }}: {{ pk.restantes }} de {{ pk.sessoes }} restantes{% endif %}"><i class="bi bi-ticket-perforated"></i>Pacote{% if pk %} · resta{{ 'm' if pk.restantes != 1 }} {{ pk.restantes }}{% endif %}</a>
+    {% if s.preco_txt %}<div class="small text-muted">+ extra</div>{% endif %}
+    {% endif %}
     {% if s.preco_txt %}<div class="fw-bold">R$ {{ s.preco_txt }}</div>{% endif %}
     {% if s.pago %}<span class="pill pill-green"><i class="bi bi-check2"></i>Pago{% if s.forma %} · {{ s.forma }}{% endif %}</span>
     {% elif s.preco_txt and s.status != 'cancelado' %}<span class="pill pill-amber">A receber</span>{% endif %}
   </div>
   <span class="pill {{ s.status_classe }}">{{ s.status_rotulo }}</span>
   <div class="d-flex gap-1 align-items-center flex-wrap">
+    {% if s.pendente %}
+    <form method="post" action="{{ url_for('petshop_servico_confirmar', servico_id=s.id) }}" class="d-flex gap-1 m-0 align-items-center">
+      <input type="hidden" name="voltar" value="{{ request.full_path }}">
+      <input name="preco" class="form-control form-control-sm" style="width:84px;font-size:.74rem" inputmode="decimal" placeholder="R$ valor" value="{{ s.preco_txt }}" title="Valor do serviço (opcional)">
+      <button class="btn btn-xs btn-success"><i class="bi bi-check2"></i> Confirmar</button>
+    </form>
+    <form method="post" action="{{ url_for('petshop_servico_status', servico_id=s.id) }}" class="m-0" onsubmit="return confirm('Recusar este pedido? O horário fica livre de novo.')">
+      <input type="hidden" name="voltar" value="{{ request.full_path }}">
+      <button class="btn btn-xs btn-light-soft" name="status" value="cancelado"><i class="bi bi-x-lg"></i> Recusar</button>
+    </form>
+    {% if s.zap_confirmar %}<a class="btn btn-xs" style="background:#25d366;color:#fff" href="{{ s.zap_confirmar }}" target="_blank" rel="noopener" title="Confirmar com o tutor pelo WhatsApp"><i class="bi bi-whatsapp"></i></a>{% endif %}
+    {% else %}
     <form method="post" action="{{ url_for('petshop_servico_status', servico_id=s.id) }}" class="d-flex gap-1 m-0">
       <input type="hidden" name="voltar" value="{{ request.full_path }}">
       {% if s.status == 'agendado' %}<button class="btn btn-xs btn-light-soft" name="status" value="andamento"><i class="bi bi-play-fill"></i> Iniciar</button>{% endif %}
@@ -36,10 +66,23 @@
       {% if s.status in ('agendado', 'andamento') %}<button class="btn btn-xs btn-light-soft" name="status" value="cancelado" title="Cancelar"><i class="bi bi-x-lg"></i></button>{% endif %}
       {% if s.status in ('entregue', 'cancelado', 'pronto') %}<button class="btn btn-xs btn-light-soft" name="status" value="agendado" title="Voltar para agendado"><i class="bi bi-arrow-counterclockwise"></i></button>{% endif %}
     </form>
+    {% endif %}
+    {% if s.pacote_id and s.status != 'cancelado' %}
+    <form method="post" action="{{ url_for('petshop_servico_devolver_pacote', servico_id=s.id) }}" class="m-0" onsubmit="return confirm('Devolver a sessão ao pacote? Este serviço volta a ser cobrado à parte.')">
+      <input type="hidden" name="voltar" value="{{ request.full_path }}">
+      <button class="btn btn-xs btn-light-soft" title="Não usar o pacote neste serviço"><i class="bi bi-ticket-perforated"></i> <i class="bi bi-arrow-counterclockwise"></i></button>
+    </form>
+    {% elif s.status != 'cancelado' and pacote_disponivel is defined %}{% set pd = pacote_disponivel(s) %}{% if pd %}
+    <form method="post" action="{{ url_for('petshop_servico_usar_pacote', servico_id=s.id) }}" class="m-0">
+      <input type="hidden" name="voltar" value="{{ request.full_path }}">
+      <input type="hidden" name="pacote_id" value="{{ pd.id }}">
+      <button class="btn btn-xs btn-primary" title="{{ pd.nome }}: {{ pd.restantes }} de {{ pd.sessoes }} restantes"><i class="bi bi-ticket-perforated"></i> Usar pacote</button>
+    </form>
+    {% endif %}{% endif %}
     {% if s.zap and s.status in ('pronto', 'andamento') %}
     <a class="btn btn-xs" style="background:#25d366;color:#fff" href="{{ s.zap }}" target="_blank" rel="noopener" title="Avisar o tutor que o pet está pronto"><i class="bi bi-whatsapp"></i> Avisar</a>
     {% endif %}
-    {% if s.status != 'cancelado' %}
+    {% if s.status != 'cancelado' and not s.pendente and (not s.pacote_id or s.preco_txt) %}
     <form method="post" action="{{ url_for('petshop_servico_pagamento', servico_id=s.id) }}" class="d-flex gap-1 m-0">
       <input type="hidden" name="voltar" value="{{ request.full_path }}">
       {% if s.pago %}
@@ -69,7 +112,8 @@
     <form method="get" class="m-0"><input type="date" name="dia" value="{{ dia.isoformat() }}" class="form-control form-control-sm" style="max-width:150px" onchange="this.form.submit()"></form>
     <a class="btn btn-sm btn-light-soft" href="{{ url_for('petshop_servicos', dia=seguinte.isoformat()) }}"><i class="bi bi-chevron-right"></i></a>
     {% if dia != hoje %}<a class="btn btn-sm btn-light-soft" href="{{ url_for('petshop_servicos') }}">Hoje</a>{% endif %}
-    <a href="{{ url_for('atendimento', acao='banho') }}" class="btn btn-sm btn-success ms-auto"><i class="bi bi-plus-lg me-1"></i>Agendar banho/tosa</a>
+    <a href="{{ url_for('petshop_vagas') }}" class="btn btn-sm btn-light-soft ms-auto"><i class="bi bi-sliders me-1"></i>Vagas e portal</a>
+    <a href="{{ url_for('atendimento', acao='banho') }}" class="btn btn-sm btn-success"><i class="bi bi-plus-lg me-1"></i>Agendar banho/tosa</a>
   </div>
 </div>
 
@@ -87,6 +131,38 @@
   </div>
   {% endfor %}
 </div>
+
+{% if pendentes %}
+<div class="card mb-3" id="pedidos" style="border-color:#f59e0b">
+  <div class="card-header d-flex justify-content-between align-items-center" style="background:rgba(245,158,11,.08)">
+    <span><i class="bi bi-phone me-2 text-warning"></i>Pedidos do portal aguardando confirmação</span>
+    <span class="pill pill-amber">{{ pendentes|length }}</span>
+  </div>
+  <div class="card-body p-0">{% for s in pendentes %}{{ linha(s, true) }}{% endfor %}</div>
+</div>
+{% endif %}
+
+{% if vagas_dia %}
+{% from "_petshop_vagas.html" import estilo_vagas %}
+{{ estilo_vagas() }}
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-calendar2-week me-2 text-azul"></i>Vagas {{ 'de hoje' if dia == hoje else 'do dia' }}</span>
+    {% if vagas_dia.fechado %}<span class="pill pill-gray">{{ vagas_dia.motivo }}</span>
+    {% else %}<span class="small text-muted"><strong class="text-reset">{{ vagas_dia.livres }}</strong> livre{{ 's' if vagas_dia.livres != 1 }} de {{ vagas_dia.capacidade }}</span>{% endif %}
+  </div>
+  {% if vagas_dia.horarios %}
+  <div class="card-body py-2">
+    <div class="vg-slots">
+      {% for h in vagas_dia.horarios %}
+      <span class="vg-slot {{ 'passou' if h.passou }} {{ 'cheio' if h.ocupados >= h.capacidade }}" title="{{ h.ocupados }} de {{ h.capacidade }} ocupada{{ 's' if h.capacidade != 1 }}">
+        <b>{{ h.hora }}</b> · {{ h.ocupados }}/{{ h.capacidade }}</span>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
 
 <div class="card mb-3">
   <div class="card-header"><i class="bi bi-list-check me-2 text-azul"></i>{{ 'Agenda de hoje' if dia == hoje else 'Agenda do dia' }}</div>

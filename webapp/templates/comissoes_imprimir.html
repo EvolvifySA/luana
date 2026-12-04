@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ titulo }} · {{ info.curto }}</title>
+  <style>
+    @page { size: A4; margin: 13mm 12mm 15mm; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #1a1a1a; line-height: 1.4; background: #fff; }
+    .pagina { max-width: 190mm; margin: 0 auto; padding: 0 8px; }
+    .barra { background: #f0f4f8; padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+    .barra button, .barra a { padding: 8px 18px; border: none; border-radius: 6px; font-size: 13px; cursor: pointer; text-decoration: none; color: #fff; }
+    .topo { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #333; padding-bottom: 10px; margin-bottom: 12px; }
+    .topo .logo { width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; }
+    .topo .logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .topo .clin { flex: 1; min-width: 0; }
+    .topo .clin h1 { font-size: 15px; }
+    .topo .clin p { font-size: 10.5px; color: #555; }
+    .topo .emissao { text-align: right; font-size: 10.5px; color: #444; }
+    .titulo { text-align: center; font-size: 16px; font-weight: bold; margin: 4px 0 2px; }
+    .periodo { text-align: center; color: #555; margin-bottom: 12px; }
+    h2 { font-size: 12.5px; color: #222; border-bottom: 1px solid #ccc; padding-bottom: 3px; margin: 16px 0 6px;
+         display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    h2 small { font-weight: normal; color: #555; font-size: 10.5px; }
+    table { width: 100%; border-collapse: collapse; font-size: 10px; }
+    th { text-align: left; background: #f2f2f2; padding: 4px 5px; border: 1px solid #d5d5d5; }
+    td { padding: 3px 5px; border: 1px solid #d5d5d5; vertical-align: top; }
+    td.n, th.n { text-align: right; white-space: nowrap; }
+    tr { page-break-inside: avoid; }
+    tfoot td { font-weight: bold; background: #fafafa; }
+    .resumo td { font-size: 10.5px; }
+    .nota { color: #666; font-size: 9.5px; margin-top: 4px; }
+    .assin { display: flex; justify-content: space-around; margin-top: 30px; page-break-inside: avoid; }
+    .assin div { width: 40%; text-align: center; border-top: 1px solid #333; padding-top: 4px; font-size: 10px; }
+    .rodape { margin-top: 18px; font-size: 9px; color: #888; text-align: center; }
+    .quebra { page-break-before: always; }
+    @media print { .barra { display: none !important; } }
+    @media (max-width: 600px) { .tab-wrap { overflow-x: auto; } }
+  </style>
+</head>
+<body>
+<div class="barra">
+  <button onclick="window.print()" style="background:#0d6efd">Imprimir ou salvar em PDF</button>
+  <a href="{{ voltar }}" style="background:#6c757d">Voltar</a>
+</div>
+<div class="pagina">
+  <div class="topo">
+    <div class="logo">{% if logo_src %}<img src="{{ logo_src }}" alt="">{% endif %}</div>
+    <div class="clin">
+      <h1>{{ clinica.nome }}</h1>
+      {% if clinica.endereco %}<p>{{ clinica.endereco }}</p>{% endif %}
+      {% if clinica.tel1 %}<p>Telefone: {{ clinica.tel1 }}</p>{% endif %}
+    </div>
+    <div class="emissao"><b>Emitido em</b><br>{{ emitido }}</div>
+  </div>
+  <div class="titulo">{{ titulo }}</div>
+  <div class="periodo">Período: {{ info.label }}</div>
+
+  {% if rel.profissionais|length > 1 %}
+  <h2>Resumo por profissional</h2>
+  <div class="tab-wrap"><table class="resumo">
+    <thead><tr><th>Profissional</th><th class="n">Itens</th><th class="n">Base</th><th class="n">Comissão</th><th class="n">A receber</th><th>Lançado</th></tr></thead>
+    <tbody>
+    {% for p in rel.profissionais %}
+    <tr><td>{{ p.nome }}</td><td class="n">{{ p.qtd }}</td><td class="n">R$ {{ p.base|reais }}</td><td class="n">R$ {{ p.comissao|reais }}</td>
+      <td class="n">R$ {{ p.comissao_receber|reais }}</td><td>{{ ('R$ ' ~ (p.valor_fechado|reais)) if p.fechado else 'não' }}</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><td>Total</td><td class="n">{{ rel.profissionais|sum(attribute='qtd') }}</td><td class="n">R$ {{ rel.total_base|reais }}</td><td class="n">R$ {{ rel.total|reais }}</td><td class="n">R$ {{ rel.total_receber|reais }}</td><td></td></tr></tfoot>
+  </table></div>
+  {% endif %}
+
+  {% for p in rel.profissionais if p.itens or rel.profissionais|length == 1 %}
+  <h2>{{ p.nome }} <small>{{ p.regra_txt }}</small></h2>
+  {% if p.itens %}
+  <div class="tab-wrap"><table>
+    <thead><tr><th>Data</th><th>Pet / tutor</th><th>Descrição</th><th>Tipo</th><th class="n">Base</th><th>Regra</th><th class="n">Comissão</th></tr></thead>
+    <tbody>
+    {% for l in p.itens %}
+    <tr><td>{{ l.data.strftime('%d/%m/%Y') }}</td><td>{{ (l.pet or '')|title }}{% if l.tutor %} / {{ l.tutor|title }}{% endif %}</td>
+      <td>{{ l.descricao }}{% if l.papel %} ({{ l.papel }}){% endif %}</td><td>{{ l.tipo_nome.split(' (')[0] }}</td>
+      <td class="n">R$ {{ l.base|reais }}</td><td>{{ l.regra_aplicada }}</td><td class="n">R$ {{ l.comissao|reais }}</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><td colspan="4">{{ p.qtd }} {{ 'item pago' if p.qtd == 1 else 'itens pagos' }}</td><td class="n">R$ {{ p.base|reais }}</td><td></td><td class="n">R$ {{ p.comissao|reais }}</td></tr></tfoot>
+  </table></div>
+  {% else %}<p class="nota">Nenhum item pago no período.</p>{% endif %}
+  {% if p.a_receber %}<p class="nota">A receber (atendidos e ainda não pagos, fora do total): {{ p.qtd_receber }} item(ns), comissão prevista R$ {{ p.comissao_receber|reais }}.</p>{% endif %}
+  {% if p.fechado %}<p class="nota">Lançado no Contas a pagar: R$ {{ p.valor_fechado|reais }}{% if p.diferenca != 0 %} (o valor mudou depois: diferença R$ {{ p.diferenca|reais }}){% endif %}.</p>{% endif %}
+  {% if rel.profissionais|length == 1 %}
+  <div class="assin"><div>{{ p.nome }}</div><div>{{ clinica.nome }}</div></div>
+  {% endif %}
+  {% endfor %}
+
+  {% if rel.sem_profissional_qtd %}
+  <p class="nota" style="margin-top:12px">Atenção: {{ rel.sem_profissional_qtd }} item(ns) pago(s), R$ {{ rel.sem_profissional_total|reais }}, sem profissional definido (fora das comissões).</p>
+  {% endif %}
+  <div class="rodape">Calculado pelo AtraVet sobre tickets pagos com data no período, banhos e tosas pagos e cirurgias pelo ticket gerado.</div>
+</div>
+</body>
+</html>

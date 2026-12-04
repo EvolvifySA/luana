@@ -1,0 +1,44 @@
+{# Dropdown compacto das atividades não lidas, para o topo (ao lado do sininho de Pendências).
+   Uso em base.html:  {% include "_atividades_menu.html" %}
+   Depende de atividades_menu() (context processor de automacoes_routes) e das classes
+   .tb-icon / .notif-menu / .notif-item que já existem no base.html. #}
+{% if usuario_logado and atividades_menu is defined %}
+{% set am_ = atividades_menu() %}
+<div class="dropdown">
+  <button class="tb-icon" type="button" title="Atividades" data-bs-toggle="dropdown" aria-expanded="false">
+    <i class="bi bi-activity"></i>
+    {% if am_.n %}<span class="position-absolute badge rounded-pill" style="top:2px;right:0;font-size:.6rem;background:var(--acc);color:var(--acc-fg)">{{ am_.n if am_.n < 100 else '99+' }}</span>{% endif %}
+  </button>
+  <div class="dropdown-menu dropdown-menu-end notif-menu" data-bs-theme="dark">
+    <div class="d-flex justify-content-between align-items-center">
+      <div class="notif-tit">Atividades{% if am_.n %} · {{ am_.n }} nova(s){% endif %}</div>
+      {% if am_.n %}
+      <form method="post" action="{{ url_for('atividades_marcar_lidas') }}" class="m-0 pe-2">
+        <input type="hidden" name="voltar" value="{{ request.full_path }}">
+        <button class="btn btn-link p-0" style="font-size:.72rem" type="submit">Marcar como lidas</button>
+      </form>
+      {% endif %}
+    </div>
+    {% if am_.fila %}
+    <a class="notif-item" href="{{ url_for('automacoes') }}#fila">
+      <i class="bi bi-whatsapp"></i>
+      <div><div class="ti">{{ am_.fila }} lembrete(s) esperando no WhatsApp</div><div class="de">Enviar com 1 clique</div></div>
+    </a>
+    {% endif %}
+    {% for a in am_.itens %}
+    <a class="notif-item" href="{{ url_for('atividade_abrir', atividade_id=a.id) }}">
+      <i class="bi {{ a.icone }}"></i>
+      <div style="min-width:0">
+        <div class="ti">{{ a.titulo }}</div>
+        <div class="de">{% if a.detalhe %}{{ a.detalhe|truncate(70) }} · {% endif %}{{ a.quando }}</div>
+      </div>
+    </a>
+    {% else %}
+    {% if not am_.fila %}<div class="notif-vazio">Nada novo por aqui.</div>{% endif %}
+    {% endfor %}
+    <div class="border-top mt-1 pt-1">
+      <a class="notif-item justify-content-center" href="{{ url_for('atividades_tela') }}"><div class="ti">Ver todas as atividades</div></a>
+    </div>
+  </div>
+</div>
+{% endif %}

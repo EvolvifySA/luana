@@ -59,17 +59,24 @@
           #itensTable td.td-acao { position: absolute; top: 6px; right: 6px; width: auto; padding: 0; }
           #itensTable td.td-acao::before { content: none; }
         }
+        .estq-link { font-size: .74rem; text-decoration: none; }
+        .estq-box .form-select { min-width: 0; }
+        .estq-info { font-size: .72rem; }
       </style>
+      {% if estoque %}
+      <div class="text-muted small mb-2"><i class="bi bi-box-seam me-1 text-azul"></i>Usou algo do <strong>Estoque da clínica</strong> (ex.: Dipirona 2 ml, 1 dose de vacina)? Clique em “Saiu do estoque?” na linha do item: ao salvar, o sistema dá baixa sozinho.</div>
+      {% endif %}
 
       <table class="table table-sm align-middle" id="itensTable">
         <thead>
           <tr>
-            <th style="width:35%">Serviço / Produto</th>
-            <th style="width:15%">Tipo</th>
-            <th style="width:10%">Qtd</th>
-            <th style="width:15%">Valor Unit.</th>
-            <th style="width:13%">Desconto</th>
-            <th style="width:12%">Subtotal</th>
+            <th style="width:29%">Serviço / Produto</th>
+            <th style="width:11%">Tipo</th>
+            <th style="width:8%">Qtd</th>
+            <th style="width:11%">Valor Unit.</th>
+            <th style="width:10%">Desconto</th>
+            <th style="width:17%" title="Quem fez este item (para a comissão). Em branco: quem está em “Serviço feito por”.">Profissional</th>
+            <th style="width:11%">Subtotal</th>
             <th></th>
           </tr>
         </thead>
@@ -91,8 +98,9 @@
           <div class="row g-3">
             <div class="col-md-6">
               <label class="form-label">Serviço feito por</label>
-              <input type="text" name="veterinario" class="form-control"
+              <input type="text" name="veterinario" class="form-control" list="listaEquipeTicket" autocomplete="off"
                      value="{{ edicao.veterinario if edicao else 'Luana Maria Feitosa Barroso' }}">
+              <datalist id="listaEquipeTicket">{% for p in (profissionais() if profissionais is defined else []) %}<option value="{{ p.nome }}">{{ p.rotulo }}</option>{% endfor %}</datalist>
             </div>
             <div class="col-md-6">
               <label class="form-label">Data do Ticket</label>
@@ -186,7 +194,77 @@ function fmt(n) {
   return n.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 }
 
-function addLinha(desc='', valor='', tipo='clinica', qtd=1, desconto='0') {
+// ── Estoque da clínica (baixa automática ao salvar) ──
+const ESTOQUE = {{ (estoque or []) | tojson }};
+const ESTQ = {}; ESTOQUE.forEach(p => ESTQ[p.id] = p);
+// O que este ticket já tinha baixado volta a ficar disponível ao editar.
+const JA_USADO = {};
+({{ (ja_usado or []) | tojson }}).forEach(u => JA_USADO[u.produto_id] = (JA_USADO[u.produto_id] || 0) + parseValor(u.qtd));
+function escHtml(t) { return String(t || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+const OPCOES_ESTOQUE = '<option value="">Escolha o item…</option>' + ESTOQUE.map(p =>
+  `<option value="${p.id}">${escHtml(p.nome)} — ${escHtml(p.saldo_txt)} ${escHtml(p.un)}${p.lote ? ' · lote ' + escHtml(p.lote) : ''}${p.vencido ? ' · VENCIDO' : ''}</option>`).join('');
+function fmtQ(n) { return (Math.round(n * 1000) / 1000).toLocaleString('pt-BR', {maximumFractionDigits: 3}); }
+
+function ligarEstoque(tr, estId, estQtd) {
+  const link = tr.querySelector('.estq-link');
+  if (!link) return;
+  const box = tr.querySelector('.estq-box'), sel = tr.querySelector('.estq-sel'), q = tr.querySelector('.estq-qtd');
+  const hId = tr.querySelector('.estq-id'), hQ = tr.querySelector('.estq-qtd-h'), info = tr.querySelector('.estq-info');
+  function sync() {
+    hId.value = sel.value; hQ.value = sel.value ? q.value : '';
+    const p = ESTQ[sel.value];
+    tr.querySelector('.estq-un').textContent = p ? p.un : 'un';
+    if (!p) { info.textContent = ''; return; }
+    const disp = p.saldo + (JA_USADO[p.id] || 0), usado = parseValor(q.value);
+    if (usado > disp) {
+      info.className = 'estq-info text-danger';
+      info.textContent = `Disponível: ${fmtQ(disp)} ${p.un}. A baixa é feita mesmo assim e o saldo fica negativo: confira a contagem.`;
+    } else {
+      info.className = 'estq-info text-muted';
+      info.textContent = `Disponível: ${fmtQ(disp)} ${p.un}` + (usado ? ` · fica ${fmtQ(disp - usado)} ${p.un}` : '');
+    }
+  }
+  function abrir(sim) {
+    box.style.display = sim ? '' : 'none';
+    link.innerHTML = sim ? '<i class="bi bi-x me-1"></i>Não saiu do estoque' : '<i class="bi bi-box-seam me-1"></i>Saiu do estoque?';
+    if (!sim) { sel.value = ''; q.value = ''; }
+    sync();
+  }
+  link.addEventListener('click', ev => { ev.preventDefault(); abrir(box.style.display === 'none'); if (box.style.display !== 'none') sel.focus(); });
+  sel.addEventListener('change', () => {
+    const p = ESTQ[sel.value];
+    if (p) {
+      if (!q.value && p.padrao) q.value = p.padrao;
+      const d = tr.querySelector('.desc');
+      if (!d.value.trim()) { d.value = p.nome; }
+      const v = tr.querySelector('.valor');
+      if (!v.value.trim() && p.preco) { v.value = p.preco; tr.querySelector('select[name="tipo_svc[]"]').value = 'produto'; calcular(); }
+      q.focus();
+    }
+    sync();
+  });
+  q.addEventListener('input', sync);
+  if (estId && ESTQ[estId]) { sel.value = estId; q.value = estQtd || ''; abrir(true); }
+  else if (estId) {
+    // Item que não está mais na lista (arquivado): mantém o vínculo para não devolver sem querer.
+    hId.value = estId; hQ.value = estQtd || '';
+    link.outerHTML = `<span class="estq-link text-muted"><i class="bi bi-box-seam me-1"></i>Baixa de ${escHtml(estQtd)} de item arquivado</span>`;
+  }
+}
+
+// ── Profissional de cada linha (comissões). Vazio = quem está em "Serviço feito por". ──
+const PROFS = {{ ((profissionais() if profissionais is defined else []) | map(attribute='id') | list) | tojson }};
+const PROFS_NOME = {{ ((profissionais() if profissionais is defined else []) | map(attribute='nome') | list) | tojson }};
+function opcoesProf(sel) {
+  let h = '<option value="">Do ticket</option>';
+  let achou = !sel;
+  PROFS.forEach((id, i) => { if (id === sel) achou = true;
+    h += `<option value="${id}" ${id === sel ? 'selected' : ''}>${escHtml(PROFS_NOME[i])}</option>`; });
+  if (!achou) h += `<option value="${escHtml(sel)}" selected>(profissional inativo)</option>`;
+  return h;
+}
+
+function addLinha(desc='', valor='', tipo='clinica', qtd=1, desconto='0', estId='', estQtd='', profId='') {
   const tbody = document.getElementById('itensBody');
   const tr = document.createElement('tr');
   const sel = (t) => ['clinica','petshop','produto'].includes(t) ? t : 'clinica';
@@ -194,6 +272,18 @@ function addLinha(desc='', valor='', tipo='clinica', qtd=1, desconto='0') {
     <td data-label="Serviço / Produto">
       <input list="listaServicos" name="descricao[]" class="form-control form-control-sm desc"
              value="${desc}" placeholder="Digite para buscar...">
+      <input type="hidden" name="estoque_id[]" class="estq-id" value="">
+      <input type="hidden" name="estoque_qtd[]" class="estq-qtd-h" value="">
+      ${ESTOQUE.length ? `
+      <a href="#" class="estq-link"><i class="bi bi-box-seam me-1"></i>Saiu do estoque?</a>
+      <div class="estq-box mt-1" style="display:none">
+        <div class="input-group input-group-sm">
+          <select class="form-select form-select-sm estq-sel">${OPCOES_ESTOQUE}</select>
+          <input class="form-control form-control-sm estq-qtd" inputmode="decimal" placeholder="qtd" style="max-width:76px">
+          <span class="input-group-text estq-un">un</span>
+        </div>
+        <div class="estq-info text-muted"></div>
+      </div>` : ''}
     </td>
     <td data-label="Tipo">
       <select name="tipo_svc[]" class="form-select form-select-sm">
@@ -205,6 +295,7 @@ function addLinha(desc='', valor='', tipo='clinica', qtd=1, desconto='0') {
     <td data-label="Qtd"><input type="number" name="qtd[]" class="form-control form-control-sm qtd" value="${qtd || 1}" min="1"></td>
     <td data-label="Valor Unit."><input type="text" name="valor[]" class="form-control form-control-sm valor" value="${valor}" placeholder="0,00"></td>
     <td data-label="Desconto"><input type="text" name="desconto[]" class="form-control form-control-sm desconto" value="${desconto || '0'}" placeholder="0,00"></td>
+    <td data-label="Profissional"><select name="profissional_id[]" class="form-select form-select-sm prof-linha" title="Quem fez este item (comissão)">${opcoesProf(profId || '')}</select></td>
     <td data-label="Subtotal" class="subtotal text-end fw-semibold">R$ 0,00</td>
     <td class="td-acao"><button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove();calcular();"><i class="bi bi-trash"></i></button></td>
   `;
@@ -225,6 +316,7 @@ function addLinha(desc='', valor='', tipo='clinica', qtd=1, desconto='0') {
   tr.querySelectorAll('.qtd, .valor, .desconto').forEach(inp =>
     inp.addEventListener('input', calcular));
 
+  ligarEstoque(tr, estId, estQtd);
   calcular();
 }
 
@@ -249,11 +341,12 @@ document.getElementById('dataTicket').value =
   hoje.getFullYear();
 
 // Começa com uma linha (ou com os itens do ticket, se for edição)
-const EDICAO = {{ (edicao or none) | tojson }};
+const EDICAO = {{ (edicao or rascunho or none) | tojson }};
 if (EDICAO) {
   document.getElementById('dataTicket').value = EDICAO.data || document.getElementById('dataTicket').value;
   (EDICAO.itens || []).forEach(it =>
-    addLinha(it.descricao || '', it.valor || '', it.tipo || 'clinica', it.qtd || 1, it.desconto || '0'));
+    addLinha(it.descricao || '', it.valor || '', it.tipo || 'clinica', it.qtd || 1, it.desconto || '0',
+             it.estoque_id || '', it.estoque_qtd || '', it.profissional_id || ''));
   if (!(EDICAO.itens || []).length) addLinha();
   calcular();
 } else {

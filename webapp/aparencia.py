@@ -22,9 +22,11 @@ PADRAO = {
     "sistema_menu":         "#0b0c0e",
     "sistema_fundo":        "#f2f3ee",
     "sistema_fundo_escuro": "#0b0c0e",
-    "portal_primaria":  "#2563eb",
-    "portal_topo":      "#0a2240",
-    "portal_fundo":     "#eef2f7",
+    # Portal do tutor e pré-cadastro: padrão Atrator (títulos em Vácuo, detalhes em verde
+    # escuro, fundo Luz e botão Sinal). Cada clínica troca em Ajustes → Aparência.
+    "portal_primaria":  "#0b0c0e",
+    "portal_topo":      "#4d7c0f",
+    "portal_fundo":     "#f2f3ee",
 }
 CORES = list(PADRAO)
 

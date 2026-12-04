@@ -1,0 +1,45 @@
+{% extends "site_base.html" %}
+{% block title %}Pedido recebido · AtraVet{% endblock %}
+{% block head %}
+<meta name="robots" content="noindex">
+<style>
+  .ok { position: relative; overflow: hidden; background: var(--vacuo); padding: 90px 0 110px; min-height: calc(100vh - 68px - 300px); }
+  .ok::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse 50% 50% at 80% 90%, rgba(190,242,100,.16), transparent 70%),
+                radial-gradient(ellipse 40% 45% at 10% 10%, rgba(124,92,255,.16), transparent 70%); }
+  .ok .cx { position: relative; max-width: 620px; margin: 0 auto; text-align: center; color: #a9adb5; }
+  .ok .sel { width: 76px; height: 76px; border-radius: 24px; margin: 0 auto; display: grid; place-items: center; font-size: 2.2rem;
+    background: var(--sinal); color: var(--vacuo); box-shadow: 0 0 0 10px rgba(190,242,100,.12); }
+  .ok h1 { color: var(--luz); font-size: clamp(1.8rem, 4vw, 2.6rem); margin: 28px 0 12px; }
+  .ok p { font-size: 1.08rem; margin: 0 auto; max-width: 520px; }
+  .ok .bts { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 34px; }
+  .ok .proximo { margin-top: 44px; text-align: left; background: rgba(255,255,255,.04); border: 1px solid var(--linha-esc); border-radius: 18px; padding: 22px 24px; }
+  .ok .proximo h2 { color: var(--luz); font-size: 1rem; margin: 0 0 12px; }
+  .ok .proximo ol { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: .95rem; }
+  @media (max-width: 600px) { .ok .bts a { width: 100%; } }
+</style>
+{% endblock %}
+{% block conteudo %}
+<main class="ok">
+  <div class="wrap">
+    <div class="cx">
+      <div class="sel"><i class="bi bi-check2"></i></div>
+      <h1>Pedido recebido{% if d.nome %}, {{ d.nome.split(' ')[0] }}{% endif %}!</h1>
+      <p>Nossa equipe vai chamar você no WhatsApp para combinar o melhor horário da demonstração. Se quiser adiantar, fale com a gente agora.</p>
+      <div class="bts">
+        <a class="btn-sinal" href="{{ link_whats }}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i>Falar agora no WhatsApp</a>
+        <a class="btn-borda" href="{{ url_for('dashboard') }}"><i class="bi bi-arrow-left"></i>Voltar ao site</a>
+      </div>
+      <div class="proximo">
+        <h2>O que acontece agora</h2>
+        <ol>
+          <li>Recebemos seus dados e entramos em contato pelo WhatsApp.</li>
+          <li>Marcamos a demonstração no horário que for melhor para você.</li>
+          <li>Mostramos o sistema ao vivo e preparamos uma proposta para a sua clínica.</li>
+        </ol>
+      </div>
+      <p style="font-size:.85rem;margin-top:22px">Seus dados são tratados conforme a nossa <a href="{{ url_for('site_privacidade') }}" style="color:var(--sinal)">Política de Privacidade</a>.</p>
+    </div>
+  </div>
+</main>
+{% endblock %}

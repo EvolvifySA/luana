@@ -1,0 +1,243 @@
+{% extends "base.html" %}
+{% block title %}Hotel{% endblock %}
+{% block topbar_title %}Hotel{% endblock %}
+{% block topbar_sub %}Hospedagens, reservas e diário dos pets{% endblock %}
+
+{% block head %}
+<style>
+  .mapa { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+  .quarto { border: 1px solid var(--line); border-radius: 14px; padding: .85rem; background: var(--card); position: relative; min-height: 132px;
+    display: flex; flex-direction: column; gap: .35rem; transition: border-color .15s, transform .15s; color: var(--ink); }
+  a.quarto:hover { border-color: var(--acc); transform: translateY(-2px); }
+  .quarto .topo { display: flex; justify-content: space-between; align-items: center; font-size: .78rem; color: var(--muted); }
+  .quarto .nome-q { font-family: Sora, Inter, sans-serif; font-weight: 600; color: var(--ink); font-size: .95rem; }
+  .quarto.livre { border-style: dashed; }
+  .quarto.livre .vazio-q { margin-top: auto; color: var(--muted); font-size: .8rem; display: flex; align-items: center; gap: .35rem; }
+  .quarto.ocupado { border-color: color-mix(in srgb, var(--acc) 55%, var(--line)); background:
+    linear-gradient(160deg, rgba(var(--acc-rgb), .12), transparent 60%), var(--card); }
+  .pet-mini { display: flex; align-items: center; gap: .55rem; margin-top: auto; }
+  .pet-mini .av { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; background: rgba(var(--acc-rgb), .2); color: var(--primary);
+    display: flex; align-items: center; justify-content: center; flex: none; font-size: 1.1rem; }
+  .pet-mini .av img { width: 100%; height: 100%; object-fit: cover; }
+  .pet-mini .n { font-weight: 600; line-height: 1.15; }
+  .pet-mini .s { font-size: .74rem; color: var(--muted); }
+  .linha-h { display: flex; align-items: center; gap: .75rem; padding: .7rem 1rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; color: var(--ink); }
+  .linha-h:last-child { border-bottom: none; }
+  a.linha-h:hover { background: var(--soft); }
+</style>
+{% endblock %}
+
+{% macro av(e) %}
+<span class="av">{% if fotos.get(e.id_animal) %}<img src="{{ url_for('portal_foto_pet', id_animal=e.id_animal, v=fotos[e.id_animal]) }}" alt="">{% else %}<i class="bi bi-heart-fill"></i>{% endif %}</span>
+{% endmacro %}
+
+{% macro linha(e, mostrar) %}
+<a class="linha-h" href="{{ url_for('hotel_estadia', estadia_id=e.id) }}">
+  <span class="pet-mini" style="margin:0">{{ av(e) }}
+    <span><span class="n d-block">{{ e.animal|title }}</span><span class="s">{{ e.cliente }}</span></span></span>
+  <span class="ms-auto text-end small">
+    {% if mostrar == 'entrada' %}<b>{{ e.entrada }}</b>{% if e.entrada_hora %} às {{ e.entrada_hora }}{% endif %}
+    {% else %}saída <b>{{ e.saida }}</b>{% if e.saida_hora %} às {{ e.saida_hora }}{% endif %}{% endif %}
+    <div class="text-muted">{{ e.acomodacao }}</div>
+  </span>
+  {% if e.atrasado %}<span class="pill pill-red"><i class="bi bi-exclamation-triangle"></i>Atrasado</span>{% endif %}
+</a>
+{% endmacro %}
+
+{% block content %}
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <a href="{{ url_for('atendimento', acao='hotel') }}" class="btn btn-success"><i class="bi bi-plus-lg me-1"></i>Nova reserva</a>
+  <a href="{{ url_for('hotel_acomodacoes') }}" class="btn btn-light-soft"><i class="bi bi-grid-3x3-gap me-1"></i>Acomodações</a>
+  <a href="{{ url_for('hotel_tickets') }}" class="btn btn-light-soft"><i class="bi bi-receipt me-1"></i>Ver tickets</a>
+  <a href="{{ url_for('hotel_config') }}" class="btn btn-light-soft"><i class="bi bi-phone me-1"></i>Reservas pelo portal</a>
+</div>
+
+{% if p.pendentes %}
+<style>
+  .pedido { padding: .9rem 1rem; border-bottom: 1px solid var(--line); }
+  .pedido:last-child { border-bottom: none; }
+  .pedido .ck { font-size: .8rem; }
+  .pedido .ck b { color: var(--muted); font-weight: 600; }
+  .pedido details summary { cursor: pointer; list-style: none; display: inline-block; }
+  .pedido details summary::-webkit-details-marker { display: none; }
+</style>
+<div class="card mb-3" id="pedidos" style="border-color:color-mix(in srgb, var(--amber, #b45309) 45%, var(--line))">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-phone me-2 text-azul"></i>Pedidos pelo portal</span>
+    <span class="pill pill-amber">{{ p.pendentes|length }} aguardando aprovação</span>
+  </div>
+  <div class="card-body p-0">
+    {% for e in p.pendentes %}
+    <div class="pedido">
+      <div class="d-flex flex-wrap gap-3 align-items-start">
+        <a class="pet-mini text-reset text-decoration-none" style="margin:0" href="{{ url_for('hotel_estadia', estadia_id=e.id) }}">{{ av(e) }}
+          <span><span class="n d-block">{{ e.animal|title }}</span><span class="s">{{ e.cliente }}{% if e.fone %} · {{ e.fone }}{% endif %}</span></span></a>
+        <div class="small">
+          <div><i class="bi bi-box-arrow-in-right text-azul"></i> <b>{{ e.entrada }}</b>{% if e.entrada_hora %} {{ e.entrada_hora }}{% endif %}
+            &nbsp;<i class="bi bi-box-arrow-right text-azul"></i> <b>{{ e.saida }}</b>{% if e.saida_hora %} {{ e.saida_hora }}{% endif %}
+            · {{ e.diarias }} diária{{ 's' if e.diarias != 1 }}</div>
+          <div class="text-muted">Pedido {{ e.pedido_em }}</div>
+        </div>
+        {% if e.atrasado or e.entrada_iso < hoje.isoformat() %}<span class="pill pill-red"><i class="bi bi-exclamation-triangle"></i>Data de entrada já passou</span>{% endif %}
+      </div>
+      {% if e.feeding or e.medication or e.behavior or e.belongings or e.notes %}
+      <div class="ck mt-2 d-grid gap-1">
+        {% for k, v in [('Alimentação', e.feeding), ('Medicação', e.medication), ('Comportamento', e.behavior), ('Pertences', e.belongings), ('Obs.', e.notes)] if v %}
+        <div><b>{{ k }}:</b> {{ v }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% if e.vacinas_atrasadas %}
+      <div class="alert alert-warning py-1 px-2 small mt-2 mb-0"><i class="bi bi-shield-exclamation me-1"></i><b>Vacinas atrasadas:</b>
+        {% for v in e.vacinas_atrasadas %}{{ v.vacina }} (venceu {{ v.data }}){% if not loop.last %}, {% endif %}{% endfor %}</div>
+      {% endif %}
+      <div class="d-flex flex-wrap gap-2 align-items-start mt-2">
+        <form method="post" action="{{ url_for('hotel_acao', estadia_id=e.id, acao='aprovar') }}" class="d-flex flex-wrap gap-2 align-items-center m-0">
+          <input type="hidden" name="voltar" value="{{ url_for('hotel') }}#pedidos">
+          <select name="acomodacao" class="form-select form-select-sm" style="max-width:280px" {% if e.livres %}required{% endif %}>
+            {% if e.livres %}<option value="">Escolha a acomodação…</option>{% endif %}
+            {% for q in e.livres %}<option value="{{ q.id }}">{{ q.nome }} · {{ q.tipo }} {{ q.porte }} · R$ {{ brl(q.diaria) }}</option>{% endfor %}
+            <option value="depois">Definir depois</option>
+          </select>
+          <input name="diaria" class="form-control form-control-sm" style="max-width:130px" inputmode="decimal" placeholder="Diária (opcional)" title="Deixe em branco para usar a diária da acomodação">
+          <button class="btn btn-sm btn-success"><i class="bi bi-check2 me-1"></i>Aprovar</button>
+        </form>
+        <details>
+          <summary class="btn btn-sm btn-outline-danger"><i class="bi bi-x-lg me-1"></i>Recusar</summary>
+          <form method="post" action="{{ url_for('hotel_acao', estadia_id=e.id, acao='recusar') }}" class="d-flex flex-wrap gap-2 mt-2 m-0">
+            <input type="hidden" name="voltar" value="{{ url_for('hotel') }}#pedidos">
+            <input name="motivo" class="form-control form-control-sm" style="min-width:260px;max-width:420px" maxlength="500"
+                   placeholder="Motivo (opcional, o tutor vê). Ex.: sem vaga para porte G nessas datas">
+            <button class="btn btn-sm btn-danger">Confirmar recusa</button>
+          </form>
+        </details>
+      </div>
+      {% if not e.livres %}<div class="small text-danger mt-1"><i class="bi bi-exclamation-circle"></i> Nenhuma acomodação livre no período. Aprove com "Definir depois" ou recuse.</div>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="row g-3 mb-3">
+  {% for lbl, num, ico, cls, rod in [
+      ('Hospedados agora', p.hospedados|length, 'bi-house-heart', 'ico-verde', p.ocupacao ~ '% de ocupação'),
+      ('Chegadas hoje', p.chegadas|length, 'bi-box-arrow-in-right', 'ico-azul', 'reservas para check-in'),
+      ('Saídas hoje', p.saidas|length, 'bi-box-arrow-right', 'ico-amber', 'check-outs previstos'),
+      ('Faturado no mês', 'R$ ' ~ ('{:,.2f}'.format(p.mes.receita).replace(',', 'X').replace('.', ',').replace('X', '.')), 'bi-cash-coin', 'ico-ciano', p.mes.n ~ ' hospedagens finalizadas')] %}
+  <div class="col-md-3 col-6">
+    <div class="stat">
+      <div class="top"><div><div class="lbl">{{ lbl }}</div><div class="num">{{ num }}</div></div>
+        <div class="ico {{ cls }}"><i class="bi {{ ico }}"></i></div></div>
+      <div class="foot">{{ rod }}</div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<style>
+  .tarefa { display: flex; align-items: center; gap: .7rem; padding: .55rem .8rem; border-bottom: 1px solid var(--line); }
+  .tarefa:last-child { border-bottom: none; }
+  .tarefa .hora { font: 600 1rem 'JetBrains Mono', monospace; min-width: 54px; }
+  .tarefa.feita { opacity: .55; }
+  .tarefa.feita .hora { text-decoration: line-through; }
+  .tarefa.atrasada { background: var(--red-bg); }
+  .tarefa .ic-t { width: 34px; height: 34px; border-radius: 10px; background: rgba(var(--acc-rgb), .18); color: var(--primary);
+    display: flex; align-items: center; justify-content: center; flex: none; }
+</style>
+{% set pend = tarefas|rejectattr('feito')|list %}
+{% set atras = pend|selectattr('atrasado')|list %}
+<div class="card mb-3" id="tarefas">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-alarm me-2 text-azul"></i>Cuidados de hoje</span>
+    <span class="d-flex gap-2 small">
+      {% if atras %}<span class="pill pill-red"><i class="bi bi-exclamation-triangle"></i>{{ atras|length }} atrasado{{ 's' if atras|length != 1 }}</span>{% endif %}
+      <span class="pill pill-blue">{{ pend|length }} pendente{{ 's' if pend|length != 1 }}</span>
+      <span class="pill pill-green">{{ tarefas|length - pend|length }} feito{{ 's' if (tarefas|length - pend|length) != 1 }}</span>
+    </span>
+  </div>
+  <div class="card-body p-0" style="max-height:420px;overflow-y:auto">
+    {% for t in tarefas %}
+    <div class="tarefa {{ 'feita' if t.feito else 'atrasada' if t.atrasado else '' }}">
+      <span class="hora">{{ t.horario }}</span>
+      <span class="ic-t"><i class="bi {{ t.icone }}"></i></span>
+      <div class="flex-grow-1" style="min-width:0">
+        <div><a href="{{ url_for('hotel_estadia', estadia_id=t.estadia_id) }}#cuidados" class="fw-semibold text-reset">{{ t.animal }}</a>
+          <span class="text-muted small">· {{ t.acomodacao or 'sem acomodação' }}</span></div>
+        <div class="small">{{ t.descricao }}{% if t.obs %} <span class="text-muted">· {{ t.obs }}</span>{% endif %}
+          {% if t.feito %}<span class="text-muted"> · feito às {{ t.feito_as }}{% if t.feito_por %} por {{ t.feito_por }}{% endif %}</span>
+          {% elif t.atrasado %} · <b class="text-danger">atrasado</b>{% endif %}</div>
+      </div>
+      <form method="post" action="{{ url_for('hotel_tarefa', item_id=t.item_id, acao='desfazer' if t.feito else 'feito') }}" class="m-0">
+        <input type="hidden" name="horario" value="{{ t.horario }}">
+        <input type="hidden" name="avisar" value="1">
+        <input type="hidden" name="voltar" value="{{ url_for('hotel') }}#tarefas">
+        {% if t.feito %}<button class="btn btn-xs btn-light-soft" title="Desfazer"><i class="bi bi-arrow-counterclockwise"></i></button>
+        {% else %}<button class="btn btn-sm btn-success"><i class="bi bi-check2 me-1"></i>Feito</button>{% endif %}
+      </form>
+    </div>
+    {% else %}
+    <div class="empty-state py-4"><i class="bi bi-alarm"></i>Nenhum cuidado programado para hoje. Programe comida e remédio na tela de cada hóspede.</div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-grid-3x3-gap me-2 text-azul"></i>Mapa das acomodações</span>
+    <span class="text-muted small">{{ p.mapa|selectattr('ocupante')|list|length }} de {{ p.mapa|length }} ocupadas</span>
+  </div>
+  <div class="card-body">
+    {% if p.mapa %}
+    <div class="mapa">
+      {% for q in p.mapa %}
+      {% if q.ocupante %}{% set e = q.ocupante %}
+      <a class="quarto ocupado" href="{{ url_for('hotel_estadia', estadia_id=e.id) }}">
+        <div class="topo"><span class="nome-q">{{ q.nome }}</span>
+          {% if e.sai_hoje %}<span class="pill pill-amber">sai hoje</span>{% else %}<span class="pill pill-green">ocupada</span>{% endif %}</div>
+        <div class="small text-muted">{{ q.tipo }} · porte {{ q.porte }}</div>
+        <div class="pet-mini">{{ av(e) }}<div><div class="n">{{ e.animal|title }}</div>
+          <div class="s">{{ e.dias_hospedado }}º dia · sai {{ e.saida[:5] }}</div></div></div>
+      </a>
+      {% else %}
+      <div class="quarto livre">
+        <div class="topo"><span class="nome-q">{{ q.nome }}</span><span class="pill pill-gray">livre</span></div>
+        <div class="small text-muted">{{ q.tipo }} · porte {{ q.porte }} · R$ {{ '{:,.2f}'.format(q.diaria).replace(',', 'X').replace('.', ',').replace('X', '.') }}/dia</div>
+        {% if q.chegando %}<div class="vazio-q"><i class="bi bi-clock"></i>{{ q.chegando.animal|title }} chega hoje</div>
+        {% else %}<div class="vazio-q"><i class="bi bi-check2-circle"></i>Disponível</div>{% endif %}
+      </div>
+      {% endif %}
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state py-4"><i class="bi bi-grid-3x3-gap"></i>Cadastre as acomodações do hotel (baias, canis, suítes) para ver o mapa.
+      <div class="mt-3"><a href="{{ url_for('hotel_acomodacoes') }}" class="btn btn-success btn-sm">Cadastrar acomodações</a></div></div>
+    {% endif %}
+    {% if p.sem_acomodacao %}
+    <div class="alert alert-warning mt-3 mb-0 py-2 small"><i class="bi bi-exclamation-triangle me-1"></i>
+      {{ p.sem_acomodacao|length }} pet(s) hospedado(s) sem acomodação definida: {{ p.sem_acomodacao|map(attribute='animal')|join(', ') }}.</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi bi-box-arrow-in-right me-2 text-azul"></i>Chegadas de hoje</div>
+      <div class="card-body p-0">{% for e in p.chegadas %}{{ linha(e, 'entrada') }}{% else %}<div class="empty-state py-4"><i class="bi bi-calendar-check"></i>Nenhuma chegada hoje.</div>{% endfor %}</div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi bi-house-heart me-2 text-azul"></i>Hospedados</div>
+      <div class="card-body p-0">{% for e in p.hospedados %}{{ linha(e, 'saida') }}{% else %}<div class="empty-state py-4"><i class="bi bi-moon-stars"></i>Nenhum pet hospedado.</div>{% endfor %}</div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi bi-calendar-range me-2 text-azul"></i>Próximas reservas</div>
+      <div class="card-body p-0">{% for e in p.proximas %}{{ linha(e, 'entrada') }}{% else %}<div class="empty-state py-4"><i class="bi bi-calendar"></i>Nenhuma reserva nos próximos 21 dias.</div>{% endfor %}</div>
+    </div>
+  </div>
+</div>
+{% endblock %}

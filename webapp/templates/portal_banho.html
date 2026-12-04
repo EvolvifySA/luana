@@ -1,0 +1,238 @@
+{% extends "portal_base.html" %}
+{% block title %}Banho e tosa{% endblock %}
+
+{% block topo_acao %}<a href="{{ url_for('portal_inicio') }}"><i class="bi bi-arrow-left"></i> Meus animais</a>{% endblock %}
+
+{% block cabecalho %}
+  <h1><i class="bi bi-droplet-half"></i> Banho e tosa</h1>
+  {% if liberado %}
+  <p>Escolha o pet, o dia e um horário livre.
+    {% if cfg.exige_aprovacao %}A equipe confirma o seu pedido.{% else %}O horário fica reservado na hora.{% endif %}</p>
+  {% else %}
+  <p>Agende o banho e a tosa do seu pet.</p>
+  {% endif %}
+{% endblock %}
+
+{% block estilo %}
+<style>
+  .campos { display: grid; gap: 1.1rem; }
+  textarea { width: 100%; padding: .8rem .9rem; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--field); color: var(--ink); font: inherit; font-size: 1rem; }
+  .opcoes input { display: none; }
+  .opcoes label { margin: 0; }
+  .pets { display: flex; gap: .6rem; overflow-x: auto; padding-bottom: .2rem; }
+  .pets label { flex: none; }
+  .pets span { display: inline-flex; align-items: center; gap: .4rem; padding: .55rem .9rem; border: 1px solid var(--line); border-radius: 99px;
+    background: var(--field); cursor: pointer; font-weight: 600; }
+  .dias { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .3rem; scroll-snap-type: x proximity; }
+  .dias label { flex: none; scroll-snap-align: start; }
+  .dias span { display: flex; flex-direction: column; align-items: center; width: 74px; padding: .5rem .2rem; border: 1px solid var(--line);
+    border-radius: 12px; background: var(--field); cursor: pointer; line-height: 1.2; }
+  .dias span .sem { font-size: .7rem; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .dias span .num { font-size: 1.05rem; font-weight: 700; margin: .1rem 0; }
+  .dias span .vg { font-size: .68rem; color: var(--green); font-weight: 600; }
+  .dias input:disabled + span { opacity: .45; cursor: not-allowed; }
+  .dias input:disabled + span .vg { color: var(--muted); }
+  .horas { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: .5rem; }
+  .horas span { display: block; text-align: center; padding: .6rem .3rem; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--field); cursor: pointer; font-weight: 700; line-height: 1.15; }
+  .horas span small { display: block; font-weight: 500; font-size: .68rem; color: var(--green); }
+  .horas input:disabled + span { opacity: .45; cursor: not-allowed; text-decoration: line-through; }
+  .horas input:disabled + span small { color: var(--muted); }
+  .servicos { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .servicos span { display: inline-flex; flex-direction: column; padding: .55rem .9rem; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--field); cursor: pointer; font-weight: 600; line-height: 1.2; }
+  .servicos span small { font-weight: 500; font-size: .72rem; color: var(--muted); }
+  .opcoes input:checked + span { border-color: var(--primary); color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, #fff); }
+  .opcoes input:checked + span small, .opcoes input:checked + span .sem { color: var(--primary); }
+  .grupo-horas[hidden] { display: none; }
+  .aviso { background: var(--amber-bg); color: var(--amber); border-radius: 10px; padding: .65rem .8rem; font-size: .85rem; }
+  .pacotes li .t { display: flex; align-items: center; gap: .4rem; }
+  .pk-saldo { font-weight: 800; font-size: 1.05rem; white-space: nowrap; }
+  .pk-aviso { background: color-mix(in srgb, var(--primary) 10%, #fff); color: var(--primary); border-radius: 10px;
+    padding: .6rem .8rem; font-size: .88rem; font-weight: 600; }
+  .pk-aviso[hidden] { display: none; }
+  .meus .acoes form { margin: 0; }
+  .meus .acoes button { cursor: pointer; }
+</style>
+{% endblock %}
+
+{% macro txt_vagas(n, curto=false) -%}
+  {%- if n <= 0 -%}lotado
+  {%- elif cfg.mostrar_vagas == 'numero' -%}{{ n }} vaga{{ 's' if n != 1 }}
+  {%- else -%}{{ 'livre' if curto else 'disponível' }}{%- endif -%}
+{%- endmacro %}
+
+{% block conteudo %}
+{% if pacotes %}
+<div class="card pacotes">
+  <h2><i class="bi bi-ticket-perforated"></i> {{ 'Pacote' if pacotes|length == 1 and (pacotes.values()|first)|length == 1 else 'Pacotes' }} de banho e tosa</h2>
+  <ul class="lista">
+    {% for id_animal, lista in pacotes.items() %}{% for p in lista %}
+    <li>
+      <div>
+        <div class="t">{{ p.pet|title }} · {{ p.nome }}</div>
+        <div class="s">{{ p.servicos|join(', ') }} · válido até {{ p.validade }}</div>
+      </div>
+      <div style="text-align:right">
+        <div class="pk-saldo">{{ p.restantes }} de {{ p.sessoes }}</div>
+        <div class="s">{{ 'sessão restante' if p.restantes == 1 else 'sessões restantes' }}</div>
+      </div>
+    </li>
+    {% endfor %}{% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% if not liberado %}
+<div class="card" style="text-align:center;padding:1.4rem 1.1rem">
+  <i class="bi bi-calendar-x" style="font-size:2.4rem;color:var(--muted)"></i>
+  <h2 style="justify-content:center;margin:.6rem 0 .4rem">Agendamento pelo portal indisponível</h2>
+  <p class="muted" style="margin:0">No momento o banho e tosa é agendado direto com a clínica.</p>
+  {% if link_whatsapp %}<a class="btn" href="{{ link_whatsapp }}" style="background:#25d366 !important"><i class="bi bi-whatsapp"></i> Falar pelo WhatsApp</a>{% endif %}
+</div>
+{% elif not animais %}
+<div class="card"><div class="vazio">Nenhum pet no seu cadastro ainda.</div></div>
+{% else %}
+<div class="card">
+  <form method="post" id="form">
+    <div class="campos">
+      {% if cfg.aviso_portal %}<div class="aviso"><i class="bi bi-info-circle"></i> {{ cfg.aviso_portal }}</div>{% endif %}
+      <div>
+        <label>Pet</label>
+        <div class="pets opcoes">
+          {% for a in animais %}
+          <label><input type="radio" name="id_animal" value="{{ a.id_animal }}" required {% if form.id_animal == a.id_animal %}checked{% endif %}>
+            <span><i class="bi bi-heart-fill"></i> {{ a.nome|title }}</span></label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div>
+        <label>Dia</label>
+        {% if form.data %}
+        <div class="dias opcoes" id="dias">
+          {% for d in dias %}
+          {% set livre = not d.fechado and d.livres > 0 %}
+          <label title="{{ d.dia_semana_longo }}, {{ d.rotulo }}"><input type="radio" name="data" value="{{ d.iso }}" {% if not livre %}disabled{% endif %} {% if form.data == d.iso %}checked{% endif %} required>
+            <span><span class="sem">{{ 'hoje' if loop.first else d.dia_semana }}</span><span class="num">{{ d.rotulo }}</span>
+              <span class="vg">{% if d.fechado %}fechado{% elif d.encerrado %}encerrado{% else %}{{ txt_vagas(d.livres, true) }}{% endif %}</span></span></label>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="vazio">Não há horários livres nos próximos {{ cfg.antecedencia_dias }} dias. Fale com a clínica.</div>
+        {% endif %}
+      </div>
+
+      {% if form.data %}
+      <div>
+        <label>Horário</label>
+        {% for d in dias if not d.fechado and d.livres > 0 %}
+        <div class="grupo-horas horas opcoes" data-dia="{{ d.iso }}" {% if form.data != d.iso %}hidden{% endif %}>
+          {% for h in d.horarios if not h.passou %}
+          <label><input type="radio" name="hora" value="{{ h.hora }}" {% if h.livres <= 0 %}disabled{% endif %}
+                 {% if form.data == d.iso and form.hora == h.hora and h.livres > 0 %}checked{% endif %}>
+            <span>{{ h.hora }}<small>{{ txt_vagas(h.livres) }}</small></span></label>
+          {% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+
+      <div>
+        <label>Serviços</label>
+        <div class="servicos opcoes">
+          {% for sv in servicos %}
+          <label><input type="checkbox" name="servicos" value="{{ sv.nome }}" {% if sv.nome in form.servicos %}checked{% endif %}>
+            <span>{{ sv.nome }}{% if sv.preco %}<small>a partir de R$ {{ sv.preco }}</small>{% endif %}</span></label>
+          {% endfor %}
+        </div>
+        {% if cfg.mostrar_precos %}<div class="small muted" style="margin-top:.35rem">O valor final pode variar com o porte e a pelagem do pet.</div>{% endif %}
+        <div class="pk-aviso" id="avisoPacote" style="margin-top:.6rem" hidden></div>
+      </div>
+
+      <div>
+        <label for="obs">Observação <span class="muted" style="font-weight:400">(opcional)</span></label>
+        <textarea id="obs" name="obs" rows="3" maxlength="500" placeholder="Ex.: pele sensível, tosa bem baixinha, tem medo de secador…">{{ form.obs }}</textarea>
+      </div>
+      {% endif %}
+    </div>
+    {% if erro %}<div class="err">{{ erro }}</div>{% endif %}
+    {% if form.data %}
+    <button class="btn" type="submit"><i class="bi bi-calendar-check"></i> {{ 'Pedir este horário' if cfg.exige_aprovacao else 'Agendar banho e tosa' }}</button>
+    <div class="small muted" style="margin-top:.5rem;text-align:center">
+      {% if cfg.prazo_min_horas %}Agendamentos com pelo menos {{ cfg.prazo_min_horas }} hora{{ 's' if cfg.prazo_min_horas != 1 }} de antecedência. {% endif %}Até {{ cfg.antecedencia_dias }} dias à frente.
+    </div>
+    {% endif %}
+  </form>
+</div>
+{% endif %}
+
+{% if meus %}
+<div class="card meus">
+  <h2><i class="bi bi-calendar-check"></i> Seus agendamentos de banho e tosa</h2>
+  <ul class="lista">
+    {% for s in meus %}
+    <li>
+      <div>
+        <div class="t">{{ s.pet|title }} · {{ s.data[:5] }}{% if s.hora %} às {{ s.hora }}{% endif %}</div>
+        <div class="s">{{ s.servicos|join(', ') }}{% if s.pacote_id and s.status != 'cancelado' %} · <i class="bi bi-ticket-perforated"></i> descontado do pacote{% endif %}</div>
+      </div>
+      <div class="acoes" style="display:flex;flex-direction:column;align-items:flex-end;gap:.35rem">
+        {% if s.status == 'cancelado' %}<span class="pill pill-cinza">Cancelado</span>
+        {% elif s.pendente %}<span class="pill pill-logo">Aguardando confirmação</span>
+        {% elif s.status == 'agendado' %}<span class="pill pill-ok">Confirmado</span>
+        {% elif s.status == 'andamento' %}<span class="pill pill-logo">Em andamento</span>
+        {% elif s.status == 'pronto' %}<span class="pill pill-ok">Pronto para buscar</span>{% endif %}
+        {% if s.status == 'agendado' %}
+        <form method="post" action="{{ url_for('portal_banho_cancelar', servico_id=s.id) }}" onsubmit="return confirm('Desmarcar este banho/tosa?')">
+          <button class="btn-sm" type="submit"><i class="bi bi-x-lg"></i> Desmarcar</button>
+        </form>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var f = document.getElementById('form');
+  if (!f) return;
+  // Troca os horários quando muda o dia (os horários de cada dia já vêm na página).
+  f.querySelectorAll('input[name="data"]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      f.querySelectorAll('.grupo-horas').forEach(function (g) {
+        var ativo = g.dataset.dia === r.value;
+        g.hidden = !ativo;
+        if (!ativo) g.querySelectorAll('input').forEach(function (i) { i.checked = false; });
+      });
+    });
+  });
+  // Pacote: avisa que o banho será descontado do pacote do pet escolhido.
+  var pacotes = {{ (pacotes or {})|tojson }}, aviso = document.getElementById('avisoPacote');
+  function avisoPacote() {
+    if (!aviso) return;
+    var pet = f.querySelector('input[name="id_animal"]:checked');
+    var marcados = Array.prototype.map.call(f.querySelectorAll('input[name="servicos"]:checked'), function (i) { return i.value; });
+    var lista = (pet && pacotes[pet.value]) || [], p = null;
+    for (var i = 0; i < lista.length && !p; i++) {
+      if (marcados.some(function (m) { return lista[i].servicos.indexOf(m) >= 0; })) p = lista[i];
+    }
+    aviso.hidden = !p;
+    if (p) aviso.innerHTML = '<i class="bi bi-ticket-perforated"></i> Será descontado do seu pacote “' + p.nome.replace(/</g, '') +
+      '”: restam ' + p.restantes + ' de ' + p.sessoes + ' (válido até ' + p.validade + ').';
+  }
+  f.addEventListener('change', avisoPacote); avisoPacote();
+  var sel = f.querySelector('input[name="data"]:checked');
+  var faixa = document.getElementById('dias');
+  if (sel && faixa) faixa.scrollLeft = Math.max(0, sel.closest('label').offsetLeft - faixa.offsetLeft - 8);
+  f.addEventListener('submit', function (ev) {
+    if (!f.querySelector('input[name="hora"]:checked')) { ev.preventDefault(); alert('Escolha um horário livre.'); return; }
+    if (!f.querySelector('input[name="servicos"]:checked')) { ev.preventDefault(); alert('Escolha pelo menos um serviço.'); return; }
+    f.querySelector('.btn').disabled = true;
+  });
+})();
+</script>
+{% endblock %}
