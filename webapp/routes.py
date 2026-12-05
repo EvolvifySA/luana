@@ -216,7 +216,9 @@ ENDPOINTS_PUBLICOS = {"login", "solicitar_redefinicao", "redefinir_senha", "stat
                       "pre_cadastro_publico", "marca_arquivo",
                       "tarefas_automacoes",   # cron da VPS: protegido por token próprio
                       # Site público (webapp/site_vitrine.py): /privacidade em todas; o resto só com SITE_VITRINE=1.
-                      "site_inicio", "site_demo", "site_demo_obrigado", "site_privacidade"}
+                      "site_inicio", "site_demo", "site_demo_obrigado", "site_privacidade",
+                      # Link do anestesista (webapp/anestesia_link.py): entra só na ficha daquele caso.
+                      "anestesia_link_entrar", "anestesia_link_sair"}
 
 
 def parse_receita_itens(texto):
@@ -572,6 +574,16 @@ def register_routes(app):
         if (request.endpoint or "").startswith("portal_"):
             return
         if not session.get("usuario"):
+            # Anestesista pelo link da ficha: só os endpoints da ficha dele.
+            from .anestesia_link import convidado, convidado_pode
+            if convidado():
+                if convidado_pode(request.endpoint, request.view_args):
+                    return
+                flash("Este acesso é só para a ficha anestésica.", "info")
+                c = convidado()
+                if c:
+                    return redirect(url_for("anestesia_ver", caso_id=c["caso"]))
+                return redirect(url_for("login"))
             # Vitrine da Atrator (SITE_VITRINE=1): quem não está logado vê o site em vez do login.
             if request.endpoint == "dashboard":
                 from .site_vitrine import site_ativo, pagina_inicial
@@ -1315,7 +1327,8 @@ def register_routes(app):
                                     animal=id_animal, secao=tipo))
         return render_template("novo_registro.html", cliente=cliente_dados,
                                id_cliente=id_cliente, id_animal=id_animal,
-                               tipo=tipo, tipos=SECOES, form={},
+                               tipo=tipo, tipos=SECOES,
+                               form={"descricao": (request.args.get("descricao") or "")[:200]},
                                estoque=eu.produtos_clinica("vacinas"))
 
     # ─── Tickets ──────────────────────────────────────────────────────────────
@@ -1466,6 +1479,12 @@ def register_routes(app):
         if not atual:
             flash("Ticket não encontrado.", "warning")
             return redirect(url_for("financeiro"))
+        if atual.get("record_type") == "budget":
+            from .permissoes import pode
+            if not pode("editar_lancados"):
+                flash("Seu usuário não pode editar orçamentos. Peça ao administrador para liberar "
+                      "“Editar lançamentos” em Usuários e permissões.", "warning")
+                return redirect(url_for("cliente", id_cliente=atual["id_cliente"]))
         id_cliente, id_animal = atual["id_cliente"], atual["id_animal"]
         cliente_dados = db.get_cliente(id_cliente)
         animal = next((a for a in db.get_animais_cliente(id_cliente)

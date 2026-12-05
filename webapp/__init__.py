@@ -107,6 +107,18 @@ def create_app():
     # Pacotes de banho e tosa (webapp/pacotes_db.py).
     from .pacotes_routes import register_pacotes_routes
     register_pacotes_routes(app)
+
+    # Ajustes no que já foi lançado: retorno feito, vacina, óbito, remarcar agendamento.
+    from .lancamentos import register_lancamentos_routes
+    register_lancamentos_routes(app)
+
+    # Link do anestesista: preencher a ficha anestésica pelo celular, sem login.
+    from .anestesia_link import register_anestesia_link_routes
+    register_anestesia_link_routes(app)
+
+    # Calculadora de proposta (só na base da Atrator, PLANO_DEMO=1).
+    from .calculadora_precos import register_calculadora_routes
+    register_calculadora_routes(app)
     from .internacao_routes import register_internacao_routes
     register_internacao_routes(app)
     from .cirurgia_routes import register_cirurgia_routes

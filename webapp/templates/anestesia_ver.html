@@ -167,11 +167,37 @@
   .inter-chip { font-size: .72rem; }
   .vertical-label { font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: .25rem; }
   #fotoModal img { max-width: 100%; max-height: 78vh; display: block; margin: 0 auto; border-radius: 8px; }
+  .qr-box svg { width: 168px; height: 168px; display: block; border-radius: 10px; }
+  .convidado-faixa { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .6rem .9rem;
+    border-radius: 12px; background: rgba(var(--acc-rgb), .15); font-size: .88rem; }
+  /* Barra fixa no celular: tempo de anestesia + atalhos para o que mais se lança durante o procedimento */
+  .barra-cel { display: none; }
+  @media (max-width: 767.98px) {
+    .barra-cel { display: flex; position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 1030; background: #0b0c0e;
+      border-radius: 16px; padding: 6px; gap: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+    .barra-cel a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+      color: #d9dbe0; text-decoration: none; font-size: .7rem; font-weight: 600; padding: 6px 2px; border-radius: 11px; }
+    .barra-cel a i { font-size: 1.15rem; color: #bef264; }
+    .barra-cel a:active { background: rgba(255,255,255,.08); }
+    .barra-cel .bc-tempo { flex: 1.3; background: rgba(190,242,100,.12); }
+    .barra-cel .bc-tempo small { font-size: .6rem; color: #9a9ea6; text-transform: uppercase; letter-spacing: .04em; }
+    .barra-cel .bc-tempo b { color: #f2f3ee; font-size: .95rem; font-variant-numeric: tabular-nums; }
+    .ficha-wrap { padding-bottom: 76px; }
+    .ficha-wrap .card[id] { scroll-margin-top: 70px; }
+    .ficha-wrap .form-control-sm, .ficha-wrap .form-select-sm { min-height: 40px; font-size: 1rem; }
+    .ficha-wrap .btn-sm { min-height: 36px; }
+  }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="ficha-wrap">
+{% if CONVIDADO %}
+<div class="convidado-faixa mb-3">
+  <span><i class="bi bi-person-badge me-1"></i>Preenchendo como <b>{{ CONVIDADO.nome }}</b></span>
+  <a href="{{ url_for('anestesia_link_sair') }}" class="btn btn-sm btn-light-soft">Sair</a>
+</div>
+{% else %}
 <div class="d-flex flex-wrap gap-2 mb-3">
   {% if c.so_anestesia %}
   <a href="{{ url_for('anestesia_painel') }}" class="btn btn-sm btn-light-soft"><i class="bi bi-arrow-left me-1"></i>Fichas anestésicas</a>
@@ -184,6 +210,50 @@
   <a href="{{ url_for('anestesia_pdf', caso_id=c.id, ver=1) }}" target="_blank" class="btn btn-sm btn-light-soft"><i class="bi bi-printer me-1"></i>Imprimir</a>
   <a href="{{ url_for('anestesia_pdf', caso_id=c.id, baixar=1) }}" class="btn btn-sm btn-primary"><i class="bi bi-file-earmark-pdf me-1"></i>Baixar PDF</a>
 </div>
+
+<!-- Preencher pelo celular (link sem login para o anestesista) -->
+{% if not c.cancelado %}
+<div class="card mb-3" id="celular">
+  <div class="card-header d-flex align-items-center flex-wrap gap-2" role="button" data-bs-toggle="collapse" data-bs-target="#celularCorpo">
+    <span><i class="bi bi-phone me-2 text-azul"></i>Link para o anestesista <span class="text-muted fw-normal">(celular ou computador)</span></span>
+    {% if link %}<span class="pill pill-green"><i class="bi bi-broadcast"></i>Link ligado{% if link.last_name %} · {{ link.last_name }}{% endif %}</span>
+    {% else %}<span class="text-muted small">O anestesista preenche no celular ou no computador dele, sem login</span>{% endif %}
+    <i class="bi bi-chevron-down ms-auto"></i>
+  </div>
+  <div class="collapse {{ 'show' if link }}" id="celularCorpo">
+    <div class="card-body">
+      {% if link %}
+      <div class="d-flex flex-wrap gap-3 align-items-center">
+        {% if qr %}<div class="qr-box" title="Aponte a câmera do celular">{{ qr|safe }}</div>{% endif %}
+        <div class="flex-grow-1" style="min-width:220px">
+          <div class="small text-muted mb-1">{% if qr %}Aponte a câmera do celular para o código, ou envie/abra o link no computador:{% else %}Envie este link para o anestesista:{% endif %}</div>
+          <div class="input-group input-group-sm mb-2">
+            <input class="form-control" id="linkCel" value="{{ link_url }}" readonly>
+            <button class="btn btn-light-soft" type="button" id="copiarLinkCel"><i class="bi bi-clipboard"></i> Copiar</button>
+          </div>
+          <a class="btn btn-sm" style="background:#25d366;color:#fff" target="_blank"
+             href="https://wa.me/?text={{ ('Ficha anestésica de ' ~ (c.pet|title) ~ ' (' ~ c.procedimento ~ '): ' ~ link_url)|urlencode }}"><i class="bi bi-whatsapp me-1"></i>Enviar pelo WhatsApp</a>
+          <div class="small text-muted mt-2">Abre só esta ficha. Vale até {{ link.expires_at.strftime('%d/%m às %H:%M') }}{% if link.last_name %} · aberto por {{ link.last_name }}{% endif %}.</div>
+          <form method="post" action="{{ url_for('anestesia_link', caso_id=c.id) }}" class="mt-2 d-flex gap-2 flex-wrap">
+            <button class="btn btn-sm btn-light-soft" name="horas" value="24"><i class="bi bi-arrow-repeat me-1"></i>Gerar outro</button>
+            <button class="btn btn-sm btn-outline-danger" name="desligar" value="1"><i class="bi bi-x-circle me-1"></i>Desligar link</button>
+          </form>
+        </div>
+      </div>
+      {% else %}
+      <p class="small mb-2">O anestesista abre a ficha no celular ou no computador (pelo QR code, WhatsApp ou copiando o link) e lança fármacos, sinais vitais, etapas e fotos na hora, sem papel. Ele não precisa de usuário e só enxerga esta ficha.</p>
+      <form method="post" action="{{ url_for('anestesia_link', caso_id=c.id) }}" class="d-flex gap-2 flex-wrap align-items-center">
+        <select name="horas" class="form-select form-select-sm" style="width:auto">
+          <option value="12">Vale por 12 horas</option><option value="24" selected>Vale por 24 horas</option><option value="48">Vale por 48 horas</option>
+        </select>
+        <button class="btn btn-sm btn-primary"><i class="bi bi-qr-code me-1"></i>Criar link para o anestesista</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endif %}
 
 {% if c.cancelado %}
 <div class="alert alert-secondary d-flex flex-wrap align-items-center gap-2">
@@ -551,13 +621,23 @@
   </div>
 </div>
 
-{% if c.so_anestesia %}
+{% if c.so_anestesia and not CONVIDADO %}
 <form method="post" action="{{ url_for('anestesia_apagar', caso_id=c.id) }}" class="text-end mb-3"
       onsubmit="return confirm('Apagar esta ficha anestésica inteira? O estoque usado volta. Isso não pode ser desfeito.')">
   <button class="btn btn-sm btn-link text-danger"><i class="bi bi-trash me-1"></i>Apagar ficha (aberta por engano)</button>
 </form>
 {% endif %}
 </div>
+
+{% if not c.cancelado %}
+<nav class="barra-cel" aria-label="Atalhos da ficha">
+  <a href="#cabecalho" class="bc-tempo"><small>Anestesia</small><b class="crono" {% if c.seg_anestesia is not none %}data-seg="{{ c.seg_anestesia }}" data-rodando="{{ 1 if c.rodando_anestesia else 0 }}"{% endif %}>{{ c.tempo_anestesia or '—' }}</b></a>
+  <a href="#monitoracao"><i class="bi bi-activity"></i>Sinais</a>
+  <a href="#trans"><i class="bi bi-capsule"></i>Fármaco</a>
+  <a href="#fotos"><i class="bi bi-camera"></i>Foto</a>
+  <a href="#recuperacao"><i class="bi bi-lungs"></i>Recup.</a>
+</nav>
+{% endif %}
 
 <datalist id="farmacosL">{% for nome, conc in farmacos_lista %}<option value="{{ nome }}" data-conc="{{ conc if conc is not none else '' }}">{% endfor %}</datalist>
 <datalist id="vets">{% for v in vets %}<option value="{{ v.nome }}" data-crmv="{{ v.crmv }}">{% endfor %}</datalist>
@@ -593,6 +673,16 @@
 {% endblock %}
 
 {% block scripts %}
+<script>
+  (function () {
+    var b = document.getElementById('copiarLinkCel');
+    if (b) b.addEventListener('click', function () {
+      var i = document.getElementById('linkCel'); i.select();
+      try { navigator.clipboard.writeText(i.value); } catch (e) { document.execCommand('copy'); }
+      b.innerHTML = '<i class="bi bi-check2"></i> Copiado';
+    });
+  })();
+</script>
 {% include "_cronometro.html" %}
 <script>
 (function () {

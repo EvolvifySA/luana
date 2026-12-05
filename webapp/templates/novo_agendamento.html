@@ -1,12 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Novo agendamento{% endblock %}
-{% block topbar_title %}Novo agendamento{% endblock %}
+{% block title %}{{ 'Editar agendamento' if editando else 'Novo agendamento' }}{% endblock %}
+{% block topbar_title %}{{ 'Editar agendamento' if editando else 'Novo agendamento' }}{% endblock %}
 {% block topbar_sub %}{{ animal.get('nome') or 'Pet' }} · {{ cliente.nome }}{% endblock %}
 
 {% block content %}
 <form method="post" class="card" style="max-width:720px">
+  {% if editando %}<input type="hidden" name="voltar" value="{{ voltar }}">{% endif %}
   <div class="card-header d-flex align-items-center gap-2">
-    <i class="bi bi-calendar-plus text-azul"></i>
+    <i class="bi {{ 'bi-calendar-event' if editando else 'bi-calendar-plus' }} text-azul"></i>
     <span>{{ animal.get('nome') or 'Pet' }} <span class="text-muted fw-normal">· {{ cliente.nome }}</span></span>
   </div>
   <div class="card-body row g-3">
@@ -37,8 +38,9 @@
     </div>
   </div>
   <div class="card-footer bg-transparent d-flex justify-content-end gap-2">
-    <a href="{{ url_for('agendamentos') }}" class="btn btn-light-soft">Cancelar</a>
-    <button class="btn btn-success" type="submit"><i class="bi bi-check-lg me-1"></i>Agendar</button>
+    {% if editando %}<span class="me-auto small text-muted align-self-center">Mudou o dia ou o horário? O status volta para “Agendado” para você confirmar de novo com o tutor.</span>{% endif %}
+    <a href="{{ voltar if editando else url_for('agendamentos') }}" class="btn btn-light-soft">Cancelar</a>
+    <button class="btn btn-success" type="submit"><i class="bi bi-check-lg me-1"></i>{{ 'Salvar' if editando else 'Agendar' }}</button>
   </div>
 </form>
 <script>

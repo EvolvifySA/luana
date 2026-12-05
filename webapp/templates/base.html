@@ -104,9 +104,11 @@
       .topnav .search input:focus { width: 220px; }
       .topnav .nav-link { padding: .5rem .6rem !important; }
     }
-    @media (min-width: 1200px) and (max-width: 1365px) {
+    @media (min-width: 1200px) and (max-width: 1439px) {
       .topnav .navbar-nav > .nav-item > .nav-link > i { display: none; }
       .topnav .brand { margin-right: .4rem; }
+      .topnav .search input { width: 120px; }
+      .topnav .nav-link { padding: .5rem .5rem !important; }
     }
     .topnav .search input { transition: width .2s; }
     .topnav .search input::placeholder { color: color-mix(in srgb, var(--nav-fg) 55%, transparent); }
@@ -272,6 +274,11 @@
 
 {% set ep = request.endpoint %}
 {% set acao = request.args.get('acao') %}
+{% if CONVIDADO %}
+<nav class="topnav navbar" data-bs-theme="dark">
+  <span class="brand"><span class="logo-box" style="display:grid;place-items:center;font-weight:700;color:#0b0c0e">A</span>{{ APP_MARCA or PLATAFORMA or 'AtraVet' }}</span>
+</nav>
+{% else %}
 <nav class="topnav navbar navbar-expand-xl" data-bs-theme="dark">
   {# Marca da plataforma: fixa, a clínica não muda. Ao lado, o nome/logo que a clínica escolhe em Aparência. #}
   {% set logo_sis = url_marca('logo_sistema') if url_marca is defined else none %}
@@ -321,11 +328,11 @@
           {% if pode('atendimento') %}
           {% if pode('internamento') or pode('cirurgia') %}<li><hr class="dropdown-divider"></li>{% endif %}
           <li><a class="dropdown-item {% if ep=='atendimento' and acao in (none,'','ticket') %}active{% endif %}" href="{{ url_for('atendimento', acao='ticket') }}"><i class="bi bi-receipt"></i>Emitir ticket</a></li>
-          <li><a class="dropdown-item {% if ep=='atendimento' and acao=='consulta' %}active{% endif %}" href="{{ url_for('atendimento', acao='consulta') }}"><i class="bi bi-clipboard2-pulse"></i>Emitir consulta</a></li>
-          <li><a class="dropdown-item {% if ep=='atendimento' and acao=='receita' %}active{% endif %}" href="{{ url_for('atendimento', acao='receita') }}"><i class="bi bi-capsule"></i>Emitir receita</a></li>
+          <li><a class="dropdown-item {% if ep=='atendimento' and acao=='consulta' %}active{% endif %}" href="{{ url_for('atendimento', acao='consulta') if mod.clinica else url_for('plano_upgrade', modulo='clinica') }}"><i class="bi bi-clipboard2-pulse"></i>Emitir consulta{% if not mod.clinica %} <i class="bi bi-lock-fill trava"></i>{% endif %}</a></li>
+          <li><a class="dropdown-item {% if ep=='atendimento' and acao=='receita' %}active{% endif %}" href="{{ url_for('atendimento', acao='receita') if mod.clinica else url_for('plano_upgrade', modulo='clinica') }}"><i class="bi bi-capsule"></i>Emitir receita{% if not mod.clinica %} <i class="bi bi-lock-fill trava"></i>{% endif %}</a></li>
           <li><a class="dropdown-item {% if ep=='atendimento' and acao=='orcamento' %}active{% endif %}" href="{{ url_for('atendimento', acao='orcamento') }}"><i class="bi bi-file-earmark-text"></i>Registrar orçamento</a></li>
           <li><hr class="dropdown-divider"></li>
-          <li><a class="dropdown-item {% if ep=='receitas_personalizadas' %}active{% endif %}" href="{{ url_for('receitas_personalizadas') }}"><i class="bi bi-star"></i>Receitas personalizadas</a></li>
+          <li><a class="dropdown-item {% if ep=='receitas_personalizadas' %}active{% endif %}" href="{{ url_for('receitas_personalizadas') if mod.clinica else url_for('plano_upgrade', modulo='clinica') }}"><i class="bi bi-star"></i>Receitas personalizadas{% if not mod.clinica %} <i class="bi bi-lock-fill trava"></i>{% endif %}</a></li>
           {% endif %}
         </ul>
       </li>
@@ -397,6 +404,7 @@
           <li><a class="dropdown-item {% if ep in ('meu_plano','plano_upgrade') %}active{% endif %}" href="{{ url_for('meu_plano') }}"><i class="bi bi-layers"></i>Meu plano{% if PLANO.demo %} <span class="badge rounded-pill text-bg-warning ms-1" style="font-size:.62rem">demo</span>{% endif %}</a></li>
           {% if PLANO.demo and (pode is not defined or pode('ajustes')) %}
           <li><a class="dropdown-item {% if ep=='site_demo_pedidos' %}active{% endif %}" href="{{ url_for('site_demo_pedidos') }}"><i class="bi bi-calendar-check"></i>Pedidos de demonstração</a></li>
+          {% if eh_admin %}<li><a class="dropdown-item {% if ep=='plano_calculadora' %}active{% endif %}" href="{{ url_for('plano_calculadora') }}"><i class="bi bi-calculator"></i>Calculadora de proposta</a></li>{% endif %}
           <li><a class="dropdown-item" href="{{ url_for('site_inicio') }}" target="_blank"><i class="bi bi-globe2"></i>Ver o site</a></li>
           {% endif %}
           {% endif %}
@@ -451,6 +459,7 @@
     </div>
   </div>
 </nav>
+{% endif %}
 
 <div class="main">
   {% set _tit = self.topbar_title() %}
@@ -485,6 +494,7 @@
 <script>
   (function () {
     var btn = document.getElementById('trocaModo');
+    if (!btn) return;
     function icone() {
       var escuro = document.documentElement.getAttribute('data-bs-theme') === 'dark';
       btn.innerHTML = escuro ? '<i class="bi bi-sun"></i>' : '<i class="bi bi-moon-stars"></i>';
@@ -502,8 +512,10 @@
   function toggleSidebar() {}
 </script>
 {% block scripts %}{% endblock %}
+{% if not CONVIDADO %}
 {% set suporte_modo = 'app' %}
 {% include "_suporte.html" %}
+{% endif %}
 {% include "_cookies.html" %}
 <script src="{{ url_for('static', filename='mascaras.js') }}"></script>
 </body>

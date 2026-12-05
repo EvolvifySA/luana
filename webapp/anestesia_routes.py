@@ -22,6 +22,10 @@ log = logging.getLogger(__name__)
 
 def _usuario():
     u = session.get("usuario") or {}
+    if not u:
+        from .anestesia_link import nome_convidado
+        n = nome_convidado()
+        return f"{n} (celular)" if n else ""
     return u.get("nome") or u.get("username") or ""
 
 
@@ -118,8 +122,20 @@ def register_anestesia_routes(app):
         except Exception:
             vets = []
         f["r"] = f["r"] or {}
+        # Link do anestesista (celular sem login): só a equipe logada vê e gera.
+        link = link_url = qr = None
+        if session.get("usuario"):
+            try:
+                from .anestesia_link import link_ativo, qr_svg
+                link = link_ativo(caso_id)
+                if link:
+                    link_url = url_for("anestesia_link_entrar", token=link["token"], _external=True)
+                    qr = qr_svg(link_url)
+            except Exception:
+                log.exception("ficha anestésica: falha ao ler o link do celular")
         return render_template(
-            "anestesia_ver.html", estoque=estoque, vets=vets, usuario=_usuario(),
+            "anestesia_ver.html", link=link, link_url=link_url, qr=qr,
+            estoque=estoque, vets=vets, usuario=_usuario(),
             status_avulsa=adb.STATUS_AVULSA, fluxo=cdb.FLUXO,
             asa=cdb.ASA, vias=cdb.VIAS, planos=cdb.PLANOS, manutencao=cdb.MANUTENCAO, tipos_itens=cdb.ITENS,
             tipos_trans=adb.TIPOS_TRANS, estados=adb.ESTADOS, dores=adb.DORES, sedacoes=adb.SEDACOES,

@@ -170,6 +170,11 @@
                   {% if r.id_cliente %}
                   <a href="{{ url_for('cliente', id_cliente=r.id_cliente, animal=r.id_animal, secao='vacinas') }}"
                      class="btn btn-xs btn-light-soft">Ver histórico</a>
+                  <button type="button" class="btn btn-xs btn-outline-success" title="O tutor já fez o reforço"
+                          data-bs-toggle="modal" data-bs-target="#modalRetornoFeito"
+                          data-acao="{{ url_for('retorno_feito', vacina_id=r.id) }}"
+                          data-registrar="{{ url_for('novo_registro', id_cliente=r.id_cliente, id_animal=r.id_animal, tipo='vacinas', descricao=r.vacina) if r.id_animal else '' }}"
+                          data-texto="{{ r.vacina }} · {{ r.animal }}"><i class="bi bi-check2-circle"></i> Cliente fez</button>
                   <form method="post" action="{{ url_for('retorno_recusado', vacina_id=r.id) }}" class="d-inline"
                         onsubmit="var m = prompt('O cliente não quer fazer o reforço de {{ r.vacina|e }} do {{ r.animal|e }}.\nMotivo (opcional):', ''); if (m === null) return false; this.motivo.value = m; return true;">
                     <input type="hidden" name="motivo" value="">
@@ -190,5 +195,52 @@
     </div>
   </div>
 </div>
+
+{% if retornos %}
+<div class="modal fade" id="modalRetornoFeito" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" method="post" id="formRetornoFeito">
+      <input type="hidden" name="voltar" value="{{ request.full_path }}">
+      <div class="modal-header">
+        <h6 class="modal-title"><i class="bi bi-check2-circle text-success me-2"></i>Cliente já fez o reforço</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+      </div>
+      <div class="modal-body">
+        <div class="fw-semibold mb-3" id="rfTexto"></div>
+        <a id="rfAqui" class="btn btn-success w-100 mb-2" href="#">
+          <i class="bi bi-plus-lg me-1"></i>Foi aplicada aqui: registrar a vacina
+        </a>
+        <div class="form-text mb-3">Ao registrar a vacina nova, este retorno sai da lista sozinho.</div>
+        <div class="border rounded-3 p-3">
+          <div class="fw-semibold small mb-2">Fez em outro lugar</div>
+          <div class="row g-2">
+            <div class="col-sm-5">
+              <label class="form-label small mb-1" for="rfData">Quando</label>
+              <input type="date" class="form-control form-control-sm" id="rfData" name="data" value="{{ hoje_iso or '' }}">
+            </div>
+            <div class="col-sm-7">
+              <label class="form-label small mb-1" for="rfOnde">Onde <span class="text-muted">(opcional)</span></label>
+              <input class="form-control form-control-sm" id="rfOnde" name="onde" placeholder="Outra clínica, campanha…" maxlength="200">
+            </div>
+          </div>
+          <button class="btn btn-outline-success btn-sm w-100 mt-3" type="submit"><i class="bi bi-check2 me-1"></i>Marcar como feito</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+document.getElementById('modalRetornoFeito').addEventListener('show.bs.modal', function (ev) {
+  const b = ev.relatedTarget;
+  document.getElementById('formRetornoFeito').action = b.dataset.acao;
+  document.getElementById('rfTexto').textContent = b.dataset.texto;
+  const aqui = document.getElementById('rfAqui');
+  aqui.href = b.dataset.registrar || '#';
+  aqui.classList.toggle('d-none', !b.dataset.registrar);
+  const d = document.getElementById('rfData');
+  if (!d.value) { const t = new Date(); d.value = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); }
+});
+</script>
+{% endif %}
 
 {% endblock %}

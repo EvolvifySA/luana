@@ -23,3 +23,6 @@ gunicorn
 werkzeug
 
 # Assistente AtraVet (IA Claude) — relatórios por pergunta
+
+# QR code do link da ficha anestésica (opcional: sem ele a tela mostra só o link)
+segno

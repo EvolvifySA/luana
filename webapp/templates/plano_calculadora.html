@@ -1,0 +1,296 @@
+{% extends "base.html" %}
+{% block title %}Calculadora de proposta{% endblock %}
+{% block topbar_title %}Calculadora de proposta{% endblock %}
+{% block topbar_sub %}Uso interno da Atrator · monte o preço de qualquer combinação{% endblock %}
+
+{% block content %}
+<style>
+  .calc-op { border: 1px solid var(--line); border-radius: 12px; padding: .7rem .9rem; cursor: pointer; display: flex; gap: .6rem; align-items: flex-start; height: 100%; }
+  .calc-op:hover { border-color: var(--acc); }
+  .btn-check:checked + .calc-op, .calc-op.on { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc) inset; background: rgba(var(--acc-rgb), .08); }
+  .calc-op i { font-size: 1.2rem; color: var(--primary); }
+  .calc-op small { display: block; color: var(--muted); font-size: .74rem; }
+  .res-total { font-family: Sora, Inter, sans-serif; font-size: 2.1rem; font-weight: 700; line-height: 1; }
+  .res-linha { display: flex; justify-content: space-between; gap: 1rem; font-size: .88rem; padding: .3rem 0; border-bottom: 1px dashed var(--line); }
+  .res-linha:last-child { border-bottom: 0; }
+  .alt { font-size: .84rem; padding: .45rem .6rem; border-radius: 10px; background: var(--soft); display: flex; justify-content: space-between; gap: .5rem; }
+  .alt + .alt { margin-top: .35rem; }
+  .tab-precos input { max-width: 110px; }
+  #proposta { font-size: .85rem; min-height: 220px; }
+  @media (min-width: 992px) { .res-fixo { position: sticky; top: 84px; } }
+</style>
+
+<div class="row g-3">
+  <!-- O que o cliente quer -->
+  <div class="col-lg-7">
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-1-circle me-2 text-azul"></i>Tipo de atendimento</div>
+      <div class="card-body row g-2">
+        {% for v, ic, nome, sub in [('cli', 'bi-hospital', 'Clínica', 'Atende no consultório'),
+                                    ('dom', 'bi-house-door', 'Domiciliar', 'Veterinário que vai até a casa'),
+                                    ('', 'bi-house-heart', 'Sem clínica', 'Só hotel e/ou pet shop')] %}
+        <div class="col-sm-4">
+          <input type="radio" class="btn-check" name="atend" id="at{{ loop.index }}" value="{{ v }}" {{ 'checked' if v == 'cli' }}>
+          <label class="calc-op" for="at{{ loop.index }}"><i class="bi {{ ic }}"></i><span><b>{{ nome }}</b><small>{{ sub }}</small></span></label>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-2-circle me-2 text-azul"></i>Módulos</div>
+      <div class="card-body row g-2">
+        {% for k, ic in [('int', 'bi-hospital'), ('cir', 'bi-scissors'), ('hotel', 'bi-house-heart'), ('pet', 'bi-shop')] %}
+        <div class="col-sm-6">
+          <input type="checkbox" class="btn-check mod" id="m_{{ k }}" value="{{ k }}">
+          <label class="calc-op" for="m_{{ k }}"><i class="bi {{ ic }}"></i><span><b>{{ nomes_modulos[k] }}</b>
+            <small>{{ 'Só para clínica' if k in ('int', 'cir') else 'Clínica (complemento) ou plano sem clínica' }}</small></span></label>
+        </div>
+        {% endfor %}
+        <div class="col-12 small text-muted">Agenda, prontuário, vacinas, receitas, financeiro, estoque com baixa automática e portal do tutor vêm em todos.</div>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-3-circle me-2 text-azul"></i>Usuários e condições</div>
+      <div class="card-body row g-3 align-items-end">
+        <div class="col-6 col-sm-3">
+          <label class="form-label" for="usuarios">Usuários</label>
+          <input type="number" min="1" max="99" class="form-control" id="usuarios" value="5">
+        </div>
+        <div class="col-6 col-sm-3">
+          <label class="form-label" for="desconto">Desconto %</label>
+          <input type="number" min="0" max="90" step="1" class="form-control" id="desconto" value="0">
+        </div>
+        <div class="col-sm-6 d-flex flex-column gap-1">
+          <div class="form-check"><input class="form-check-input" type="checkbox" id="anual"><label class="form-check-label" for="anual">Pagamento anual (paga {{ t.meses_pagos_anual }}, usa 12)</label></div>
+          <div class="form-check"><input class="form-check-input" type="checkbox" id="fundador"><label class="form-check-label" for="fundador">Cliente fundador (implantação grátis, preço travado 12 meses)</label></div>
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label" for="cliente">Nome da clínica <span class="text-muted fw-normal">(para a proposta)</span></label>
+          <input class="form-control" id="cliente" placeholder="Ex.: Clínica Pet Vida">
+        </div>
+      </div>
+    </div>
+
+    <!-- Tabela de preços (editável) -->
+    <div class="card mb-3">
+      <div class="card-header d-flex align-items-center" role="button" data-bs-toggle="collapse" data-bs-target="#tabPrecos">
+        <span><i class="bi bi-table me-2 text-azul"></i>Tabela de preços</span>
+        <span class="ms-2 small text-muted">mude aqui sem mexer no código</span>
+        <i class="bi bi-chevron-down ms-auto"></i>
+      </div>
+      <div class="collapse" id="tabPrecos">
+        <div class="card-body tab-precos">
+          <div class="table-responsive">
+            <table class="table table-sm align-middle mb-3">
+              <thead><tr><th>Pacote</th><th>Inclui</th><th>R$/mês</th><th>Usuários</th></tr></thead>
+              <tbody>
+                {% for p in t.pacotes %}
+                <tr>
+                  <td class="fw-semibold">{{ p.nome }}</td>
+                  <td class="small text-muted">{{ {'dom': 'Domiciliar', 'cli': 'Clínica', '': 'Sem clínica'}[p.atend] }}{% for m in p.mods %}{{ ' + ' }}{{ nomes_modulos[m].split(' e ')[0] }}{% endfor %}</td>
+                  <td><input class="form-control form-control-sm tp" data-tipo="pacote" data-id="{{ p.id }}" data-campo="preco" type="number" step="0.01" min="0" value="{{ p.preco }}"></td>
+                  <td><input class="form-control form-control-sm tp" data-tipo="pacote" data-id="{{ p.id }}" data-campo="usuarios" type="number" min="1" value="{{ p.usuarios }}"></td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <div class="row g-2">
+            {% for k in ['int', 'cir', 'hotel', 'pet'] %}
+            <div class="col-6 col-md-3"><label class="form-label small">Complemento: {{ nomes_modulos[k].split(' e ')[0] }}</label>
+              <input class="form-control form-control-sm tp" data-tipo="avulso" data-id="{{ k }}" type="number" step="0.01" min="0" value="{{ t.avulsos[k] }}"></div>
+            {% endfor %}
+            <div class="col-6 col-md-3"><label class="form-label small">Usuário extra</label>
+              <input class="form-control form-control-sm tp" data-tipo="geral" data-id="usuario_extra" type="number" step="0.01" value="{{ t.usuario_extra }}"></div>
+            <div class="col-6 col-md-3"><label class="form-label small">Pacote +5 usuários</label>
+              <input class="form-control form-control-sm tp" data-tipo="geral" data-id="pacote_5_usuarios" type="number" step="0.01" value="{{ t.pacote_5_usuarios }}"></div>
+            <div class="col-6 col-md-3"><label class="form-label small">Implantação</label>
+              <input class="form-control form-control-sm tp" data-tipo="geral" data-id="implantacao" type="number" step="0.01" value="{{ t.implantacao }}"></div>
+            <div class="col-6 col-md-3"><label class="form-label small">Meses pagos no anual</label>
+              <input class="form-control form-control-sm tp" data-tipo="geral" data-id="meses_pagos_anual" type="number" min="1" max="12" value="{{ t.meses_pagos_anual }}"></div>
+          </div>
+          <form method="post" action="{{ url_for('plano_calculadora_tabela') }}" class="d-flex gap-2 mt-3 flex-wrap" id="formTabela">
+            <input type="hidden" name="tabela" id="tabelaJson">
+            <button class="btn btn-sm btn-success" type="submit"><i class="bi bi-check2 me-1"></i>Salvar tabela</button>
+            <button class="btn btn-sm btn-light-soft" type="submit" name="restaurar" value="1" onclick="return confirm('Voltar a tabela ao padrão?')">Voltar ao padrão</button>
+            <span class="small text-muted align-self-center">As mudanças já valem na conta acima; salve para guardar.</span>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Resultado -->
+  <div class="col-lg-5">
+    <div class="res-fixo">
+      <div class="card mb-3">
+        <div class="card-header d-flex align-items-center gap-2"><i class="bi bi-calculator text-azul"></i>Melhor preço</div>
+        <div class="card-body">
+          <div id="resVazio" class="text-muted small d-none">Marque o tipo de atendimento ou pelo menos um módulo.</div>
+          <div id="res">
+            <div class="small text-muted" id="resNome"></div>
+            <div class="d-flex align-items-end gap-2 mb-1"><span class="res-total" id="resMensal"></span><span class="text-muted mb-1">/mês</span></div>
+            <div class="small mb-3" id="resAnual"></div>
+            <div id="resLinhas"></div>
+            <div class="mt-3" id="resAlts"></div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header d-flex align-items-center gap-2"><i class="bi bi-chat-text text-azul"></i>Texto da proposta</div>
+        <div class="card-body">
+          <textarea class="form-control" id="proposta"></textarea>
+          <div class="d-flex gap-2 mt-2 flex-wrap">
+            <button class="btn btn-sm btn-light-soft" type="button" id="copiar"><i class="bi bi-clipboard me-1"></i>Copiar</button>
+            <a class="btn btn-sm" style="background:#25d366;color:#fff" id="zap" target="_blank" href="#"><i class="bi bi-whatsapp me-1"></i>Abrir no WhatsApp</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const T = {{ t|tojson }};
+  const NOMES = {{ nomes_modulos|tojson }};
+  const MODS = ['int', 'cir', 'hotel', 'pet'];
+  const $ = id => document.getElementById(id);
+  const brl = v => 'R$ ' + v.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
+  // Lê a tabela da tela (com o que foi mudado agora).
+  function tabelaTela() {
+    const t = JSON.parse(JSON.stringify(T));
+    document.querySelectorAll('.tp').forEach(el => {
+      const v = parseFloat(el.value); if (isNaN(v)) return;
+      if (el.dataset.tipo === 'pacote') { const p = t.pacotes.find(x => x.id === el.dataset.id); if (p) p[el.dataset.campo] = v; }
+      else if (el.dataset.tipo === 'avulso') t.avulsos[el.dataset.id] = v;
+      else t[el.dataset.id] = v;
+    });
+    return t;
+  }
+
+  // Custo dos usuários acima do incluso: avulsos ou pacotes de 5, o que sair mais barato.
+  function custoUsuarios(n, t) {
+    if (n <= 0) return { valor: 0, txt: '' };
+    let melhor = null;
+    for (let k = 0; k <= Math.ceil(n / 5); k++) {
+      const v = k * t.pacote_5_usuarios + Math.max(0, n - 5 * k) * t.usuario_extra;
+      if (!melhor || v < melhor.valor - 0.001) melhor = { valor: v, k: k, av: Math.max(0, n - 5 * k) };
+    }
+    const partes = [];
+    if (melhor.k) partes.push(melhor.k + ' pacote' + (melhor.k > 1 ? 's' : '') + ' de +5');
+    if (melhor.av) partes.push(melhor.av + ' avulso' + (melhor.av > 1 ? 's' : ''));
+    return { valor: melhor.valor, txt: partes.join(' + ') };
+  }
+
+  // Todas as formas de atender o pedido: cada pacote + módulos avulsos que faltarem.
+  function opcoes(atend, mods, usuarios, t) {
+    const res = [];
+    t.pacotes.forEach(p => {
+      if (atend === 'cli' && p.atend !== 'cli') return;
+      if (atend === 'dom' && !p.atend) return;
+      if (!atend && (p.atend || !mods.length)) return;
+      const faltam = mods.filter(m => !p.mods.includes(m));
+      // Complementos avulsos só em cima de plano de clínica.
+      if (p.atend !== 'cli' && faltam.length) return;
+      let total = p.preco; const linhas = [[p.nome + ' (' + p.usuarios + ' usuário' + (p.usuarios > 1 ? 's' : '') + ')', p.preco]];
+      faltam.forEach(m => { total += t.avulsos[m]; linhas.push(['+ ' + NOMES[m] + ' (complemento)', t.avulsos[m]]); });
+      const extra = custoUsuarios(usuarios - p.usuarios, t);
+      if (extra.valor) { total += extra.valor; linhas.push(['+ ' + (usuarios - p.usuarios) + ' usuário(s) extra: ' + extra.txt, extra.valor]); }
+      const sobra = p.mods.filter(m => !mods.includes(m));
+      res.push({ nome: p.nome + (faltam.length ? ' + ' + faltam.map(m => NOMES[m].split(' e ')[0]).join(' + ') : ''),
+                 total: total, linhas: linhas, sobra: sobra, pacote: p, avulsos: faltam.length });
+    });
+    // Diferença de centavos: fica o pacote pronto (menos itens avulsos), que é mais fácil de vender.
+    return res.sort((a, b) => Math.abs(a.total - b.total) < 1 ? (a.avulsos - b.avulsos || a.total - b.total) : a.total - b.total);
+  }
+
+  function calcular() {
+    const t = tabelaTela();
+    const atend = document.querySelector('input[name=atend]:checked').value;
+    // Internamento e cirurgia só com clínica; o domiciliar não leva módulos.
+    MODS.forEach(m => {
+      const el = $('m_' + m);
+      el.disabled = atend === 'dom' || (atend === '' && (m === 'int' || m === 'cir'));
+      if (el.disabled) el.checked = false;
+    });
+    const mods = MODS.filter(m => $('m_' + m).checked);
+    const usuarios = Math.max(1, parseInt($('usuarios').value || '1', 10));
+    const desc = Math.min(90, Math.max(0, parseFloat($('desconto').value || '0'))) / 100;
+    const anual = $('anual').checked, fundador = $('fundador').checked;
+
+    const ops = opcoes(atend, mods, usuarios, t);
+    $('resVazio').classList.toggle('d-none', ops.length > 0);
+    $('res').classList.toggle('d-none', ops.length === 0);
+    if (!ops.length) { $('proposta').value = ''; return; }
+
+    const m = ops[0];
+    const mensal = m.total * (1 - desc);
+    const anualTotal = mensal * t.meses_pagos_anual;
+    const impl = fundador ? 0 : t.implantacao;
+    $('resNome').textContent = m.nome;
+    $('resMensal').textContent = brl(anual ? anualTotal / 12 : mensal);
+    $('resAnual').innerHTML = anual
+      ? '<b>' + brl(anualTotal) + '</b> por ano (equivale a ' + brl(anualTotal / 12) + '/mês, ' + (12 - t.meses_pagos_anual) + ' meses grátis)'
+      : 'No anual: ' + brl(anualTotal) + '/ano (' + brl(anualTotal / 12) + '/mês)';
+    let html = m.linhas.map(l => '<div class="res-linha"><span>' + l[0] + '</span><span>' + brl(l[1]) + '</span></div>').join('');
+    if (desc) html += '<div class="res-linha text-success"><span>Desconto ' + Math.round(desc * 100) + '%</span><span>− ' + brl(m.total * desc) + '</span></div>';
+    html += '<div class="res-linha"><span>Implantação' + (fundador ? ' (fundador)' : '') + '</span><span>' + (impl ? brl(impl) : 'grátis') + '</span></div>';
+    if (m.sobra.length) html += '<div class="small text-success mt-2"><i class="bi bi-gift me-1"></i>Sai mais barato pelo pacote e ainda leva: ' + m.sobra.map(x => NOMES[x]).join(', ') + '.</div>';
+    $('resLinhas').innerHTML = html;
+    const alts = ops.slice(1, 4);
+    $('resAlts').innerHTML = alts.length ? '<div class="small text-muted mb-1">Outras formas de montar:</div>' + alts.map(o =>
+      '<div class="alt"><span>' + o.nome + '</span><span class="text-nowrap">' + brl(o.total * (1 - desc)) + ' <span class="' + (o.total >= m.total ? 'text-danger' : 'text-success') + '">(' + (o.total >= m.total ? '+' : '−') + brl(Math.abs(o.total - m.total) * (1 - desc)) + ')</span></span></div>').join('') : '';
+
+    // Texto da proposta
+    const cli = $('cliente').value.trim();
+    const inclui = [];
+    if (m.pacote.atend === 'cli') inclui.push('Agenda, prontuário, vacinas com aviso de retorno, receitas e exames');
+    if (m.pacote.atend === 'dom') inclui.push('Agenda de visitas, prontuário, vacinas com aviso de retorno e receitas');
+    if (!m.pacote.atend) inclui.push('Cadastro de clientes e pets, agenda e reservas');
+    MODS.forEach(x => { if (mods.includes(x) || m.pacote.mods.includes(x)) inclui.push(NOMES[x]); });
+    inclui.push('Estoque com baixa automática', 'Financeiro: contas a pagar e a receber, fornecedores e lucro do mês', 'Portal do tutor no celular');
+    const txt = [
+      'Proposta AtraVet' + (cli ? ' · ' + cli : ''),
+      '',
+      'Plano: ' + m.nome,
+      'Usuários: ' + usuarios,
+      '',
+      'O que está incluído:',
+      ...inclui.map(i => '• ' + i),
+      '',
+      anual ? ('Investimento: ' + brl(anualTotal) + ' no plano anual (' + brl(anualTotal / 12) + '/mês, ' + (12 - t.meses_pagos_anual) + ' meses grátis)')
+            : ('Investimento: ' + brl(mensal) + '/mês' + ' (no anual sai ' + brl(anualTotal / 12) + '/mês)'),
+      'Implantação e migração dos dados: ' + (impl ? brl(impl) : 'grátis') + (fundador ? ' (condição de cliente fundador, preço travado por 12 meses)' : ''),
+      'Sem fidelidade.',
+      '',
+      'Atrator · AtraVet: dando direção aos seus clientes.'
+    ].join('\n');
+    $('proposta').value = txt;
+    $('zap').href = 'https://wa.me/?text=' + encodeURIComponent(txt);
+  }
+
+  document.querySelectorAll('input').forEach(el => el.addEventListener('input', calcular));
+  document.querySelectorAll('input[type=radio], input[type=checkbox]').forEach(el => el.addEventListener('change', calcular));
+  $('copiar').addEventListener('click', function () {
+    $('proposta').select();
+    try { navigator.clipboard.writeText($('proposta').value); } catch (e) { document.execCommand('copy'); }
+    this.innerHTML = '<i class="bi bi-check2 me-1"></i>Copiado';
+  });
+  $('formTabela').addEventListener('submit', function () {
+    const t = tabelaTela();
+    $('tabelaJson').value = JSON.stringify({
+      pacotes: Object.fromEntries(t.pacotes.map(p => [p.id, { preco: p.preco, usuarios: p.usuarios }])),
+      avulsos: t.avulsos, usuario_extra: t.usuario_extra, pacote_5_usuarios: t.pacote_5_usuarios,
+      implantacao: t.implantacao, meses_pagos_anual: t.meses_pagos_anual
+    });
+  });
+  calcular();
+})();
+</script>
+{% endblock %}

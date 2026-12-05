@@ -39,6 +39,8 @@ AREAS = [
      "texto": "Financeiro, contas a pagar, relatórios e assistente"},
     {"chave": "ajustes", "nome": "Ajustes", "icone": "bi-sliders",
      "texto": "Aparência, portal do tutor, automações e plano"},
+    {"chave": "editar_lancados", "nome": "Editar lançamentos", "icone": "bi-pencil-square",
+     "texto": "Editar orçamentos já feitos e vacinas já registradas (Administrador sempre pode)"},
 ]
 CHAVES_AREAS = [a["chave"] for a in AREAS]
 NOME_AREA = {a["chave"]: a["nome"] for a in AREAS}
@@ -76,7 +78,9 @@ ENDPOINTS_AREA = {
         "cliente_anexar", "cliente_anexo_acao", "cliente_foto_pet",
         "cliente_portal", "cliente_portal_convite",
         "pre_cadastros", "confirmar_pre_cadastro", "apagar_pre_cadastro", "retorno_recusado",
+        "retorno_feito", "animal_obito", "agendamento_editar",
     },
+    "editar_lancados": {"vacina_editar", "vacina_apagar"},
     "atendimento": {
         "nova_consulta", "editar_consulta", "ver_consulta", "consulta_pdf", "novo_registro",
         "nova_receita", "editar_receita", "ver_receita", "receita_pdf",
@@ -86,7 +90,8 @@ ENDPOINTS_AREA = {
         "novo_orcamento",
     },
     "financeiro": {"financeiro", "assistente_tela", "assistente_perguntar"},
-    "ajustes": {"config_aparencia", "config_portal", "config_portal_teste_email", "meu_plano", "plano_ver"},
+    "ajustes": {"config_aparencia", "config_portal", "config_portal_teste_email", "meu_plano", "plano_ver",
+                "plano_calculadora", "plano_calculadora_tabela"},
 }
 _EXATOS = {ep: area for area, eps in ENDPOINTS_AREA.items() for ep in eps}
 

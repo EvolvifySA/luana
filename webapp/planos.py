@@ -65,6 +65,21 @@ PLANOS = [
                "Atendimento prioritário"]},
 ]
 
+# Planos sem clínica (hotelzinho / pet shop que não atende): não aparecem no site.
+# Financeiro completo (contas a pagar e a receber, fornecedores) vem junto.
+PLANOS_SEM_CLINICA = [
+    {"nome": "Só Hotel", "para": "Hotelzinho sem clínica", "preco": 249.99, "segmento": "sem_clinica",
+     "itens": ["Clientes e pets", "Reservas e mapa das baias", "Diário com fotos para o tutor",
+               "Financeiro completo: contas a pagar e a receber, fornecedores", "Estoque", "Portal do tutor",
+               "Até 3 usuários"]},
+    {"nome": "Só Pet shop", "para": "Pet shop sem clínica", "preco": 299.99, "segmento": "sem_clinica",
+     "itens": ["Clientes e pets", "Banho e tosa e pacotes", "Loja com caixa",
+               "Financeiro completo: contas a pagar e a receber, fornecedores", "Estoque", "Portal do tutor",
+               "Até 3 usuários"]},
+    {"nome": "Hotel + Pet shop", "para": "Hotel e pet shop sem clínica", "preco": 399.99, "segmento": "sem_clinica",
+     "itens": ["Tudo do Só Hotel", "Tudo do Só Pet shop", "Até 5 usuários"]},
+]
+
 # ── Preços: uso interno ─────────────────────────────────────────────────────
 # Decisão (dez/2026): o preço NÃO aparece na tela de entrada; o cliente fala com
 # a gente e recebe a proposta. Para mostrar, mude MOSTRAR_PRECOS para True.
@@ -109,7 +124,8 @@ def vitrine():
 
 # ═══ Plano contratado: o que cada clínica tem liberado ═══════════════════════
 #
-# PLANO no .env da clínica: domiciliar | clinica | clinica_hotel | clinica_petshop | completo.
+# PLANO no .env da clínica: domiciliar | clinica_base | clinica | clinica_hotel | clinica_petshop | completo
+#                           | so_hotel | so_petshop | hotel_petshop (sem clínica).
 # Sem PLANO (instalações antigas): Clínica + os módulos ligados por MODULO_HOTEL / MODULO_PETSHOP.
 #
 # O que não está no plano continua no menu, com cadeado: abre a tela de upgrade
@@ -121,6 +137,14 @@ def vitrine():
 import os
 
 MODULOS = {
+    "clinica": {
+        "nome": "Atendimento clínico", "icone": "bi-clipboard2-pulse", "plano": "clinica_base",
+        "titulo": "Consultas, receitas e laudos",
+        "texto": "Prontuário completo do pet: consulta com anamnese e exame físico, receitas em PDF e exames com laudo.",
+        "itens": [("bi-clipboard2-pulse", "Consulta", "Anamnese, exame físico, diagnóstico e retorno, com PDF."),
+                  ("bi-capsule", "Receitas", "Receita simples ou controlada, com modelos prontos da clínica."),
+                  ("bi-file-earmark-medical", "Exames com laudo", "Laudo com valores de referência e PDF para o tutor."),
+                  ("bi-shield-plus", "Vacinas com retorno", "Aviso de dose atrasada no painel e no portal do tutor.")]},
     "internamento": {
         "nome": "Internamento", "icone": "bi-hospital", "plano": "clinica",
         "titulo": "Internamento sem papel",
@@ -164,18 +188,28 @@ MODULOS = {
 }
 
 # Estoque (com baixa automática) vem em todos os planos.
-_CLINICA = {"internamento", "cirurgia", "estoque"}
+_CLINICA = {"clinica", "internamento", "cirurgia", "estoque"}
 PLANOS_MODULOS = {
-    "domiciliar":      {"nome": "Domiciliar", "modulos": {"estoque"}},
-    "clinica_base":    {"nome": "Clínica Essencial", "modulos": {"estoque"}},
+    "domiciliar":      {"nome": "Domiciliar", "modulos": {"clinica", "estoque"}},
+    "clinica_base":    {"nome": "Clínica Essencial", "modulos": {"clinica", "estoque"}},
     "clinica":         {"nome": "Clínica Completa", "modulos": set(_CLINICA)},
     "clinica_hotel":   {"nome": "Clínica + Hotel", "modulos": _CLINICA | {"hotel"}},
     "clinica_petshop": {"nome": "Clínica + Pet shop", "modulos": _CLINICA | {"petshop"}},
     "completo":        {"nome": "Completo", "modulos": set(MODULOS)},
+    # Sem clínica: o atendimento clínico (consulta, receita, laudo) fica com cadeado.
+    "so_hotel":        {"nome": "Só Hotel", "modulos": {"estoque", "hotel"}},
+    "so_petshop":      {"nome": "Só Pet shop", "modulos": {"estoque", "petshop"}},
+    "hotel_petshop":   {"nome": "Hotel + Pet shop", "modulos": {"estoque", "hotel", "petshop"}},
 }
 
 # Endpoint (prefixo) → módulo. Tela de um módulo fora do plano vira a tela de upgrade.
 ENDPOINTS_MODULO = [
+    # Atendimento clínico. Vacinas, pesagens e anotações (novo_registro) ficam livres:
+    # o hotel também precisa registrar a carteira de vacina do pet.
+    ("nova_consulta", "clinica"), ("editar_consulta", "clinica"), ("ver_consulta", "clinica"),
+    ("consulta_pdf", "clinica"), ("nova_receita", "clinica"), ("editar_receita", "clinica"),
+    ("ver_receita", "clinica"), ("receita_pdf", "clinica"), ("receitas_personalizadas", "clinica"),
+    ("apagar_receita_personalizada", "clinica"), ("laudo", "clinica"),
     ("internamento", "internamento"),
     ("cirurgia", "cirurgia"),
     ("anestesia", "cirurgia"),
@@ -250,7 +284,7 @@ def resumo_planos():
     """Para a tela Meu plano: cada plano com o que libera (sem preço)."""
     out = []
     for chave, p in PLANOS_MODULOS.items():
-        cartao = next((x for x in PLANOS if x["nome"] == p["nome"]), {})
+        cartao = next((x for x in PLANOS + PLANOS_SEM_CLINICA if x["nome"] == p["nome"]), {})
         out.append({"chave": chave, "nome": p["nome"], "para": cartao.get("para", ""),
                     "itens": cartao.get("itens", []), "modulos": p["modulos"]})
     return out
@@ -269,6 +303,9 @@ LIMITE_USUARIOS = {
     "clinica_hotel": 5,
     "clinica_petshop": 5,
     "completo": 7,
+    "so_hotel": 3,
+    "so_petshop": 3,
+    "hotel_petshop": 5,
 }
 
 

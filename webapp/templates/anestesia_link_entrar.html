@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Ficha anestésica · {{ APP_MARCA or 'AtraVet' }}</title>
+  <link href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}" rel="stylesheet">
+  <link href="{{ url_for('static', filename='vendor/bootstrap-icons.min.css') }}" rel="stylesheet">
+  <style>
+    body { background: #0b0c0e; color: #f2f3ee; font-family: Inter, system-ui, sans-serif; min-height: 100vh;
+      display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .caixa { background: #16171a; border: 1px solid #2a2c31; border-radius: 18px; padding: 24px; width: 100%; max-width: 420px; }
+    .marca { font-weight: 700; font-size: 1.1rem; display: flex; align-items: center; gap: 8px; margin-bottom: 18px; }
+    .marca span { width: 32px; height: 32px; border-radius: 9px; background: #f2f3ee; color: #0b0c0e; display: grid; place-items: center; }
+    .pet { background: #0b0c0e; border-radius: 12px; padding: 12px 14px; margin-bottom: 18px; }
+    .pet b { font-size: 1.1rem; text-transform: capitalize; }
+    .form-control { background: #0b0c0e; border-color: #2a2c31; color: #f2f3ee; padding: .75rem .9rem; font-size: 1rem; }
+    .form-control:focus { background: #0b0c0e; color: #f2f3ee; border-color: #bef264; box-shadow: 0 0 0 .2rem rgba(190,242,100,.2); }
+    .btn-sinal { background: #bef264; color: #0b0c0e; font-weight: 700; padding: .8rem; border-radius: 12px; border: 0; width: 100%; font-size: 1rem; }
+    .muted { color: #9a9ea6; font-size: .85rem; }
+    .alert { font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <div class="caixa">
+    <div class="marca"><span>A</span>{{ APP_MARCA or 'AtraVet' }}</div>
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% for cat, msg in msgs %}<div class="alert alert-{{ cat }} py-2">{{ msg }}</div>{% endfor %}
+    {% endwith %}
+    {% if invalido %}
+      {% if saiu %}
+      <h1 class="h5 mb-2">Pronto, você saiu da ficha.</h1>
+      <p class="muted mb-0">Para voltar, abra de novo o link que a clínica enviou.</p>
+      {% else %}
+      <h1 class="h5 mb-2"><i class="bi bi-link-45deg me-1"></i>Este link não vale mais</h1>
+      <p class="muted mb-0">Ele expirou ou foi desligado pela clínica. Peça um link novo para a equipe.</p>
+      {% endif %}
+    {% else %}
+      <h1 class="h5 mb-3">Ficha anestésica</h1>
+      <div class="pet">
+        <b>{{ (c.pet or 'Paciente')|lower }}</b>
+        <div class="muted">{{ c.procedimento or '' }}</div>
+      </div>
+      <form method="post">
+        <label class="form-label" for="nome">Seu nome</label>
+        <input class="form-control mb-3" id="nome" name="nome" value="{{ nome }}" placeholder="Ex.: Dr. Rafael Nóbrega" autocomplete="name" required minlength="3" maxlength="120" autofocus>
+        <button class="btn-sinal" type="submit"><i class="bi bi-box-arrow-in-right me-1"></i>Abrir a ficha</button>
+      </form>
+      <p class="muted mt-3 mb-0">Este acesso abre só esta ficha. O que você lançar fica registrado com o seu nome.</p>
+    {% endif %}
+  </div>
+</body>
+</html>

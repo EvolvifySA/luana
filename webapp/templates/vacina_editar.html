@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Editar vacina{% endblock %}
+{% block topbar_title %}Editar vacina{% endblock %}
+{% block topbar_sub %}{{ (v.animal_name or 'Pet')|title }} · {{ v.client_name }}{% endblock %}
+
+{% block content %}
+<form method="post" class="card" style="max-width:720px">
+  <div class="card-header d-flex align-items-center gap-2">
+    <i class="bi bi-shield-plus text-azul"></i>
+    <span class="text-capitalize">{{ (v.animal_name or 'Pet')|lower }}</span>
+    <span class="text-muted fw-normal">· {{ v.client_name }}</span>
+  </div>
+  <div class="card-body row g-3">
+    <div class="col-sm-8">
+      <label class="form-label" for="vacina">Vacina <span class="text-danger">*</span></label>
+      <input class="form-control" id="vacina" name="vacina" value="{{ form.vacina }}" required maxlength="200">
+    </div>
+    <div class="col-sm-4">
+      <label class="form-label" for="data">Aplicada em <span class="text-danger">*</span></label>
+      <input type="date" class="form-control" id="data" name="data" value="{{ form.data }}" required>
+    </div>
+    <div class="col-sm-6">
+      <label class="form-label" for="proxima">Próxima dose (retorno)</label>
+      <input type="date" class="form-control" id="proxima" name="proxima" value="{{ form.proxima }}">
+      <div class="form-text">Em branco = 1 ano depois da aplicação{% if form.proxima_padrao and not form.proxima %} ({{ form.proxima_padrao }}){% endif %}.</div>
+    </div>
+    <div class="col-sm-6">
+      <label class="form-label" for="veterinario">Veterinário(a)</label>
+      <input class="form-control" id="veterinario" name="veterinario" value="{{ form.veterinario }}" list="vets">
+      <datalist id="vets">{% for n in vets %}<option value="{{ n }}">{% endfor %}</datalist>
+    </div>
+    <div class="col-12">
+      <label class="form-label" for="observacao">Observação</label>
+      <textarea class="form-control" id="observacao" name="observacao" rows="3" placeholder="Lote, dose, reação…">{{ form.observacao }}</textarea>
+    </div>
+  </div>
+  <div class="card-footer bg-transparent d-flex justify-content-between gap-2 flex-wrap">
+    <button class="btn btn-link text-danger px-0" type="submit" form="apagar-vacina"><i class="bi bi-trash me-1"></i>Apagar vacina</button>
+    <div class="d-flex gap-2">
+      <a href="{{ destino }}" class="btn btn-light-soft">Cancelar</a>
+      <button class="btn btn-success" type="submit"><i class="bi bi-check-lg me-1"></i>Salvar</button>
+    </div>
+  </div>
+</form>
+<form id="apagar-vacina" method="post" action="{{ url_for('vacina_apagar', vacina_id=v.id) }}"
+      onsubmit="return confirm('Apagar esta vacina do histórico? Essa ação não pode ser desfeita.')"></form>
+{% endblock %}

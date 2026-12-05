@@ -37,6 +37,14 @@
   .tl-item:hover { background: var(--soft); }
   .tl-ico { width: 32px; height: 32px; border-radius: 9px; background: var(--soft); display: flex; align-items: center; justify-content: center; flex: none; }
   .tl-data { font-size: .72rem; color: var(--muted); white-space: nowrap; }
+  /* Pet que faleceu: ficha escura */
+  .pet.pet-obito { background: #16171a; border-color: #2a2c31; color: #d9dbe0; }
+  .pet.pet-obito .pet-nome { color: #f2f3ee; }
+  .pet.pet-obito .pet-meta, .pet.pet-obito .abas-pet a { color: #9a9ea6; }
+  .pet.pet-obito .abas-pet { border-top-color: #2a2c31; }
+  .pet.pet-obito .abas-pet a:hover, .pet.pet-obito .abas-pet a.on { background: rgba(255,255,255,.08); color: #f2f3ee; }
+  .pet.pet-obito img { filter: grayscale(1); }
+  .pill-obito { background: #f2f3ee; color: #16171a; }
 </style>
 
 <div class="breadcrumb-mini mb-2">
@@ -114,7 +122,7 @@
           {% set aid = animal.get('id_animal') or animal.get('id') or '' %}
           {% set nome_a = animal.get('nome_animal') or animal.get('nome') or '?' %}
           {% set intern = internado_por_animal.get(aid) %}
-          <div class="pet {{ 'ativo' if aid == id_animal_ativo }}">
+          <div class="pet {{ 'ativo' if aid == id_animal_ativo }} {{ 'pet-obito' if animal.get('falecido') }}">
             <div class="d-flex align-items-start gap-3">
               {% set fv = fotos_pets.get(aid) if fotos_pets else none %}
               <form method="post" enctype="multipart/form-data" action="{{ url_for('cliente_foto_pet', id_cliente=id_cliente, id_animal=aid) }}" class="m-0 position-relative" title="{{ 'Trocar foto' if fv else 'Colocar foto' }}">
@@ -130,6 +138,7 @@
                   <div>
                     <span class="pet-nome">{{ nome_a|lower }}</span>
                     {% if animal.get('especie') or animal.get('raca') %}<span class="pill pill-blue ms-1">{{ animal.get('especie','') }}{% if animal.get('especie') and animal.get('raca') %} · {% endif %}{{ animal.get('raca','') }}</span>{% endif %}
+                    {% if animal.get('falecido') %}<span class="pill pill-obito ms-1" title="{{ animal.get('obito_obs') }}"><i class="bi bi-flower1"></i>Óbito{% if animal.get('obito_data') %} · {{ animal.obito_data }}{% endif %}</span>{% endif %}
                     {% if intern %}<a href="{{ url_for('internamento_ver', internacao_id=intern.id) }}" class="pill pill-red ms-1"><i class="bi bi-hospital"></i>Internado{% if intern.box %} · box {{ intern.box }}{% endif %}</a>{% endif %}
                     <div class="pet-meta mt-1">
                       {% if animal.get('sexo') %}<span>{{ animal.sexo }}</span>{% endif %}
@@ -148,12 +157,16 @@
                     <div class="dropdown">
                       <button class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-plus-lg me-1"></i>Novo</button>
                       <ul class="dropdown-menu dropdown-menu-end">
+                        {% if mod.clinica %}
                         <li><a class="dropdown-item" href="{{ url_for('nova_consulta', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-clipboard2-pulse me-2"></i>Consulta</a></li>
                         <li><a class="dropdown-item" href="{{ url_for('nova_receita', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-capsule me-2"></i>Receita</a></li>
+                        {% else %}
+                        <li><a class="dropdown-item text-muted" href="{{ url_for('plano_upgrade', modulo='clinica') }}"><i class="bi bi-lock-fill me-2"></i>Consulta e receita</a></li>
+                        {% endif %}
                         <li><a class="dropdown-item" href="{{ url_for('novo_ticket', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-receipt me-2"></i>Ticket</a></li>
                         <li><a class="dropdown-item" href="{{ url_for('novo_orcamento', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-file-earmark-text me-2"></i>Orçamento</a></li>
                         <li><a class="dropdown-item" href="{{ url_for('novo_agendamento', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-calendar-plus me-2"></i>Agendamento</a></li>
-                        <li><a class="dropdown-item" href="{{ url_for('laudo_novo', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-file-earmark-medical me-2"></i>Exame com laudo</a></li>
+                        {% if mod.clinica %}<li><a class="dropdown-item" href="{{ url_for('laudo_novo', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-file-earmark-medical me-2"></i>Exame com laudo</a></li>{% endif %}
                         <li><hr class="dropdown-divider"></li>
                         {% if not mod.internamento %}
                         <li><a class="dropdown-item text-muted" href="{{ url_for('plano_upgrade', modulo='internamento') }}"><i class="bi bi-lock-fill me-2"></i>Internar</a></li>
@@ -174,6 +187,19 @@
                       <button class="btn btn-sm btn-light-soft" data-bs-toggle="dropdown" title="Mais"><i class="bi bi-three-dots"></i></button>
                       <ul class="dropdown-menu dropdown-menu-end">
                         <li><a class="dropdown-item" href="{{ url_for('editar_animal', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-pencil me-2"></i>Editar pet</a></li>
+                        {% if animal.get('falecido') %}
+                        <li>
+                          <form method="post" action="{{ url_for('animal_obito', id_cliente=id_cliente, id_animal=aid) }}" class="m-0"
+                                onsubmit="return confirm('Desfazer o óbito? A ficha volta ao normal.');">
+                            <input type="hidden" name="desfazer" value="1">
+                            <button type="submit" class="dropdown-item"><i class="bi bi-arrow-counterclockwise me-2"></i>Desfazer óbito</button>
+                          </form>
+                        </li>
+                        {% else %}
+                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modalObito"
+                                    data-acao="{{ url_for('animal_obito', id_cliente=id_cliente, id_animal=aid) }}"
+                                    data-nome="{{ nome_a|title }}"><i class="bi bi-flower1 me-2"></i>Registrar óbito</button></li>
+                        {% endif %}
                         <li><hr class="dropdown-divider"></li>
                         <li>
                           <form method="post" action="{{ url_for('apagar_animal', id_cliente=id_cliente, id_animal=aid) }}" class="m-0"
@@ -412,6 +438,7 @@
             <td class="text-end fw-bold">R$ {{ o.total_liquido or '0,00' }}</td>
             <td class="text-end">
               <a href="{{ url_for('ticket_pdf', ticket_id=o.id) }}" target="_blank" class="btn btn-xs btn-light-soft"><i class="bi bi-printer"></i> PDF</a>
+              {% if pode('editar_lancados') %}<a href="{{ url_for('editar_ticket', ticket_id=o.id) }}" class="btn btn-xs btn-light-soft" title="Editar orçamento"><i class="bi bi-pencil"></i></a>{% endif %}
               <form method="post" action="{{ url_for('apagar_ticket', ticket_id=o.id) }}" class="d-inline"
                     onsubmit="return confirm('Apagar este orçamento? Essa ação não pode ser desfeita.')">
                 <button class="btn btn-xs btn-outline-danger" type="submit" title="Apagar orçamento"><i class="bi bi-trash"></i></button>
@@ -529,19 +556,27 @@
       <table class="table mb-0">
         <thead><tr>
           {% set primeiro = registros[0] %}
-          {% for k in primeiro.keys() %}{% if k not in cols_ignorar %}<th>{{ k|replace('_',' ')|title }}</th>{% endif %}{% endfor %}
+          {% set rotulos = {'proxima_dose': 'Próxima dose', 'veterinario': 'Veterinário', 'observacao': 'Observação', 'descricao': 'Descrição', 'diagnostico': 'Diagnóstico', 'retorno_data': 'Data do retorno'} %}
+          {% for k in primeiro.keys() %}{% if k not in cols_ignorar %}<th>{{ rotulos.get(k) or k|replace('_',' ')|capitalize }}</th>{% endif %}{% endfor %}
           {% if secao_ativa == 'exames' %}<th>PDF</th>{% endif %}
-          {% if secao_ativa == 'consultas' %}<th>Ações</th>{% endif %}
+          {% if secao_ativa in ('consultas', 'vacinas') %}<th>Ações</th>{% endif %}
         </tr></thead>
         <tbody>
           {% for reg in registros %}
           <tr>
-            {% for k, v in reg.items() %}{% if k not in cols_ignorar %}<td>{{ (v | data_br) or '—' }}</td>{% endif %}{% endfor %}
+            {% for k, v in reg.items() %}{% if k not in cols_ignorar %}<td>{% if k == 'retorno' and secao_ativa == 'vacinas' %}<span class="pill {{ {'Feito': 'pill-green', 'Atrasado': 'pill-red', 'Não quer fazer': 'pill-gray'}.get(v, 'pill-amber') }}">{{ v }}</span>{% else %}{{ (v | data_br) or '—' }}{% endif %}</td>{% endif %}{% endfor %}
             {% if secao_ativa == 'exames' %}
             <td>
               {% set pdf = reg.get('caminho_pdf','') %}
               {% if pdf and pdf != 'requer_navegador' %}<a href="{{ pdf if pdf.startswith('http') else url_for('ver_pdf', f=pdf) }}" target="_blank" class="btn btn-xs btn-light-soft"><i class="bi bi-file-earmark-pdf text-danger"></i> Arquivo</a>
               {% elif pdf == 'requer_navegador' %}<span class="text-muted" style="font-size:.72rem"><i class="bi bi-x-circle"></i> Indisponível</span>
+              {% else %}<span class="text-muted">—</span>{% endif %}
+            </td>
+            {% endif %}
+            {% if secao_ativa == 'vacinas' %}
+            <td class="text-nowrap">
+              {% if reg.get('id') and pode('editar_lancados') %}
+              <a href="{{ url_for('vacina_editar', vacina_id=reg.id) }}" class="btn btn-xs btn-light-soft" title="Editar vacina"><i class="bi bi-pencil"></i></a>
               {% else %}<span class="text-muted">—</span>{% endif %}
             </td>
             {% endif %}
@@ -564,5 +599,40 @@
   </div>
 </div>
 {% endif %}
+
+<div class="modal fade" id="modalObito" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" method="post" id="formObito">
+      <div class="modal-header">
+        <h6 class="modal-title"><i class="bi bi-flower1 me-2"></i>Registrar óbito de <span id="obNome"></span></h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+      </div>
+      <div class="modal-body row g-3">
+        <div class="col-sm-5">
+          <label class="form-label" for="obData">Data</label>
+          <input type="date" class="form-control" id="obData" name="data" required>
+        </div>
+        <div class="col-12">
+          <label class="form-label" for="obObs">Observação <span class="text-muted fw-normal">(opcional)</span></label>
+          <textarea class="form-control" id="obObs" name="obs" rows="2" maxlength="500" placeholder="Causa, local…"></textarea>
+        </div>
+        <div class="col-12 small text-muted">A ficha fica escura, o pet sai dos retornos de vacina e lembretes, e os agendamentos futuros dele são cancelados. Dá para desfazer depois.</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light-soft" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-dark" type="submit">Registrar óbito</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+document.getElementById('modalObito').addEventListener('show.bs.modal', function (ev) {
+  const b = ev.relatedTarget;
+  document.getElementById('formObito').action = b.dataset.acao;
+  document.getElementById('obNome').textContent = b.dataset.nome;
+  const d = document.getElementById('obData');
+  if (!d.value) { const t = new Date(); d.value = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); }
+});
+</script>
 
 {% endblock %}

@@ -1324,6 +1324,9 @@ def _map_animal_row(row):
         "observacao": row.get("notes") or "",
         "source": row.get("source") or "",
         "legacy_animal_id": row.get("legacy_animal_id") or "",
+        "falecido": bool(row.get("deceased_at")),
+        "obito_data": (row["deceased_at"].strftime("%d/%m/%Y") if hasattr(row.get("deceased_at"), "strftime") else ""),
+        "obito_obs": row.get("deceased_notes") or "",
     }
 
 
@@ -1961,12 +1964,28 @@ def get_registros_animal(id_cliente, id_animal, secao):
         )
     elif secao == "vacinas":
         rows = _pg_fetchall(
-            """select applied_at as data, vaccine_name as descricao, veterinarian, notes, source_payload
+            """select id, applied_at as data, vaccine_name as descricao, veterinarian, notes, source_payload,
+                      coalesce(return_at, applied_at + interval '1 year')::date as proxima,
+                      coalesce(return_attended, false) as retorno_feito,
+                      (return_declined_at is not null) as retorno_recusado
                  from public.vaccinations
                 where client_id = %s and animal_id = %s
                 order by applied_at desc""",
             (client["id"], animal["id"]),
         )
+        return [
+            {
+                "id": str(r["id"]),
+                "data": r["data"].strftime("%d/%m/%Y") if r.get("data") else "",
+                "vacina": r.get("descricao") or "",
+                "veterinario": r.get("veterinarian") or "",
+                "observacao": r.get("notes") or "",
+                "proxima_dose": r["proxima"].strftime("%d/%m/%Y") if r.get("proxima") else "",
+                "retorno": ("Feito" if r.get("retorno_feito") else "Não quer fazer" if r.get("retorno_recusado")
+                            else ("Atrasado" if r.get("proxima") and r["proxima"] < date.today() else "Pendente")),
+            }
+            for r in rows
+        ]
     elif secao == "exames":
         rows = _pg_fetchall(
             """select exam_date as data, exam_type as descricao, requester as veterinarian, notes, source_payload,
@@ -2229,6 +2248,9 @@ def inserir_registro(dados):
     # "pesagem"), o que fazia toda pesagem cair silenciosamente em anotações.
     secao = dados.get("tipo") or ""
     novo_id = None   # devolvido só para vacinas (baixa no estoque fica ligada a ela)
+    if secao == "vacinas":
+        from .lancamentos import _init as _init_lanc
+        _init_lanc()     # colunas do retorno (fora da transação: ALTER TABLE)
     with _pg_conn() as conn:
         with conn.cursor() as cur:
             if secao == "consultas":
@@ -2249,6 +2271,15 @@ def inserir_registro(dados):
                     (client["id"], animal["id"], dados.get("descricao"), dados.get("data") or None, dados.get("veterinario"), dados.get("observacao")),
                 )
                 novo_id = str(cur.fetchone()[0])
+                # O retorno da dose anterior desta vacina já foi feito (aplicada aqui agora).
+                from .lancamentos import fechar_retornos_anteriores
+                cur.execute("savepoint fechar_retornos")
+                try:
+                    fechar_retornos_anteriores(cur, animal["id"], dados.get("descricao"), dados.get("data") or None)
+                    cur.execute("release savepoint fechar_retornos")
+                except Exception:
+                    cur.execute("rollback to savepoint fechar_retornos")
+                    logging.getLogger(__name__).exception("vacina: falha ao fechar retornos anteriores")
             elif secao == "exames":
                 cur.execute(
                     """
@@ -3604,6 +3635,7 @@ def get_retornos_vacinas(limit=12):
      left join public.animals a on a.id = v.animal_id
          where coalesce(v.return_attended, false) = false
            and v.return_declined_at is null
+           and a.deceased_at is null
            and coalesce(v.return_at, v.applied_at + interval '1 year')
                between current_date - interval '90 days' and current_date + interval '60 days'
          order by due_date
