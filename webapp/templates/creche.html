@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Creche{% endblock %}
+{% block topbar_title %}Creche{% endblock %}
+{% block topbar_sub %}Day care · {{ dia.strftime('%d/%m/%Y') }}{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card mb-3">
+      <div class="card-header d-flex align-items-center flex-wrap gap-2">
+        <a href="{{ url_for('creche', dia=ontem.isoformat()) }}" class="btn btn-xs btn-light-soft"><i class="bi bi-chevron-left"></i></a>
+        <form method="get" class="m-0"><input type="date" name="dia" class="form-control form-control-sm" value="{{ dia.isoformat() }}" onchange="this.form.submit()"></form>
+        <a href="{{ url_for('creche', dia=amanha.isoformat()) }}" class="btn btn-xs btn-light-soft"><i class="bi bi-chevron-right"></i></a>
+        <span class="ms-auto pill {{ 'pill-red' if cfg.capacidade and ocupados >= cfg.capacidade else 'pill-blue' }}">
+          <i class="bi bi-people"></i>{{ ocupados }}{% if cfg.capacidade %} de {{ cfg.capacidade }}{% endif %} no dia</span>
+      </div>
+      {% if lista %}
+      <div class="list-group list-group-flush">
+        {% for d in lista %}
+        <div class="list-group-item d-flex flex-wrap align-items-center gap-2 {{ 'opacity-50' if d.status == 'cancelado' }}">
+          <div class="flex-grow-1" style="min-width:200px">
+            <a href="{{ url_for('cliente', id_cliente=d.id_cliente) }}" class="fw-semibold text-reset text-capitalize">{{ d.pet|lower }}</a>
+            <span class="text-muted small">· {{ d.tutor }}</span>
+            <div class="small text-muted">
+              {% if d.entrada %}chegou {{ d.entrada }}{% endif %}{% if d.saida %} · saiu {{ d.saida }}{% endif %}
+              {% if d.pacote %} · pacote {{ d.pacote }}{% elif d.preco %} · diária avulsa {{ 'R$ %.2f'|format(d.preco)|replace('.', ',') }}{% endif %}
+              {% if d.origem == 'portal' %} · agendado pelo portal{% endif %}{% if d.obs %} · {{ d.obs }}{% endif %}
+            </div>
+          </div>
+          <span class="pill {{ d.status_cls }}">{{ d.status_txt }}</span>
+          <form method="post" action="{{ url_for('creche_mudar', dia_id=d.id) }}" class="d-flex gap-1">
+            <input type="hidden" name="voltar" value="{{ request.full_path }}">
+            {% if d.status == 'agendado' %}
+              <button class="btn btn-xs btn-success" name="acao" value="chegou"><i class="bi bi-box-arrow-in-right"></i> Chegou</button>
+              <button class="btn btn-xs btn-outline-danger" name="acao" value="faltou">Faltou</button>
+              <button class="btn btn-xs btn-light-soft" name="acao" value="cancelar" title="Cancelar"><i class="bi bi-x-lg"></i></button>
+            {% elif d.status == 'presente' %}
+              <button class="btn btn-xs btn-primary" name="acao" value="saiu"><i class="bi bi-box-arrow-right"></i> Saiu</button>
+              <button class="btn btn-xs btn-light-soft" name="acao" value="desfazer" title="Desfazer chegada"><i class="bi bi-arrow-counterclockwise"></i></button>
+            {% elif d.status in ('faltou', 'cancelado') %}
+              <button class="btn btn-xs btn-light-soft" name="acao" value="desfazer" title="Voltar para agendado"><i class="bi bi-arrow-counterclockwise"></i></button>
+            {% endif %}
+          </form>
+          <a class="btn btn-xs btn-light-soft" title="Táxi dog" href="{{ url_for('taxi_dog', id_animal=d.id_animal, tipo='creche', data=d.dia_iso, sentido='ambos', hora=cfg.entrada) }}"><i class="bi bi-truck"></i></a>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-state py-4"><i class="bi bi-sun"></i>Nenhum pet na creche neste dia.</div>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <div class="card-header"><i class="bi bi-ticket-perforated me-2 text-azul"></i>Pacotes de diárias ativos ({{ creditos|length }})</div>
+      {% if creditos %}
+      <div class="table-responsive"><table class="table table-sm mb-0 align-middle">
+        <thead><tr><th>Pet</th><th>Pacote</th><th>Saldo</th><th>Validade</th></tr></thead>
+        <tbody>{% for k in creditos %}<tr>
+          <td><a href="{{ url_for('cliente', id_cliente=k.id_cliente) }}" class="text-capitalize">{{ k.pet|lower }}</a> <span class="text-muted small">· {{ k.tutor }}</span></td>
+          <td>{{ k.nome }}</td><td class="fw-semibold">{{ k.restantes }} de {{ k.total }}</td><td>{{ k.validade }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      {% else %}<div class="empty-state py-3">Nenhum pacote ativo.</div>{% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-plus-lg me-2 text-azul"></i>Agendar / vender pacote</div>
+      <div class="card-body">
+        {% set acao_busca = url_for('creche', dia=dia.isoformat()) %}
+        {% include "_escolher_pet.html" %}
+        {% if escolhido %}
+        <div class="small mb-2">{% if escolhido.saldo %}<i class="bi bi-ticket-perforated text-success"></i> Saldo: {% for k in escolhido.saldo %}<b>{{ k.restantes }}</b> diária(s) no {{ k.nome }} (até {{ k.validade }}){{ '; ' if not loop.last }}{% endfor %}
+          {% else %}<span class="text-muted">Sem pacote: a chegada gera diária avulsa de R$ {{ cfg.diaria }}.</span>{% endif %}</div>
+        <form method="post" class="row g-2 mb-3">
+          <input type="hidden" name="id_animal" value="{{ escolhido.id_animal }}">
+          <div class="col-7"><label class="form-label small">Dia</label><input type="date" name="data" class="form-control form-control-sm" value="{{ dia.isoformat() }}" required></div>
+          <div class="col-5"><label class="form-label small">Repetir</label>
+            <select name="repetir" class="form-select form-select-sm">{% for n in [1, 2, 3, 5, 10, 20] %}<option value="{{ n }}">{{ n }} dia{{ 's' if n > 1 }}</option>{% endfor %}</select></div>
+          <div class="col-12"><input name="obs" class="form-control form-control-sm" placeholder="Obs. (ração, remédio…)"></div>
+          <div class="col-12"><button class="btn btn-success btn-sm w-100"><i class="bi bi-calendar-plus me-1"></i>Agendar na creche</button></div>
+        </form>
+        {% if planos|selectattr('ativo')|list %}
+        <form method="post" action="{{ url_for('creche_pacotes') }}" class="row g-2 border-top pt-3">
+          <input type="hidden" name="acao" value="vender"><input type="hidden" name="token" value="{{ token }}">
+          <input type="hidden" name="id_animal" value="{{ escolhido.id_animal }}"><input type="hidden" name="voltar" value="{{ request.full_path }}">
+          <div class="col-12"><label class="form-label small">Vender pacote de diárias</label>
+            <select name="plano_id" class="form-select form-select-sm">{% for p in planos if p.ativo %}<option value="{{ p.id }}">{{ p.nome }} · {{ p.dias }} diárias · {{ p.preco_txt }}</option>{% endfor %}</select></div>
+          <div class="col-6 form-check ms-1"><input class="form-check-input" type="checkbox" name="pago" value="1" id="ckPago"><label class="form-check-label small" for="ckPago">Já pagou</label></div>
+          <div class="col-5"><select name="forma" class="form-select form-select-sm"><option>Pix</option><option>Dinheiro</option><option>Cartão de débito</option><option>Crédito à vista</option></select></div>
+          <div class="col-12"><button class="btn btn-primary btn-sm w-100"><i class="bi bi-ticket-perforated me-1"></i>Vender pacote</button></div>
+        </form>
+        {% endif %}
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header" role="button" data-bs-toggle="collapse" data-bs-target="#crPac"><i class="bi bi-box2-heart me-2 text-azul"></i>Modelos de pacote ({{ planos|length }})</div>
+      <div class="collapse {{ 'show' if not planos }}" id="crPac"><div class="card-body">
+        {% for p in planos %}
+        <form method="post" action="{{ url_for('creche_pacotes') }}" class="d-flex align-items-center gap-2 small mb-1 {{ 'text-muted' if not p.ativo }}">
+          <input type="hidden" name="acao" value="alternar"><input type="hidden" name="plano_id" value="{{ p.id }}">
+          <span class="flex-grow-1">{{ p.nome }} · {{ p.dias }} diárias · {{ p.preco_txt }} <span class="text-muted">({{ p.por_dia }}/dia, {{ p.validade }} dias)</span></span>
+          <button class="btn btn-xs btn-light-soft">{{ 'Desativar' if p.ativo else 'Ativar' }}</button>
+        </form>
+        {% endfor %}
+        <form method="post" action="{{ url_for('creche_pacotes') }}" class="row g-2 mt-2">
+          <div class="col-12"><input name="nome" class="form-control form-control-sm" placeholder="Nome, ex.: 10 diárias" required></div>
+          <div class="col-4"><input name="dias" class="form-control form-control-sm" placeholder="Diárias" inputmode="numeric" required></div>
+          <div class="col-4"><input name="validade" class="form-control form-control-sm" placeholder="Validade (dias)" value="30"></div>
+          <div class="col-4"><input name="preco" class="form-control form-control-sm" placeholder="Preço" required></div>
+          <div class="col-12"><button class="btn btn-sm btn-light-soft w-100"><i class="bi bi-plus"></i> Criar modelo</button></div>
+        </form>
+      </div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header" role="button" data-bs-toggle="collapse" data-bs-target="#crAj"><i class="bi bi-sliders me-2 text-azul"></i>Ajustes da creche</div>
+      <form method="post" action="{{ url_for('creche_ajustes') }}" class="collapse card-body row g-2" id="crAj">
+        <div class="col-6"><label class="form-label small">Diária avulsa</label><input name="diaria" class="form-control form-control-sm" value="{{ cfg.diaria }}"></div>
+        <div class="col-6"><label class="form-label small">Lotação</label><input name="capacidade" class="form-control form-control-sm" value="{{ cfg.capacidade }}"></div>
+        <div class="col-6"><label class="form-label small">Entrada</label><input name="entrada" class="form-control form-control-sm" value="{{ cfg.entrada }}"></div>
+        <div class="col-6"><label class="form-label small">Saída</label><input name="saida" class="form-control form-control-sm" value="{{ cfg.saida }}"></div>
+        <div class="col-12 form-check ms-1"><input class="form-check-input" type="checkbox" name="aceitar_portal" value="1" id="crPortal" {{ 'checked' if cfg.aceitar_portal }}>
+          <label class="form-check-label small" for="crPortal">Tutor agenda pelo portal</label></div>
+        <div class="col-12"><button class="btn btn-sm btn-primary">Salvar</button></div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

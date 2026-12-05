@@ -74,6 +74,19 @@
       </div>
     </div>
     <p class="text-muted mt-3 mb-0" style="font-size:.8rem">Para liberar ou esconder algo só de um cliente, use o quadro <b>Portal do Tutor</b> na ficha dele.</p>
+
+    <div class="fw-semibold mt-4 mb-2">Serviços que o tutor usa pelo portal</div>
+    <div class="row g-2">
+      {% for k, label, icone in recursos %}
+      <div class="col-sm-6 col-lg-4">
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" role="switch" id="r_{{ k }}" name="recursos" value="{{ k }}" {% if recursos_on.get(k, True) %}checked{% endif %}>
+          <label class="form-check-label" for="r_{{ k }}"><i class="bi {{ icone }} me-1"></i>{{ label }}</label>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="text-muted mt-2 mb-0" style="font-size:.8rem">Só aparecem para o tutor se o módulo estiver no plano (táxi e loja: pet shop ou hotel; creche: hotel).</p>
   </div>
   <div class="card-footer bg-transparent text-end">
     <button class="btn btn-primary" type="submit"><i class="bi bi-check-lg me-1"></i>Salvar</button>

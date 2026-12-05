@@ -1,0 +1,38 @@
+{% extends "portal_base.html" %}
+{% block title %}Fidelidade{% endblock %}
+{% block topo_acao %}<a href="{{ url_for('portal_inicio') }}"><i class="bi bi-arrow-left"></i> Meus animais</a>{% endblock %}
+{% block cabecalho %}
+  <h1><i class="bi bi-stars"></i> Fidelidade</h1>
+  <p>Quanto mais você vem, mais ganha.</p>
+{% endblock %}
+{% block estilo %}
+<style>
+  .carimbos { display: grid; grid-template-columns: repeat(5, 1fr); gap: .5rem; margin-top: .6rem; }
+  .carimbos span { aspect-ratio: 1; border-radius: 50%; border: 2px dashed var(--line); display: grid; place-items: center; color: var(--muted); font-size: .8rem; }
+  .carimbos span.on { background: var(--primary); border: 2px solid var(--primary); color: #fff; font-size: 1.1rem; }
+  .grande { font-size: 2rem; font-weight: 800; line-height: 1; }
+  .premio { background: var(--green-bg); color: var(--green); border-radius: 10px; padding: .6rem .8rem; font-weight: 700; margin-top: .7rem; }
+</style>
+{% endblock %}
+{% block conteudo %}
+{% if cfg.cartao_ativo %}
+{% for p in cartoes %}
+<div class="card">
+  <h2><i class="bi bi-postcard-heart"></i> Cartão de banhos · {{ p.pet|title }}</h2>
+  <div class="small muted">A cada {{ p.meta }} banhos: {{ cfg.cartao_premio }}.</div>
+  <div class="carimbos">{% for i in range(p.meta) %}<span class="{{ 'on' if i < p.carimbos }}">{% if i < p.carimbos %}<i class="bi bi-check-lg"></i>{% else %}{{ i + 1 }}{% endif %}</span>{% endfor %}</div>
+  {% if p.premios %}<div class="premio"><i class="bi bi-gift"></i> {{ p.premios }} prêmio{{ 's' if p.premios > 1 }} para usar! Avise a equipe no próximo banho.</div>
+  {% else %}<div class="small muted" style="margin-top:.6rem">Faltam {{ p.meta - p.carimbos }} banho{{ 's' if p.meta - p.carimbos != 1 }} para o prêmio.</div>{% endif %}
+</div>
+{% endfor %}
+{% endif %}
+{% if cfg.pontos_ativo and pontos %}
+<div class="card">
+  <h2><i class="bi bi-stars"></i> Meus pontos</h2>
+  <div class="grande">{{ pontos.saldo }}</div>
+  <div class="small muted">{{ cfg.pontos_resgate }} pontos = R$ {{ cfg.valor_resgate }} de desconto · você ganha {{ cfg.pontos_por_real }} ponto(s) por real gasto.</div>
+  {% if pontos.saldo >= cfg.pontos_resgate %}<div class="premio"><i class="bi bi-gift"></i> Você já pode trocar seus pontos! Peça na próxima visita.</div>
+  {% else %}<div class="small muted" style="margin-top:.6rem">Faltam {{ pontos.falta }} pontos para o próximo desconto.</div>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

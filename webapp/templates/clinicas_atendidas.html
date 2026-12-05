@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Clínicas atendidas{% endblock %}
+{% block topbar_title %}Clínicas atendidas{% endblock %}
+{% block topbar_sub %}Onde você atende e quanto cada clínica deve{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header d-flex align-items-center"><i class="bi bi-building me-2 text-azul"></i>Clínicas ({{ lista|length }})
+        <span class="ms-auto small">A receber: <b>{{ total_aberto }}</b></span></div>
+      {% if lista %}
+      <div class="list-group list-group-flush">
+        {% for c in lista %}
+        <a class="list-group-item list-group-item-action d-flex flex-wrap align-items-center gap-2 {{ 'text-muted' if not c.ativo }}" href="{{ url_for('clinicas_atendidas_ver', clinica_id=c.id) }}">
+          <div class="flex-grow-1" style="min-width:200px"><b>{{ c.nome }}</b>{% if not c.ativo %} <span class="pill pill-gray">inativa</span>{% endif %}
+            <div class="small text-muted">{{ c.cidade }}{% if c.contato %} · {{ c.contato }}{% endif %}{% if c.valor_txt %} · padrão {{ c.valor_txt }}/procedimento{% endif %}</div></div>
+          <div class="text-end small"><div>{{ c.fichas_mes }} ficha(s) no mês · recebido {{ c.recebido_mes }}</div>
+            <div class="{{ 'text-danger fw-semibold' if c.aberto else 'text-muted' }}">a receber {{ c.aberto_txt }}</div></div>
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-state py-5"><i class="bi bi-building"></i>Cadastre as clínicas onde você faz anestesia.</div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <form method="post" class="card">
+      <div class="card-header"><i class="bi bi-plus-lg me-2 text-azul"></i>Adicionar clínica</div>
+      <div class="card-body row g-2">
+        <div class="col-12"><label class="form-label small">Nome</label><input name="nome" class="form-control form-control-sm" required></div>
+        <div class="col-6"><label class="form-label small">CNPJ</label><input name="cnpj" class="form-control form-control-sm" data-mascara="cpf"></div>
+        <div class="col-6"><label class="form-label small">Telefone</label><input name="fone" class="form-control form-control-sm" data-mascara="fone"></div>
+        <div class="col-12"><label class="form-label small">Contato (quem paga)</label><input name="contato" class="form-control form-control-sm"></div>
+        <div class="col-12"><label class="form-label small">Endereço</label><input name="endereco" class="form-control form-control-sm"></div>
+        <div class="col-6"><label class="form-label small">Cidade</label><input name="cidade" class="form-control form-control-sm"></div>
+        <div class="col-6"><label class="form-label small">Valor padrão (R$)</label><input name="valor" class="form-control form-control-sm" inputmode="decimal" placeholder="por procedimento"></div>
+        <div class="col-12"><button class="btn btn-sm btn-success w-100"><i class="bi bi-check-lg me-1"></i>Salvar clínica</button></div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

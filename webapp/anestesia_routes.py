@@ -133,8 +133,20 @@ def register_anestesia_routes(app):
                     qr = qr_svg(link_url)
             except Exception:
                 log.exception("ficha anestésica: falha ao ler o link do celular")
+        try:
+            from .doses import por_nome
+            biblioteca_doses = por_nome()
+        except Exception:
+            biblioteca_doses = {}
+        try:
+            from .clinicas_atendidas import dados_ficha
+            cobranca = dados_ficha(caso_id)
+        except Exception:
+            log.exception("ficha anestésica: falha ao ler a clínica atendida")
+            cobranca = None
         return render_template(
-            "anestesia_ver.html", link=link, link_url=link_url, qr=qr,
+            "anestesia_ver.html", link=link, link_url=link_url, qr=qr, biblioteca_doses=biblioteca_doses,
+            cobranca=cobranca,
             estoque=estoque, vets=vets, usuario=_usuario(),
             status_avulsa=adb.STATUS_AVULSA, fluxo=cdb.FLUXO,
             asa=cdb.ASA, vias=cdb.VIAS, planos=cdb.PLANOS, manutencao=cdb.MANUTENCAO, tipos_itens=cdb.ITENS,

@@ -218,7 +218,9 @@ ENDPOINTS_PUBLICOS = {"login", "solicitar_redefinicao", "redefinir_senha", "stat
                       # Site público (webapp/site_vitrine.py): /privacidade em todas; o resto só com SITE_VITRINE=1.
                       "site_inicio", "site_demo", "site_demo_obrigado", "site_privacidade",
                       # Link do anestesista (webapp/anestesia_link.py): entra só na ficha daquele caso.
-                      "anestesia_link_entrar", "anestesia_link_sair"}
+                      "anestesia_link_entrar", "anestesia_link_sair",
+                      "campanha_descadastrar",
+                      "pwa_manifest", "pwa_sw", "pwa_assetlinks"}   # app instalável / Play Store (webapp/pwa.py)   # mala direta: link "sair da lista" do e-mail
 
 
 def parse_receita_itens(texto):

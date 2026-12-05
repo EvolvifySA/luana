@@ -100,6 +100,8 @@ PREFIXOS_AREA = [
     ("internamento", "internamento"),
     ("cirurgia", "cirurgia"),
     ("anestesia", "cirurgia"),
+    ("doses", "cirurgia"),           # calculadora de doses (webapp/doses.py)
+    ("clinicas_atendidas", "cirurgia"),
     ("laudo", "atendimento"),        # laudo de exame (webapp/laudos_routes.py)
     ("estoque", "estoque"),
     ("hotel", "hotel"),
@@ -111,6 +113,10 @@ PREFIXOS_AREA = [
     ("comiss", "financeiro"),        # comissões (relatório, regras, fechamento)
     ("automac", "ajustes"),
     ("equipe", "recepcao"),
+    ("taxi", "recepcao"),            # táxi dog (webapp/taxi_dog.py)
+    ("creche", "hotel"),             # creche (webapp/creche.py)
+    ("fidelidade", "recepcao"),      # programa de fidelidade
+    ("campanha", "recepcao"),        # mala direta
     ("usuario", ADMIN),
 ]
 

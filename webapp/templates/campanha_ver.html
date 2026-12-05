@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ c.name }} · Mala direta{% endblock %}
+{% block topbar_title %}{{ c.name }}{% endblock %}
+{% block topbar_sub %}{{ canais.get(c.channel) }} · {{ publicos.get(c.audience.publico, '') }} · {{ c.created_at.strftime('%d/%m/%Y %H:%M') }}{% endblock %}
+
+{% block content %}
+<div class="d-flex gap-2 mb-3 flex-wrap">
+  <a href="{{ url_for('campanhas') }}" class="btn btn-sm btn-light-soft"><i class="bi bi-arrow-left me-1"></i>Mala direta</a>
+  {% if c.channel != 'whatsapp' %}<span class="pill {{ 'pill-amber' if c.status == 'enviando' else 'pill-green' }} align-self-center">
+    {{ c.sent }} de {{ dest|selectattr('email')|list|length }} e-mail(s) enviado(s){% if c.failed %} · {{ c.failed }} falha(s){% endif %}{% if c.status == 'enviando' %} · enviando…{% endif %}</span>
+  {% if c.status == 'enviando' %}<a href="" class="btn btn-sm btn-light-soft"><i class="bi bi-arrow-repeat"></i> Atualizar</a>{% endif %}{% endif %}
+</div>
+<div class="card mb-3"><div class="card-body small" style="white-space:pre-line">{% if c.subject %}<b>{{ c.subject }}</b>
+
+{% endif %}{{ c.body }}</div></div>
+<div class="card">
+  <div class="card-header"><i class="bi bi-people me-2 text-azul"></i>Destinatários ({{ dest|length }})
+    {% if c.channel != 'email' %}<span class="small text-muted ms-2">Toque no WhatsApp de cada um para enviar (a mensagem já vai escrita).</span>{% endif %}</div>
+  <div class="table-responsive"><table class="table table-sm mb-0 align-middle">
+    <thead><tr><th>Cliente</th><th>E-mail</th>{% if c.channel != 'email' %}<th>WhatsApp</th>{% endif %}</tr></thead>
+    <tbody>{% for d in dest %}<tr>
+      <td>{% if d.client_id %}<a href="{{ url_for('cliente', id_cliente=d.client_id) }}">{{ d.name }}</a>{% else %}{{ d.name }}{% endif %}{% if d.pet %} <span class="text-muted small text-capitalize">· {{ d.pet|lower }}</span>{% endif %}</td>
+      <td class="small">{% if d.email %}{{ d.email }} {% if d.email_status == 'enviado' %}<span class="pill pill-green">enviado</span>{% elif d.email_status == 'falhou' %}<span class="pill pill-red" title="{{ d.error }}">falhou</span>{% elif d.email_status == 'na_fila' %}<span class="pill pill-amber">na fila</span>{% endif %}{% else %}—{% endif %}</td>
+      {% if c.channel != 'email' %}<td>{% if d.zap %}<a class="btn btn-xs" style="background:#25d366;color:#fff" target="_blank" href="{{ d.zap }}" onclick="this.classList.add('opacity-50')"><i class="bi bi-whatsapp"></i> Enviar</a>{% else %}—{% endif %}</td>{% endif %}
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endblock %}

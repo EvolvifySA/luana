@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Relatórios{% endblock %}
+{% block topbar_title %}Relatórios{% endblock %}
+{% block topbar_sub %}Escolha um relatório · todos exportam para planilha{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  {% for grupo, lista in grupos.items() %}
+  <div class="col-md-6 col-xl-4">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi {{ {'Financeiro': 'bi-wallet2', 'Clientes': 'bi-people', 'Clínica': 'bi-clipboard2-pulse', 'Pet shop': 'bi-shop', 'Hotel e creche': 'bi-house-heart'}.get(grupo, 'bi-bar-chart') }} me-2 text-azul"></i>{{ grupo }}</div>
+      <div class="list-group list-group-flush">
+        {% for r in lista %}
+        <a class="list-group-item list-group-item-action" href="{{ url_for('relatorio_ver', chave=r.chave) }}">
+          <div class="fw-semibold small">{{ r.titulo }}</div><div class="text-muted" style="font-size:.76rem">{{ r.texto }}</div></a>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+<div class="small text-muted mt-3">Também tem relatórios dentro das telas: Financeiro, Comissões, Perdas e baixas, Vendas da loja e o relatório em PDF de cada internação e cirurgia.</div>
+{% endblock %}

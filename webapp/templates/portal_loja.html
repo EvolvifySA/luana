@@ -1,0 +1,94 @@
+{% extends "portal_base.html" %}
+{% block title %}Loja{% endblock %}
+{% block topo_acao %}<a href="{{ url_for('portal_inicio') }}"><i class="bi bi-arrow-left"></i> Meus animais</a>{% endblock %}
+{% block cabecalho %}
+  <h1><i class="bi bi-bag"></i> Loja</h1>
+  <p>Rações, petiscos, acessórios e higiene. Retire na loja{% if entrega_ok %} ou receba em casa{% endif %}.</p>
+{% endblock %}
+{% block estilo %}
+<style>
+  .prod { display: flex; align-items: center; gap: .7rem; padding: .65rem 0; border-top: 1px solid var(--line); }
+  .prod:first-of-type { border-top: 0; }
+  .prod .ic { width: 40px; height: 40px; border-radius: 10px; background: var(--blue-bg); color: var(--primary); display: grid; place-items: center; flex: none; }
+  .prod .n { font-weight: 600; line-height: 1.2; }
+  .prod .p { font-size: .82rem; color: var(--muted); }
+  .qtd { display: flex; align-items: center; gap: .3rem; margin-left: auto; }
+  .qtd button { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); font-size: 1.1rem; cursor: pointer; }
+  .qtd input { width: 44px; text-align: center; padding: .35rem; }
+  .barra { position: sticky; bottom: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: .9rem; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+  .tot { display: flex; justify-content: space-between; font-weight: 800; font-size: 1.1rem; }
+  .opc { display: flex; gap: .5rem; margin: .7rem 0; }
+  .opc label { flex: 1; margin: 0; }
+  .opc input { display: none; }
+  .opc span { display: block; text-align: center; padding: .6rem; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-weight: 600; }
+  .opc input:checked + span { border-color: var(--primary); color: var(--primary); }
+  #ent[hidden], #finalizar[hidden] { display: none; }
+  .st { font-size: .72rem; font-weight: 700; padding: .2rem .55rem; border-radius: 999px; background: var(--blue-bg); color: var(--primary); }
+</style>
+{% endblock %}
+{% block conteudo %}
+{% if grupos %}
+<form method="post" id="fLoja">
+  {% for g, itens in grupos.items() %}
+  <div class="card">
+    <h2><i class="bi bi-tag"></i> {{ g }}</h2>
+    {% for p in itens %}
+    <div class="prod">
+      <span class="ic"><i class="bi {{ p.icone or 'bi-box' }}"></i></span>
+      <div><div class="n">{{ p.nome }}</div><div class="p">{{ 'R$ %.2f'|format(p.preco)|replace('.', ',') }}{% if p.marca %} · {{ p.marca }}{% endif %}</div></div>
+      <div class="qtd"><button type="button" data-d="-1">−</button>
+        <input name="q_{{ p.id }}" value="0" inputmode="numeric" data-preco="{{ p.preco }}" data-max="{{ p.saldo|int }}">
+        <button type="button" data-d="1">+</button></div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+  <div class="barra">
+    <div class="tot"><span>Total</span><span id="tot">R$ 0,00</span></div>
+    <div id="finalizar" hidden>
+    {% if entrega_ok %}
+    <div class="opc">
+      <label><input type="radio" name="entrega" value="retirada" checked><span><i class="bi bi-shop"></i> Retirar</span></label>
+      <label><input type="radio" name="entrega" value="entrega"><span><i class="bi bi-truck"></i> Receber em casa</span></label>
+    </div>
+    <div id="ent" hidden>
+      <label for="endereco">Endereço</label><input id="endereco" name="endereco" value="{{ endereco }}" style="margin-bottom:.6rem">
+      <label for="data">Dia</label><input type="date" id="data" name="data" min="{{ hoje }}" value="{{ hoje }}" style="margin-bottom:.4rem">
+      <div class="small muted">Taxa de entrega: R$ {{ taxa }} (a equipe confirma).</div>
+    </div>
+    {% endif %}
+    <button class="btn" type="submit"><i class="bi bi-bag-check"></i> Fazer pedido</button>
+    <div class="small muted" style="margin-top:.4rem">O pagamento é feito na retirada ou na entrega.</div>
+    </div>
+  </div>
+</form>
+{% else %}
+<div class="card"><div class="vazio">A loja ainda não tem produtos disponíveis.</div></div>
+{% endif %}
+
+{% if pedidos %}
+<div class="card" style="margin-top:.9rem">
+  <h2><i class="bi bi-clock-history"></i> Meus pedidos</h2>
+  <ul class="lista">{% for o in pedidos %}<li>
+    <div><div class="t">Pedido nº {{ o.numero }} · {{ o.total_txt }}</div>
+      <div class="s">{{ o.quando }} · {{ 'entrega em casa' if o.entrega == 'entrega' else 'retirada na loja' }} · {{ o.itens|length }} item(ns)</div></div>
+    <span class="st">{{ o.status_txt }}</span></li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const f = document.getElementById('fLoja'); if (!f) return;
+  const tot = () => { let t = 0; f.querySelectorAll('input[data-preco]').forEach(i => t += (parseInt(i.value) || 0) * parseFloat(i.dataset.preco));
+    document.getElementById('tot').textContent = 'R$ ' + t.toFixed(2).replace('.', ',');
+    document.getElementById('finalizar').hidden = t <= 0; };
+  f.querySelectorAll('.qtd button').forEach(b => b.addEventListener('click', () => {
+    const i = b.parentNode.querySelector('input'); const v = Math.max(0, Math.min(parseInt(i.dataset.max) || 99, (parseInt(i.value) || 0) + parseInt(b.dataset.d)));
+    i.value = v; tot(); }));
+  f.querySelectorAll('input[data-preco]').forEach(i => i.addEventListener('input', tot));
+  f.querySelectorAll('input[name=entrega]').forEach(r => r.addEventListener('change', () => {
+    const e = document.getElementById('ent'); if (e) e.hidden = f.entrega.value !== 'entrega'; }));
+})();
+</script>
+{% endblock %}

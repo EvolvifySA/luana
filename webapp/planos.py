@@ -78,6 +78,10 @@ PLANOS_SEM_CLINICA = [
                "Até 3 usuários"]},
     {"nome": "Hotel + Pet shop", "para": "Hotel e pet shop sem clínica", "preco": 399.99, "segmento": "sem_clinica",
      "itens": ["Tudo do Só Hotel", "Tudo do Só Pet shop", "Até 5 usuários"]},
+    {"nome": "Anestesista volante", "para": "Anestesista que atende em várias clínicas", "preco": 149.99, "segmento": "volante",
+     "itens": ["Ficha anestésica no celular", "Calculadora de doses com a sua biblioteca",
+               "Clínicas atendidas e quanto cada uma deve", "Extrato para cobrar a clínica",
+               "Estoque do seu kit", "1 usuário"]},
 ]
 
 # ── Preços: uso interno ─────────────────────────────────────────────────────
@@ -125,7 +129,7 @@ def vitrine():
 # ═══ Plano contratado: o que cada clínica tem liberado ═══════════════════════
 #
 # PLANO no .env da clínica: domiciliar | clinica_base | clinica | clinica_hotel | clinica_petshop | completo
-#                           | so_hotel | so_petshop | hotel_petshop (sem clínica).
+#                           | so_hotel | so_petshop | hotel_petshop (sem clínica) | anestesista (volante).
 # Sem PLANO (instalações antigas): Clínica + os módulos ligados por MODULO_HOTEL / MODULO_PETSHOP.
 #
 # O que não está no plano continua no menu, com cadeado: abre a tela de upgrade
@@ -200,6 +204,9 @@ PLANOS_MODULOS = {
     "so_hotel":        {"nome": "Só Hotel", "modulos": {"estoque", "hotel"}},
     "so_petshop":      {"nome": "Só Pet shop", "modulos": {"estoque", "petshop"}},
     "hotel_petshop":   {"nome": "Hotel + Pet shop", "modulos": {"estoque", "hotel", "petshop"}},
+    # Anestesista volante: trabalha sozinho e atende em várias clínicas (ficha anestésica,
+    # calculadora de doses, clínicas atendidas e o estoque do kit dele).
+    "anestesista":     {"nome": "Anestesista volante", "modulos": {"cirurgia", "estoque"}},
 }
 
 # Endpoint (prefixo) → módulo. Tela de um módulo fora do plano vira a tela de upgrade.
@@ -213,9 +220,14 @@ ENDPOINTS_MODULO = [
     ("internamento", "internamento"),
     ("cirurgia", "cirurgia"),
     ("anestesia", "cirurgia"),
+    ("doses", "cirurgia"),                  # calculadora de doses
+    ("clinicas_atendidas", "cirurgia"),     # anestesista volante
     ("estoque", "estoque"),
     ("hotel", "hotel"),
     ("portal_hotel", "hotel"),
+    ("creche", "hotel"),
+    ("portal_creche", "hotel"),
+    ("portal_loja", "petshop"),
     ("petshop_", "petshop"),
     ("portal_banho", "petshop"),
     ("portal_petshop", "petshop"),
@@ -265,10 +277,17 @@ def liberado(modulo):
     return atual == plano_contratado() and modulo in modulos_extras()
 
 
+# Telas que valem com qualquer um destes módulos (táxi dog: hotel ou pet shop).
+_QUALQUER_MODULO = [("taxi", ("petshop", "hotel")), ("portal_taxi", ("petshop", "hotel"))]
+
+
 def modulo_do_endpoint(ep):
     ep = ep or ""
     if ep in ("petshop_upgrade",):
         return None
+    for prefixo, mods in _QUALQUER_MODULO:
+        if ep.startswith(prefixo):
+            return next((m for m in mods if liberado(m)), mods[0])
     for prefixo, mod in ENDPOINTS_MODULO:
         if ep.startswith(prefixo):
             return mod
@@ -306,6 +325,7 @@ LIMITE_USUARIOS = {
     "so_hotel": 3,
     "so_petshop": 3,
     "hotel_petshop": 5,
+    "anestesista": 1,
 }
 
 

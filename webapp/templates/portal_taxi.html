@@ -1,0 +1,68 @@
+{% extends "portal_base.html" %}
+{% block title %}Táxi dog{% endblock %}
+{% block topo_acao %}<a href="{{ url_for('portal_inicio') }}"><i class="bi bi-arrow-left"></i> Meus animais</a>{% endblock %}
+{% block cabecalho %}
+  <h1><i class="bi bi-truck"></i> Táxi dog</h1>
+  <p>A gente busca e leva o seu pet. Taxa a partir de {{ taxa }} por trajeto.</p>
+{% endblock %}
+{% block estilo %}
+<style>
+  .campos { display: grid; gap: 1rem; }
+  select, textarea { width: 100%; padding: .8rem .9rem; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; font-size: 1rem; }
+  .dupla { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+  .aviso { background: var(--amber-bg); color: var(--amber); border-radius: 10px; padding: .65rem .8rem; font-size: .85rem; }
+  .st { font-size: .72rem; font-weight: 700; padding: .2rem .55rem; border-radius: 999px; background: var(--blue-bg); color: var(--primary); white-space: nowrap; }
+  .st.pendente { background: var(--amber-bg); color: var(--amber); }
+  .st.concluido { background: var(--green-bg); color: var(--green); }
+  .st.cancelado { background: #eee; color: #777; }
+  .lista form { margin: 0; }
+  .lista button { cursor: pointer; }
+</style>
+{% endblock %}
+{% block conteudo %}
+{% if cfg.aviso_portal %}<div class="aviso" style="margin-bottom:.9rem"><i class="bi bi-info-circle"></i> {{ cfg.aviso_portal }}</div>{% endif %}
+{% if cfg.aceitar_portal %}
+<form method="post" class="card campos">
+  <h2><i class="bi bi-plus-circle"></i> Pedir táxi dog</h2>
+  <div><label for="pet">Pet</label>
+    <select id="pet" name="id_animal" required>{% for a in animais %}<option value="{{ a.id_animal }}">{{ a.nome|title }}</option>{% endfor %}</select></div>
+  <div><label for="tipo">Para</label>
+    <select id="tipo" name="tipo">{% for k, v in tipos.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+  <div><label for="sentido">O que precisa</label>
+    <select id="sentido" name="sentido">
+      <option value="ambos">Buscar e levar de volta</option>
+      <option value="busca">Só buscar em casa</option>
+      <option value="entrega">Só levar para casa</option>
+    </select></div>
+  <div class="dupla">
+    <div><label for="data">Dia</label><input type="date" id="data" name="data" min="{{ hoje }}" value="{{ hoje }}" required></div>
+    <div><label for="hora">Horário de busca</label><input id="hora" name="hora" inputmode="numeric" placeholder="08:00"></div>
+  </div>
+  <div><label for="hora_entrega">Horário para levar de volta</label><input id="hora_entrega" name="hora_entrega" inputmode="numeric" placeholder="17:00"></div>
+  <div><label for="endereco">Endereço</label><input id="endereco" name="endereco" value="{{ endereco }}" required></div>
+  <div><label for="obs">Observação</label><textarea id="obs" name="obs" rows="2" placeholder="Ponto de referência, portão, interfone…"></textarea></div>
+  <button class="btn" type="submit"><i class="bi bi-send"></i> Enviar pedido</button>
+  <div class="small muted">A equipe confirma o horário com você.</div>
+</form>
+{% endif %}
+
+<div class="card">
+  <h2><i class="bi bi-clock-history"></i> Meus pedidos</h2>
+  {% if corridas %}
+  <ul class="lista">
+    {% for c in corridas %}
+    <li>
+      <div><div class="t">{{ c.pet|title }} · {{ c.sentido_txt }}</div>
+        <div class="s">{{ c.data }}{% if c.hora %} às {{ c.hora }}{% endif %} · {{ c.tipo_txt }}</div></div>
+      <div style="text-align:right">
+        <span class="st {{ c.status }}">{{ c.status_txt }}</span>
+        {% if c.status in ('pendente', 'agendado') %}
+        <form method="post" onsubmit="return confirm('Cancelar este pedido?')"><input type="hidden" name="cancelar" value="{{ c.id }}">
+          <button class="btn-sm" style="margin-top:.35rem">Cancelar</button></form>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<div class="vazio">Nenhum pedido ainda.</div>{% endif %}
+</div>
+{% endblock %}

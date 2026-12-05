@@ -108,6 +108,7 @@
   {% from "_patinhas.html" import estilo as estilo_patinhas, faixa, logo as logo_redonda, dagua %}
   {{ estilo_patinhas() }}
   {% block estilo %}{% endblock %}
+{% set pwa_app = 'portal' %}{% include "_pwa_head.html" %}
 </head>
 <body>
 {{ dagua() }}

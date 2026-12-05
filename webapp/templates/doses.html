@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% block title %}Calculadora de doses{% endblock %}
+{% block topbar_title %}Calculadora de doses{% endblock %}
+{% block topbar_sub %}Peso do paciente → dose e volume de cada fármaco da sua biblioteca{% endblock %}
+
+{% block content %}
+<style>
+  .peso-box { position: sticky; top: 64px; z-index: 5; }
+  .peso-box #peso { font-size: 1.6rem; font-weight: 700; text-align: center; max-width: 150px; }
+  @media (max-width: 575.98px) { .peso-box .card-body { gap: .5rem !important; padding: .6rem .8rem; } .peso-box #busca { max-width: none !important; } }
+  .dz { border: 1px solid var(--line); border-radius: 14px; padding: .75rem .9rem; background: var(--card); }
+  .dz + .dz { margin-top: .5rem; }
+  .dz .nome { font-weight: 700; }
+  .dz .faixa { font-size: .78rem; color: var(--muted); }
+  .dz .vals { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: .4rem; margin-top: .5rem; }
+  .dz .v { border-radius: 10px; background: var(--soft); padding: .35rem .5rem; text-align: center; line-height: 1.15; }
+  .dz .v small { display: block; font-size: .64rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 700; }
+  .dz .v b { font-size: 1rem; }
+  .dz .v i { font-style: normal; font-size: .74rem; color: var(--muted); display: block; }
+  .dz .v.pd { background: rgba(var(--acc-rgb), .22); }
+  .dz.oculto { display: none; }
+  .sug { font-size: .66rem; background: var(--amber-bg, #fef3c7); color: #92400e; border-radius: 99px; padding: .1rem .45rem; font-weight: 700; }
+</style>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card mb-3 peso-box">
+      <div class="card-body d-flex flex-wrap align-items-center gap-3">
+        <div><label class="form-label small mb-1" for="peso">Peso do paciente (kg)</label>
+          <input id="peso" class="form-control" inputmode="decimal" placeholder="0,0" value="{{ peso }}" autofocus></div>
+        <div class="d-flex gap-1 flex-wrap">
+          {% for e in especies %}<input type="radio" class="btn-check" name="esp" id="esp{{ loop.index }}" value="{{ e }}" {{ 'checked' if loop.first }}>
+          <label class="btn btn-sm btn-light-soft" for="esp{{ loop.index }}">{{ e }}</label>{% endfor %}
+        </div>
+        <input id="busca" class="form-control form-control-sm ms-auto" style="max-width:200px" placeholder="Filtrar fármaco…">
+      </div>
+    </div>
+
+    {% if ativos %}
+    <div id="lista">
+      {% for b in ativos %}
+      <div class="dz" data-nome="{{ b.farmaco|lower }}" data-esp="{{ b.especie }}" data-un="{{ b.unidade }}" data-conc="{{ b.conc or '' }}"
+           data-min="{{ b.min }}" data-max="{{ b.max or '' }}" data-media="{{ b.media or '' }}" data-pd="{{ b.padrao }}">
+        <div class="d-flex justify-content-between gap-2 flex-wrap">
+          <span class="nome">{{ b.farmaco }} {% if b.sugestao %}<span class="sug" title="Sugestão inicial: confira a dose">conferir</span>{% endif %}</span>
+          <span class="faixa">{{ b.faixa_txt }}{% if b.conc %} · {{ b.conc_txt }} mg/ml{% endif %}{% if b.via %} · {{ b.via }}{% endif %}{% if b.especie != 'Todas' %} · {{ b.especie }}{% endif %}</span>
+        </div>
+        {% if b.obs %}<div class="faixa">{{ b.obs }}</div>{% endif %}
+        <div class="vals"></div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="card"><div class="card-body text-center">
+      <p class="mb-2">Sua biblioteca está vazia. Cadastre os fármacos com as doses que você usa{% if not lista %}, ou comece pelas sugestões{% endif %}.</p>
+      {% if not lista %}<form method="post" action="{{ url_for('doses_sugestoes') }}"><button class="btn btn-sm btn-light-soft"><i class="bi bi-magic me-1"></i>Carregar sugestões (confira antes de usar)</button></form>{% endif %}
+    </div></div>
+    {% endif %}
+
+    <div class="card mt-3">
+      <div class="card-header"><i class="bi bi-calculator me-2 text-azul"></i>Cálculo livre <span class="small text-muted">(um fármaco que não está na biblioteca)</span></div>
+      <div class="card-body">
+        <div class="row g-2">
+          <div class="col-12 col-sm-4"><input id="lv_nome" class="form-control form-control-sm" placeholder="Fármaco"></div>
+          <div class="col-4 col-sm-2"><input id="lv_min" class="form-control form-control-sm" inputmode="decimal" placeholder="Mín."></div>
+          <div class="col-4 col-sm-2"><input id="lv_max" class="form-control form-control-sm" inputmode="decimal" placeholder="Máx."></div>
+          <div class="col-4 col-sm-2"><select id="lv_un" class="form-select form-select-sm">{% for u in unidades %}<option>{{ u }}</option>{% endfor %}</select></div>
+          <div class="col-6 col-sm-2"><input id="lv_conc" class="form-control form-control-sm" inputmode="decimal" placeholder="mg/ml"></div>
+        </div>
+        <div class="dz mt-2" id="livre" data-un="mg/kg"><div class="vals"></div></div>
+        <form method="post" action="{{ url_for('doses_salvar') }}" class="mt-2" id="fLivre">
+          <input type="hidden" name="farmaco"><input type="hidden" name="min"><input type="hidden" name="max">
+          <input type="hidden" name="unidade"><input type="hidden" name="conc"><input type="hidden" name="modo" value="media">
+          <button class="btn btn-sm btn-light-soft"><i class="bi bi-bookmark-plus me-1"></i>Salvar na biblioteca</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5" id="biblioteca">
+    <form method="post" action="{{ url_for('doses_salvar') }}" class="card mb-3">
+      {% if editar %}<input type="hidden" name="id" value="{{ editar.id }}">{% endif %}
+      <div class="card-header"><i class="bi {{ 'bi-pencil' if editar else 'bi-plus-lg' }} me-2 text-azul"></i>{{ 'Editar ' ~ editar.farmaco if editar else 'Novo fármaco na biblioteca' }}</div>
+      <div class="card-body row g-2">
+        <div class="col-8"><label class="form-label small">Fármaco</label><input name="farmaco" class="form-control form-control-sm" value="{{ editar.farmaco if editar else '' }}" required></div>
+        <div class="col-4"><label class="form-label small">Conc. (mg/ml)</label><input name="conc" class="form-control form-control-sm" inputmode="decimal" value="{{ editar.conc_txt if editar else '' }}"></div>
+        <div class="col-4"><label class="form-label small">Dose mínima</label><input name="min" class="form-control form-control-sm" inputmode="decimal" value="{{ (editar.min|string)|replace('.', ',') if editar else '' }}" placeholder="ex.: 2"></div>
+        <div class="col-4"><label class="form-label small">Dose máxima</label><input name="max" class="form-control form-control-sm" inputmode="decimal" value="{{ (editar.max|string)|replace('.', ',') if editar and editar.max else '' }}" placeholder="ex.: 4"></div>
+        <div class="col-4"><label class="form-label small">Unidade</label><select name="unidade" class="form-select form-select-sm">{% for u in unidades %}<option {{ 'selected' if editar and editar.unidade == u }}>{{ u }}</option>{% endfor %}</select></div>
+        <div class="col-12 small text-muted">Dose fixa? Preencha só a mínima. Com mínima e máxima, a média sai sozinha.</div>
+        <div class="col-7"><label class="form-label small">Usar como padrão</label>
+          <select name="modo" class="form-select form-select-sm" id="selModo">{% for k, v in modos.items() %}<option value="{{ k }}" {{ 'selected' if (editar and editar.modo == k) or (not editar and k == 'media') }}>{{ v }}</option>{% endfor %}</select></div>
+        <div class="col-5"><label class="form-label small">Valor padrão</label><input name="valor" class="form-control form-control-sm" inputmode="decimal" value="{{ (editar.valor|string)|replace('.', ',') if editar and editar.valor else '' }}" placeholder="se for outro"></div>
+        <div class="col-6"><label class="form-label small">Espécie</label><select name="especie" class="form-select form-select-sm">{% for e in especies %}<option {{ 'selected' if editar and editar.especie == e }}>{{ e }}</option>{% endfor %}</select></div>
+        <div class="col-6"><label class="form-label small">Via</label><input name="via" class="form-control form-control-sm" value="{{ editar.via if editar else '' }}" placeholder="IM / IV"></div>
+        <div class="col-12"><label class="form-label small">Observação</label><input name="obs" class="form-control form-control-sm" value="{{ editar.obs if editar else '' }}" placeholder="MPA, indução, dar ao efeito…"></div>
+        <div class="col-12 d-flex gap-2"><button class="btn btn-sm btn-success"><i class="bi bi-check-lg me-1"></i>Salvar</button>
+          {% if editar %}<a href="{{ url_for('doses') }}#biblioteca" class="btn btn-sm btn-light-soft">Cancelar</a>{% endif %}</div>
+      </div>
+    </form>
+
+    <div class="card">
+      <div class="card-header d-flex align-items-center"><i class="bi bi-journal-medical me-2 text-azul"></i>Minha biblioteca ({{ lista|length }})
+        {% if lista %}<form method="post" action="{{ url_for('doses_sugestoes') }}" class="ms-auto"><button class="btn btn-xs btn-light-soft" title="Adiciona as sugestões que ainda não estão na lista">+ sugestões</button></form>{% endif %}</div>
+      {% if lista %}
+      <div class="list-group list-group-flush">
+        {% for b in lista %}
+        <div class="list-group-item d-flex align-items-center gap-2 small {{ 'text-muted' if not b.ativo }}">
+          <div class="flex-grow-1"><b>{{ b.farmaco }}</b>{% if b.sugestao %} <span class="sug">conferir</span>{% endif %}
+            <div class="text-muted">{{ b.faixa_txt }} · padrão {{ b.padrao_txt }} ({{ b.modo_txt|lower }}){% if b.conc %} · {{ b.conc_txt }} mg/ml{% endif %}</div></div>
+          <a class="btn btn-xs btn-light-soft" href="{{ url_for('doses', editar=b.id) }}#biblioteca" title="Editar"><i class="bi bi-pencil"></i></a>
+          <form method="post" action="{{ url_for('doses_alternar', item_id=b.id) }}"><button class="btn btn-xs btn-light-soft" title="{{ 'Desativar' if b.ativo else 'Ativar' }}"><i class="bi {{ 'bi-eye-slash' if b.ativo else 'bi-eye' }}"></i></button></form>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}<div class="empty-state py-3">Nada cadastrado ainda.</div>{% endif %}
+    </div>
+    <div class="small text-muted mt-2"><i class="bi bi-info-circle me-1"></i>A ficha anestésica usa esta biblioteca: escolheu o fármaco, a dose padrão já vem preenchida. Confira sempre a bula e o paciente.</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  // "4,8" (digitado) ou "4.8" (vindo do servidor) → 4.8
+  const num = v => {
+    if (v === null || v === undefined) return null;
+    let s = String(v).trim();
+    if (!s) return null;
+    if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+    const n = parseFloat(s); return isNaN(n) ? null : n;
+  };
+  const br = (n, d = 2) => n === null ? '—' : (+n.toFixed(d)).toString().replace('.', ',');
+  // Dose de 1 valor → {q: quantidade total, v: volume em ml}
+  function calc(dose, un, peso, conc) {
+    if (dose === null) return null;
+    const porKg = /\/kg/.test(un), h = /\/h$/.test(un) ? '/h' : (/\/min$/.test(un) ? '/min' : '');
+    if (porKg && !peso) return { q: 'informe o peso', v: '' };
+    const base = porKg ? dose * peso : dose;
+    if (/^ml/.test(un)) return { q: br(base) + ' ml' + h, v: '' };
+    if (/^UI/.test(un)) return { q: br(base, 0) + ' UI' + h, v: '' };
+    let mg = /^µg/.test(un) ? base / 1000 : base;
+    let q = /^µg/.test(un) ? br(base, 1) + ' µg' + h : br(mg, 2) + ' mg' + h;
+    let v = conc ? mg / conc : null;
+    if (h === '/min' && v !== null) return { q: q, v: br(v * 60, 2) + ' ml/h' };
+    return { q: q, v: v !== null ? br(v, 2) + ' ml' + h : '' };
+  }
+  function caixa(rot, dose, un, peso, conc, pd) {
+    const c = calc(dose, un, peso, conc); if (!c) return '';
+    return '<div class="v' + (pd ? ' pd' : '') + '"><small>' + rot + ' · ' + br(dose, 3) + '</small><b>' + (c.v || c.q) + '</b>' + (c.v ? '<i>' + c.q + '</i>' : '') + '</div>';
+  }
+  function pinta(el, peso) {
+    const un = el.dataset.un, conc = num(el.dataset.conc), mn = num(el.dataset.min), mx = num(el.dataset.max),
+          md = num(el.dataset.media), pd = num(el.dataset.pd);
+    let h = '';
+    if (mx !== null && mx !== mn) {
+      h += caixa('Mín.', mn, un, peso, conc, pd === mn) + caixa('Média', md !== null ? md : (mn + mx) / 2, un, peso, conc, pd === md)
+         + caixa('Máx.', mx, un, peso, conc, pd === mx);
+      if (pd !== null && pd !== mn && pd !== mx && pd !== md) h += caixa('Padrão', pd, un, peso, conc, true);
+    } else h += caixa('Dose', mn, un, peso, conc, true);
+    el.querySelector('.vals').innerHTML = h;
+  }
+  const pesoEl = document.getElementById('peso');
+  function tudo() {
+    const peso = num(pesoEl.value), esp = document.querySelector('input[name=esp]:checked').value, q = document.getElementById('busca').value.toLowerCase();
+    document.querySelectorAll('#lista .dz').forEach(el => {
+      el.classList.toggle('oculto', (esp !== 'Todas' && el.dataset.esp !== 'Todas' && el.dataset.esp !== esp) || (q && !el.dataset.nome.includes(q)));
+      pinta(el, peso);
+    });
+    const lv = document.getElementById('livre'), mn = num(document.getElementById('lv_min').value), mx = num(document.getElementById('lv_max').value);
+    lv.dataset.un = document.getElementById('lv_un').value; lv.dataset.conc = document.getElementById('lv_conc').value;
+    lv.dataset.min = mn !== null ? mn : (mx !== null ? mx : ''); lv.dataset.max = mx !== null ? mx : '';
+    lv.dataset.media = (mn !== null && mx !== null) ? (mn + mx) / 2 : ''; lv.dataset.pd = lv.dataset.media || lv.dataset.min;
+    if (lv.dataset.min !== '') pinta(lv, peso); else lv.querySelector('.vals').innerHTML = '<div class="small text-muted">Digite a dose (mínima e máxima para ver a média).</div>';
+    try { localStorage.setItem('atrator-peso', pesoEl.value); } catch (e) {}
+  }
+  document.querySelectorAll('input, select').forEach(e => { e.addEventListener('input', tudo); e.addEventListener('change', tudo); });
+  document.getElementById('fLivre').addEventListener('submit', function (ev) {
+    const g = id => document.getElementById(id).value;
+    if (!g('lv_nome').trim()) { ev.preventDefault(); alert('Dê um nome ao fármaco.'); return; }
+    this.farmaco.value = g('lv_nome'); this.min.value = g('lv_min'); this.max.value = g('lv_max'); this.unidade.value = g('lv_un'); this.conc.value = g('lv_conc');
+  });
+  if (!pesoEl.value) { try { pesoEl.value = localStorage.getItem('atrator-peso') || ''; } catch (e) {} }
+  tudo();
+})();
+</script>
+{% endblock %}

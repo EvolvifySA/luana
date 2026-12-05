@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Mala direta{% endblock %}
+{% block topbar_title %}Mala direta{% endblock %}
+{% block topbar_sub %}Mensagem para um grupo de clientes, por e-mail ou WhatsApp{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-1-circle me-2 text-azul"></i>Para quem</div>
+      <form method="get" class="card-body row g-2 align-items-end">
+        <div class="col-sm-5"><label class="form-label small">Público</label>
+          <select name="publico" class="form-select form-select-sm" onchange="this.form.submit()">{% for k, v in publicos.items() %}<option value="{{ k }}" {{ 'selected' if k == pub }}>{{ v }}</option>{% endfor %}</select></div>
+        {% if pub in ('inativos', 'aniversario', 'especie') %}
+        <div class="col-sm-3"><label class="form-label small">{{ {'inativos': 'Dias sem vir', 'aniversario': 'Mês (1 a 12)', 'especie': 'Espécie'}[pub] }}</label>
+          <input name="param" class="form-control form-control-sm" value="{{ param or {'inativos': '90', 'aniversario': '', 'especie': 'cão'}[pub] }}"></div>
+        {% endif %}
+        <div class="col-sm-4"><label class="form-label small">Canal</label>
+          <select name="canal" class="form-select form-select-sm" onchange="this.form.submit()">{% for k, v in canais.items() %}<option value="{{ k }}" {{ 'selected' if k == canal }}>{{ v }}</option>{% endfor %}</select></div>
+        <div class="col-12 d-flex align-items-center gap-2">
+          <button class="btn btn-sm btn-light-soft"><i class="bi bi-arrow-repeat"></i> Atualizar</button>
+          <span class="small"><b>{{ previa|length }}</b> cliente{{ 's' if previa|length != 1 }} com contato para esse canal{% if previa %}: {% for c in previa[:6] %}{{ c.nome.split(' ')[0]|title }}{{ ', ' if not loop.last }}{% endfor %}{% if previa|length > 6 %}…{% endif %}{% endif %}</span>
+        </div>
+      </form>
+    </div>
+
+    <form method="post" class="card">
+      <input type="hidden" name="publico" value="{{ pub }}"><input type="hidden" name="param" value="{{ param }}"><input type="hidden" name="canal" value="{{ canal }}">
+      <div class="card-header"><i class="bi bi-2-circle me-2 text-azul"></i>Mensagem</div>
+      <div class="card-body row g-2">
+        {% if canal != 'whatsapp' and not email_ok %}<div class="col-12"><div class="alert alert-warning py-2 small mb-0">O envio de e-mail não está configurado. Use o canal WhatsApp ou configure o e-mail.</div></div>{% endif %}
+        <div class="col-12"><label class="form-label small">Nome da campanha <span class="text-muted">(só para você)</span></label>
+          <input name="nome" class="form-control form-control-sm" value="{{ form.get('nome', '') }}" placeholder="Ex.: Volta às aulas, Vacina atrasada dezembro" required></div>
+        {% if canal != 'whatsapp' %}
+        <div class="col-12"><label class="form-label small">Assunto do e-mail</label>
+          <input name="assunto" class="form-control form-control-sm" value="{{ form.get('assunto', '') }}" placeholder="Ex.: {pet} está com saudade!"></div>
+        {% endif %}
+        <div class="col-12"><label class="form-label small">Mensagem</label>
+          <textarea name="mensagem" class="form-control" rows="7" required placeholder="Olá, {tutor}! Aqui é da {clinica}…">{{ form.get('mensagem', '') }}</textarea>
+          <div class="form-text">Use <code>{tutor}</code> (primeiro nome), <code>{pet}</code> e <code>{clinica}</code>. Todo e-mail sai com o link para sair da lista (LGPD).</div></div>
+        <div class="col-12"><button class="btn btn-success" {{ 'disabled' if not previa }} onclick="return confirm('Enviar para {{ previa|length }} cliente(s)?')"><i class="bi bi-send me-1"></i>Enviar para {{ previa|length }} cliente{{ 's' if previa|length != 1 }}</button></div>
+      </div>
+    </form>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-header"><i class="bi bi-clock-history me-2 text-azul"></i>Campanhas enviadas</div>
+      {% if lista %}
+      <div class="list-group list-group-flush">{% for c in lista %}
+        <a class="list-group-item list-group-item-action small" href="{{ url_for('campanha_ver', camp_id=c.id) }}">
+          <div class="d-flex justify-content-between"><b>{{ c.name }}</b><span class="text-muted">{{ c.created_at.strftime('%d/%m/%Y') }}</span></div>
+          <div class="text-muted">{{ canais.get(c.channel) }} · {{ publicos.get(c.audience.publico, '') }} · {{ c.total }} cliente(s){% if c.channel != 'whatsapp' %} · {{ c.sent }} e-mail(s) enviado(s){% if c.failed %}, {{ c.failed }} falha(s){% endif %}{% if c.status == 'enviando' %} · enviando…{% endif %}{% endif %}</div>
+        </a>{% endfor %}</div>
+      {% else %}<div class="empty-state py-4"><i class="bi bi-megaphone"></i>Nenhuma campanha ainda.</div>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+  <title>Sair da lista · {{ clinica }}</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f2f3ee; font-family: system-ui, sans-serif; color: #0b0c0e; padding: 16px; }
+    .c { background: #fff; border-radius: 16px; padding: 28px; max-width: 420px; width: 100%; box-shadow: 0 6px 24px rgba(0,0,0,.08); }
+    h1 { font-size: 1.25rem; margin: 0 0 .6rem; }
+    p { color: #555; line-height: 1.5; }
+    button { background: #0b0c0e; color: #fff; border: 0; border-radius: 10px; padding: .8rem 1.2rem; font-size: 1rem; cursor: pointer; width: 100%; }
+  </style>
+</head>
+<body><div class="c">
+  {% if feito %}
+  <h1>Pronto, você saiu da lista.</h1>
+  <p>Você não vai mais receber mensagens de divulgação da {{ clinica }}. Avisos do atendimento do seu pet (como lembrete de vacina) continuam.</p>
+  {% else %}
+  <h1>Sair da lista de mensagens</h1>
+  <p>Você deixa de receber as mensagens de divulgação da {{ clinica }}.</p>
+  <form method="post"><button type="submit">Quero sair da lista</button></form>
+  {% endif %}
+</div></body>
+</html>

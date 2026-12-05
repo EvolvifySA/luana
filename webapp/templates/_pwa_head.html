@@ -1,0 +1,12 @@
+{# App instalável (PWA). `pwa_app` = 'portal' no portal do tutor; vazio no sistema da equipe. #}
+<link rel="manifest" href="{{ url_for('pwa_manifest', app=pwa_app) if pwa_app else url_for('pwa_manifest') }}">
+<meta name="theme-color" content="#0b0c0e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='pwa/apple-touch-icon.png') }}">
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {}); });
+  }
+</script>

@@ -1,0 +1,56 @@
+{% extends "portal_base.html" %}
+{% block title %}Creche{% endblock %}
+{% block topo_acao %}<a href="{{ url_for('portal_inicio') }}"><i class="bi bi-arrow-left"></i> Meus animais</a>{% endblock %}
+{% block cabecalho %}
+  <h1><i class="bi bi-sun"></i> Creche</h1>
+  <p>O seu pet passa o dia brincando e volta para casa. Das {{ cfg.entrada }} às {{ cfg.saida }}.</p>
+{% endblock %}
+{% block estilo %}
+<style>
+  select { width: 100%; padding: .8rem .9rem; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; font-size: 1rem; }
+  .dias { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: .45rem; }
+  .dias input { display: none; }
+  .dias span { display: flex; flex-direction: column; align-items: center; padding: .5rem .2rem; border: 1px solid var(--line); border-radius: 12px; background: var(--field); cursor: pointer; line-height: 1.2; }
+  .dias span .sem { font-size: .68rem; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .dias span .num { font-weight: 700; }
+  .dias input:checked + span { border-color: var(--primary); color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, #fff); }
+  .saldo { font-weight: 800; font-size: 1.1rem; white-space: nowrap; }
+  .st { font-size: .72rem; font-weight: 700; padding: .2rem .55rem; border-radius: 999px; background: var(--blue-bg); color: var(--primary); }
+  .lista form { margin: 0; }
+</style>
+{% endblock %}
+{% block conteudo %}
+<div class="card">
+  <h2><i class="bi bi-ticket-perforated"></i> Saldo de diárias</h2>
+  {% if saldos %}
+  <ul class="lista">{% for k in saldos %}<li><div><div class="t">{{ k.pet|title }} · {{ k.nome }}</div><div class="s">válido até {{ k.validade }}</div></div>
+    <div class="saldo">{{ k.restantes }} de {{ k.total }}</div></li>{% endfor %}</ul>
+  {% else %}<div class="vazio">Sem pacote ativo. A diária avulsa sai por {{ diaria }}.</div>{% endif %}
+</div>
+
+{% if cfg.aceitar_portal %}
+<form method="post" class="card">
+  <h2><i class="bi bi-calendar-plus"></i> Agendar dias</h2>
+  <label for="pet">Pet</label>
+  <select id="pet" name="id_animal" required style="margin-bottom:1rem">{% for a in animais %}<option value="{{ a.id_animal }}">{{ a.nome|title }}</option>{% endfor %}</select>
+  <label>Escolha os dias</label>
+  <div class="dias">
+    {% for d in dias_op %}
+    <label><input type="checkbox" name="dias" value="{{ d.isoformat() }}"><span><span class="sem">{{ ['seg','ter','qua','qui','sex','sáb','dom'][d.weekday()] }}</span><span class="num">{{ d.strftime('%d/%m') }}</span></span></label>
+    {% endfor %}
+  </div>
+  <button class="btn" type="submit"><i class="bi bi-check2"></i> Agendar</button>
+</form>
+{% endif %}
+
+<div class="card">
+  <h2><i class="bi bi-clock-history"></i> Dias na creche</h2>
+  {% if proximos %}
+  <ul class="lista">{% for d in proximos %}<li>
+    <div><div class="t">{{ d.pet|title }} · {{ d.dia }}</div><div class="s">{% if d.entrada %}chegou {{ d.entrada }}{% endif %}{% if d.saida %} · saiu {{ d.saida }}{% endif %}</div></div>
+    <div style="text-align:right"><span class="st">{{ d.status_txt }}</span>
+      {% if d.status == 'agendado' %}<form method="post" onsubmit="return confirm('Cancelar este dia?')"><input type="hidden" name="cancelar" value="{{ d.id }}"><button class="btn-sm" style="margin-top:.35rem">Cancelar</button></form>{% endif %}
+    </div></li>{% endfor %}</ul>
+  {% else %}<div class="vazio">Nenhum dia agendado.</div>{% endif %}
+</div>
+{% endblock %}

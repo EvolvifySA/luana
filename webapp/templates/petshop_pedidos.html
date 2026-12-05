@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Pedidos da loja{% endblock %}
+{% block topbar_title %}Pedidos da loja{% endblock %}
+{% block topbar_sub %}Feitos pelo portal do tutor{% endblock %}
+
+{% block content %}
+{% if pedidos %}
+<div class="row g-3">
+  {% for o in pedidos %}
+  <div class="col-md-6 col-xl-4">
+    <div class="card h-100 {{ 'opacity-50' if o.status == 'cancelado' }}">
+      <div class="card-header d-flex align-items-center gap-2">
+        <b>Nº {{ o.numero }}</b><span class="pill {{ o.status_cls }}">{{ o.status_txt }}</span>
+        <span class="ms-auto small text-muted">{{ o.quando }}</span>
+      </div>
+      <div class="card-body small">
+        <div class="fw-semibold">{% if o.id_cliente %}<a href="{{ url_for('cliente', id_cliente=o.id_cliente) }}">{{ o.cliente }}</a>{% else %}{{ o.cliente }}{% endif %}{% if o.fone %} · {{ o.fone|fone }}{% endif %}</div>
+        <div class="text-muted mb-2">{% if o.entrega == 'entrega' %}<i class="bi bi-truck"></i> Entregar em {{ o.dia }} · {{ o.endereco }}{% else %}<i class="bi bi-shop"></i> Retirada na loja{% endif %}</div>
+        <ul class="mb-2 ps-3">{% for i in o.itens %}<li>{{ i.qtd }} × {{ i.nome }} <span class="text-muted">({{ 'R$ %.2f'|format(i.preco)|replace('.', ',') }})</span></li>{% endfor %}</ul>
+        {% if o.obs %}<div class="text-muted mb-2"><i class="bi bi-chat-left-text"></i> {{ o.obs }}</div>{% endif %}
+        <div class="fw-bold mb-2">Total {{ o.total_txt }}</div>
+        {% if o.venda %}<div class="text-success"><i class="bi bi-check2"></i> Virou venda <a href="{{ url_for('petshop_venda', venda_id=o.venda) }}">ver</a></div>
+        {% elif o.status != 'cancelado' %}
+        <form method="post" class="d-flex flex-wrap gap-1 mb-2"><input type="hidden" name="id" value="{{ o.id }}">
+          {% if o.status == 'novo' %}<button class="btn btn-xs btn-light-soft" name="status" value="separado">Separado</button>{% endif %}
+          {% if o.status in ('novo', 'separado') %}<button class="btn btn-xs btn-light-soft" name="status" value="pronto">Pronto</button>{% endif %}
+          <button class="btn btn-xs btn-light-soft" name="status" value="cancelado" onclick="return confirm('Cancelar o pedido?')">Cancelar</button>
+        </form>
+        <form method="post" class="d-flex gap-1"><input type="hidden" name="id" value="{{ o.id }}"><input type="hidden" name="acao" value="finalizar">
+          <select name="forma" class="form-select form-select-sm"><option>Pix</option><option>Dinheiro</option><option>Cartão de débito</option><option>Crédito à vista</option></select>
+          <button class="btn btn-sm btn-success text-nowrap"><i class="bi bi-cart-check"></i> Finalizar venda</button></form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card"><div class="empty-state py-5"><i class="bi bi-bag"></i>Nenhum pedido pelo portal ainda.</div></div>
+{% endif %}
+{% endblock %}

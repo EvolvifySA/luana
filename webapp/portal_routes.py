@@ -576,6 +576,9 @@ def register_portal_routes(app):
                     request.form.get("ativo") == "1",
                     set(request.form.getlist("secoes")),
                 )
+                from .extras_comum import RECURSOS_PORTAL, salvar_ajustes
+                ligados = set(request.form.getlist("recursos"))
+                salvar_ajustes("portal_recursos", {k: k in ligados for k, _, _ in RECURSOS_PORTAL})
                 flash("Configuração do portal salva.", "success")
             except Exception:
                 log.exception("portal: falha ao salvar configuração")
@@ -589,8 +592,10 @@ def register_portal_routes(app):
             log.exception("portal: configuração indisponível")
             flash("O portal precisa do banco Supabase configurado.", "danger")
             return redirect(url_for("dashboard"))
+        from .extras_comum import RECURSOS_PORTAL, recursos_portal
         return render_template("portal_config.html", cfg=cfg, excecoes=excecoes, resumo=resumo,
                                secoes=portal_db.SECOES_OPCIONAIS,
+                               recursos=RECURSOS_PORTAL, recursos_on=recursos_portal(),
                                email_ok=email_configurado(),
                                link_portal=url_for("portal_entrar", _external=True))
 

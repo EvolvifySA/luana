@@ -79,7 +79,7 @@ ETAPAS = {
 }
 TIPOS_TRANS = ETAPAS["trans"][1] + ["bloqueio"]
 
-UNIDADES_DOSE = ["mg/kg", "µg/kg", "mg/kg/h", "µg/kg/h", "mg", "ml"]
+UNIDADES_DOSE = ["mg/kg", "µg/kg", "mg/kg/h", "µg/kg/h", "ml/kg", "ml/kg/h", "mg", "ml"]
 
 # Concentrações de apresentações comuns (mg/ml) — só para preencher o campo; confira o frasco.
 FARMACOS = [
@@ -539,15 +539,17 @@ def calcular_dose(dose, unidade, conc, peso):
     vol = None
     if unidade == "ml":
         vol = dose_f
+    elif unidade in ("ml/kg", "ml/kg/h") and peso:
+        vol = dose_f * float(peso)          # fluido: volume direto pelo peso
     elif total is not None and conc:
         vol = total / float(conc)
     partes = [f"{fmt_num(dose_f)} {unidade}"]
     if total is not None and unidade != "mg":
         partes.append(f"{fmt_num(total)} mg{'/h' if taxa else ''}")
-    if vol is not None and unidade != "ml":
+    if vol is not None and unidade not in ("ml",):
         partes.append(f"{fmt_num(vol)} ml{'/h' if taxa else ''}")
     texto = " · ".join(partes)
-    if conc and vol is not None and unidade != "ml":
+    if conc and vol is not None and not unidade.startswith("ml"):
         texto += f" ({fmt_num(conc)} mg/ml)"
     return total, vol, texto
 
@@ -568,7 +570,7 @@ def adicionar_farmaco(caso_id, etapa, dados, usuario=""):
     if conc == 0:
         conc = None
     peso = _dec(c["peso"], "Peso") if c["peso"] else None
-    if dose is not None and unidade not in ("mg", "ml") and not peso:
+    if dose is not None and unidade not in ("mg", "ml") and not peso:  # inclui ml/kg
         raise ValueError("Informe o peso do paciente no cabeçalho da ficha para calcular a dose por kg.")
     total, vol, texto = calcular_dose(dose, unidade, conc, peso)
     texto = texto or cdb._txt(dados, "dose", 80) or ""

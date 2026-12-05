@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}Táxi dog{% endblock %}
+{% block topbar_title %}Táxi dog{% endblock %}
+{% block topbar_sub %}Busca e entrega dos pets · {{ dia.strftime('%d/%m/%Y') }}{% endblock %}
+
+{% block content %}
+{% if pendentes %}
+<div class="card mb-3 border-warning">
+  <div class="card-header"><i class="bi bi-phone me-2 text-azul"></i>Pedidos do portal para confirmar ({{ pendentes|length }})</div>
+  <div class="list-group list-group-flush">
+    {% for c in pendentes %}
+    <div class="list-group-item d-flex flex-wrap align-items-center gap-2">
+      <div class="flex-grow-1" style="min-width:220px">
+        <b class="text-capitalize">{{ c.pet|lower }}</b> <span class="text-muted">· {{ c.tutor }}</span>
+        <div class="small text-muted">{{ c.data }}{% if c.hora %} às {{ c.hora }}{% endif %} · {{ c.sentido_txt }} · {{ c.tipo_txt }}{% if c.obs %} · {{ c.obs }}{% endif %}</div>
+        <div class="small"><i class="bi bi-geo-alt"></i> {{ c.endereco }}</div>
+      </div>
+      {% if c.zap %}<a class="btn btn-xs" style="background:#25d366;color:#fff" target="_blank" href="https://wa.me/{{ c.zap.split('wa.me/')[1].split('?')[0] }}"><i class="bi bi-whatsapp"></i></a>{% endif %}
+      <form method="post" action="{{ url_for('taxi_status', run_id=c.id) }}" class="d-flex gap-1">
+        <input type="hidden" name="voltar" value="{{ request.full_path }}">
+        <button class="btn btn-xs btn-success" name="status" value="agendado"><i class="bi bi-check2"></i> Confirmar</button>
+        <button class="btn btn-xs btn-light-soft" name="status" value="cancelado" title="Recusar"><i class="bi bi-x-lg"></i></button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header d-flex align-items-center flex-wrap gap-2">
+        <a href="{{ url_for('taxi_dog', dia=ontem.isoformat()) }}" class="btn btn-xs btn-light-soft"><i class="bi bi-chevron-left"></i></a>
+        <form method="get" class="m-0"><input type="date" name="dia" class="form-control form-control-sm" value="{{ dia.isoformat() }}" onchange="this.form.submit()"></form>
+        <a href="{{ url_for('taxi_dog', dia=amanha.isoformat()) }}" class="btn btn-xs btn-light-soft"><i class="bi bi-chevron-right"></i></a>
+        <span class="ms-auto small text-muted">{{ corridas|length }} corrida{{ 's' if corridas|length != 1 }} · taxas {{ 'R$ %.2f'|format(total)|replace('.', ',') }}</span>
+      </div>
+      {% if corridas %}
+      <div class="list-group list-group-flush">
+        {% for c in corridas %}
+        <div class="list-group-item">
+          <div class="d-flex flex-wrap align-items-start gap-2">
+            <div class="text-center" style="min-width:54px"><div class="fw-bold">{{ c.hora or '—' }}</div>
+              <div class="small {{ 'text-success' if c.sentido == 'busca' else 'text-primary' }}"><i class="bi {{ 'bi-box-arrow-in-down-right' if c.sentido == 'busca' else 'bi-box-arrow-up-right' }}"></i> {{ 'busca' if c.sentido == 'busca' else 'entrega' }}</div></div>
+            <div class="flex-grow-1" style="min-width:200px">
+              <a href="{{ url_for('cliente', id_cliente=c.id_cliente) }}" class="fw-semibold text-reset text-capitalize">{{ c.pet|lower }}</a>
+              <span class="text-muted small">· {{ c.tutor }} · {{ c.tipo_txt }}</span>
+              <div class="small"><i class="bi bi-geo-alt"></i> {{ c.endereco }}</div>
+              {% if c.obs %}<div class="small text-muted"><i class="bi bi-chat-left-text"></i> {{ c.obs }}</div>{% endif %}
+              <div class="small text-muted">{{ c.taxa_txt }}{% if c.motorista %} · motorista {{ c.motorista }}{% endif %}{% if c.origem == 'portal' %} · pedido pelo portal{% endif %}</div>
+            </div>
+            <span class="pill {{ c.status_cls }}">{{ c.status_txt }}</span>
+          </div>
+          <div class="d-flex flex-wrap gap-1 mt-2">
+            {% if c.mapa %}<a class="btn btn-xs btn-light-soft" href="{{ c.mapa }}" target="_blank"><i class="bi bi-map"></i> Mapa</a>{% endif %}
+            {% if c.zap %}<a class="btn btn-xs" style="background:#25d366;color:#fff" href="{{ c.zap }}" target="_blank"><i class="bi bi-whatsapp"></i> Estou a caminho</a>{% endif %}
+            <form method="post" action="{{ url_for('taxi_status', run_id=c.id) }}" class="d-flex gap-1 flex-wrap">
+              <input type="hidden" name="voltar" value="{{ request.full_path }}">
+              {% if c.status in ('pendente', 'agendado') %}
+                {% if motoristas %}<select name="motorista" class="form-select form-select-sm" style="width:auto">
+                  <option value="">Motorista…</option>{% for m in motoristas %}<option {{ 'selected' if m == c.motorista }}>{{ m }}</option>{% endfor %}</select>{% endif %}
+                <button class="btn btn-xs btn-primary" name="status" value="a_caminho"><i class="bi bi-truck"></i> Saiu</button>
+              {% endif %}
+              {% if c.status in ('agendado', 'a_caminho') %}<button class="btn btn-xs btn-success" name="status" value="concluido"><i class="bi bi-check2-all"></i> Concluído</button>{% endif %}
+              {% if c.status not in ('cancelado', 'concluido') %}<button class="btn btn-xs btn-light-soft" name="status" value="cancelado" title="Cancelar"><i class="bi bi-x-lg"></i></button>
+              {% else %}<button class="btn btn-xs btn-light-soft" name="status" value="agendado" title="Voltar para agendado"><i class="bi bi-arrow-counterclockwise"></i></button>{% endif %}
+            </form>
+            {% if not c.cobrado and c.status != 'cancelado' and c.taxa %}
+            <form method="post" action="{{ url_for('taxi_cobrar', run_id=c.id) }}"><input type="hidden" name="voltar" value="{{ request.full_path }}">
+              <button class="btn btn-xs btn-outline-success"><i class="bi bi-receipt"></i> Cobrar taxa</button></form>
+            {% elif c.cobrado %}<span class="small text-success align-self-center"><i class="bi bi-check2"></i> taxa cobrada</span>{% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-state py-4"><i class="bi bi-truck"></i>Nenhuma corrida neste dia.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-plus-lg me-2 text-azul"></i>Agendar corrida</div>
+      <div class="card-body">
+        {% set acao_busca = url_for('taxi_dog', dia=dia.isoformat()) %}
+        {% set extra_busca = {'tipo': pre.tipo, 'ref_id': pre.ref_id, 'data': pre.data, 'hora': pre.hora, 'sentido': pre.sentido} %}
+        {% include "_escolher_pet.html" %}
+        {% if escolhido %}
+        <form method="post" class="row g-2">
+          <input type="hidden" name="id_cliente" value="{{ escolhido.id_cliente }}">
+          <input type="hidden" name="id_animal" value="{{ escolhido.id_animal }}">
+          <input type="hidden" name="ref_id" value="{{ pre.ref_id }}">
+          <div class="col-6"><label class="form-label small">Para</label>
+            <select name="tipo" class="form-select form-select-sm">{% for k, v in tipos.items() %}<option value="{{ k }}" {{ 'selected' if k == pre.tipo }}>{{ v }}</option>{% endfor %}</select></div>
+          <div class="col-6"><label class="form-label small">Dia</label><input type="date" name="data" class="form-control form-control-sm" value="{{ pre.data }}" required></div>
+          <div class="col-12"><label class="form-label small">O que fazer</label>
+            <select name="sentido" class="form-select form-select-sm">
+              <option value="busca" {{ 'selected' if pre.sentido == 'busca' }}>Só buscar em casa</option>
+              <option value="entrega" {{ 'selected' if pre.sentido == 'entrega' }}>Só levar para casa</option>
+              <option value="ambos" {{ 'selected' if pre.sentido == 'ambos' }}>Buscar e levar</option>
+            </select></div>
+          <div class="col-6"><label class="form-label small">Hora (busca)</label><input name="hora" class="form-control form-control-sm" inputmode="numeric" placeholder="08:00" value="{{ pre.hora }}"></div>
+          <div class="col-6"><label class="form-label small">Hora (entrega)</label><input name="hora_entrega" class="form-control form-control-sm" inputmode="numeric" placeholder="17:00"></div>
+          <div class="col-12"><label class="form-label small">Endereço</label><input name="endereco" class="form-control form-control-sm" value="{{ escolhido.endereco }}" required></div>
+          <div class="col-6"><label class="form-label small">Taxa (cada)</label><input name="taxa" class="form-control form-control-sm" value="{{ cfg.taxa }}"></div>
+          <div class="col-6"><label class="form-label small">Motorista</label>
+            <input name="motorista" class="form-control form-control-sm" list="motL"><datalist id="motL">{% for m in motoristas %}<option value="{{ m }}">{% endfor %}</datalist></div>
+          <div class="col-12"><label class="form-label small">Obs.</label><input name="obs" class="form-control form-control-sm" placeholder="Portão azul, ligar antes…"></div>
+          <div class="col-12"><button class="btn btn-success btn-sm w-100"><i class="bi bi-check-lg me-1"></i>Agendar</button></div>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header" role="button" data-bs-toggle="collapse" data-bs-target="#taxiAj"><i class="bi bi-sliders me-2 text-azul"></i>Ajustes do táxi dog</div>
+      <form method="post" action="{{ url_for('taxi_ajustes') }}" class="collapse card-body row g-2" id="taxiAj">
+        <div class="col-6"><label class="form-label small">Taxa padrão</label><input name="taxa" class="form-control form-control-sm" value="{{ cfg.taxa }}"></div>
+        <div class="col-12"><label class="form-label small">Motoristas (separe por vírgula)</label><input name="motoristas" class="form-control form-control-sm" value="{{ cfg.motoristas }}" placeholder="João, Pedro"></div>
+        <div class="col-12 form-check ms-1"><input class="form-check-input" type="checkbox" name="aceitar_portal" value="1" id="acPortal" {{ 'checked' if cfg.aceitar_portal }}>
+          <label class="form-check-label small" for="acPortal">Aceitar pedidos pelo portal do tutor</label></div>
+        <div class="col-12"><label class="form-label small">Aviso no portal <span class="text-muted">(opcional)</span></label><input name="aviso_portal" class="form-control form-control-sm" value="{{ cfg.aviso_portal }}" placeholder="Atendemos só no bairro X…"></div>
+        <div class="col-12"><button class="btn btn-sm btn-primary">Salvar</button></div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

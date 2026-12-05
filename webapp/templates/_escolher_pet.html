@@ -1,0 +1,28 @@
+{# Busca de pet/tutor reaproveitada (táxi dog, creche, fidelidade).
+   Precisa de: q, achados, escolhido; e `acao_busca` (url da própria tela). #}
+{% if escolhido %}
+<div class="d-flex align-items-center gap-2 p-2 rounded-3 mb-2" style="background:var(--soft)">
+  <i class="bi bi-heart-pulse text-azul"></i>
+  <div class="flex-grow-1"><b class="text-capitalize">{{ (escolhido.pet or '')|lower }}</b>
+    <span class="text-muted small">· {{ escolhido.tutor }}</span></div>
+  <a href="{{ acao_busca }}" class="btn btn-xs btn-light-soft">Trocar</a>
+</div>
+{% else %}
+<form method="get" action="{{ acao_busca }}" class="mb-2">
+  {% for k, v in (extra_busca or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <div class="input-group input-group-sm">
+    <input class="form-control" name="q" value="{{ q }}" placeholder="Nome do pet, do tutor ou telefone" minlength="2" autofocus>
+    <button class="btn btn-primary"><i class="bi bi-search"></i></button>
+  </div>
+</form>
+{% if q and not achados %}<div class="small text-muted mb-2">Nenhum pet encontrado.</div>{% endif %}
+{% if achados %}
+<div class="list-group mb-2">
+  {% for a in achados %}
+  <a class="list-group-item list-group-item-action py-2 small" href="{{ acao_busca }}{{ '&' if '?' in acao_busca else '?' }}id_animal={{ a.id_animal }}{% for k, v in (extra_busca or {}).items() %}&{{ k }}={{ v|urlencode }}{% endfor %}">
+    <b class="text-capitalize">{{ a.pet|lower }}</b> <span class="text-muted">· {{ a.tutor }}{% if a.fone %} · {{ a.fone }}{% endif %}</span>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+{% endif %}

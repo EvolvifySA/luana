@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ c.nome }} · Clínicas atendidas{% endblock %}
+{% block topbar_title %}{{ c.nome }}{% endblock %}
+{% block topbar_sub %}{{ ini.strftime('%d/%m/%Y') }} a {{ fim.strftime('%d/%m/%Y') }} · a receber {{ total_aberto }}{% endblock %}
+
+{% block content %}
+<style>@media print { .no-print, .topnav, .pg-head, .demo-faixa { display: none !important; } .extrato-cab { display: block !important; } }</style>
+<div class="extrato-cab mb-3" style="display:none">
+  <h4 class="mb-0">Extrato de anestesias · {{ c.nome }}</h4>
+  <div class="small">{% if c.cnpj %}CNPJ {{ c.cnpj }} · {% endif %}{{ ini.strftime('%d/%m/%Y') }} a {{ fim.strftime('%d/%m/%Y') }} · emitido em {{ hoje }} por {{ quem }}</div>
+</div>
+<div class="d-flex flex-wrap gap-2 align-items-end mb-3 no-print">
+  <a href="{{ url_for('clinicas_atendidas') }}" class="btn btn-sm btn-light-soft"><i class="bi bi-arrow-left me-1"></i>Clínicas</a>
+  <form method="get" class="d-flex gap-2 align-items-end flex-wrap">
+    <div><label class="form-label small mb-0">De</label><input type="date" name="ini" class="form-control form-control-sm" value="{{ ini.isoformat() }}"></div>
+    <div><label class="form-label small mb-0">Até</label><input type="date" name="fim" class="form-control form-control-sm" value="{{ fim.isoformat() }}"></div>
+    <button class="btn btn-sm btn-primary">Ver</button>
+  </form>
+  <span class="ms-auto"></span>
+  {% if n_abertas %}<a class="btn btn-sm" style="background:#25d366;color:#fff" target="_blank" href="{{ zap }}"><i class="bi bi-whatsapp me-1"></i>Mandar extrato</a>{% endif %}
+  <button class="btn btn-sm btn-light-soft" onclick="window.print()"><i class="bi bi-printer me-1"></i>Imprimir / PDF</button>
+</div>
+
+<form method="post" class="card mb-3">
+  <input type="hidden" name="acao" value="pagar">
+  <div class="card-header d-flex align-items-center flex-wrap gap-2"><i class="bi bi-clipboard2-pulse text-azul"></i>Fichas ({{ fichas|length }}) · total {{ total }}
+    {% if n_abertas %}<span class="ms-auto d-flex gap-1 no-print">
+      <select name="forma" class="form-select form-select-sm" style="width:auto"><option>Pix</option><option>Transferência</option><option>Dinheiro</option><option>Boleto</option></select>
+      <button class="btn btn-sm btn-success"><i class="bi bi-check2-all me-1"></i>Marcar marcadas como pagas</button></span>{% endif %}</div>
+  {% if fichas %}
+  <div class="table-responsive"><table class="table table-sm mb-0 align-middle">
+    <thead><tr><th class="no-print"><input type="checkbox" class="form-check-input" onclick="document.querySelectorAll('.ck-f').forEach(c => c.checked = this.checked)"></th>
+      <th>Data</th><th>Paciente</th><th>Procedimento</th><th class="text-end">Valor</th><th>Situação</th></tr></thead>
+    <tbody>{% for f in fichas %}<tr>
+      <td class="no-print">{% if not f.pago %}<input type="checkbox" class="form-check-input ck-f" name="fichas" value="{{ f.id }}">{% endif %}</td>
+      <td>{{ f.data }}</td>
+      <td><a href="{{ url_for('anestesia_ver', caso_id=f.id) }}" class="text-capitalize">{{ f.pet|lower }}</a> <span class="text-muted small">{{ f.especie }}{% if f.tutor %} · {{ f.tutor }}{% endif %}</span></td>
+      <td>{{ f.procedimento }}</td><td class="text-end">{{ f.valor_txt }}</td>
+      <td>{% if f.pago %}<span class="pill pill-green">pago {{ f.pago }}{% if f.forma %} · {{ f.forma }}{% endif %}</span>{% else %}<span class="pill pill-amber">a receber</span>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+    <tfoot><tr class="fw-bold"><td class="no-print"></td><td colspan="3">A receber</td><td class="text-end">{{ total_aberto }}</td><td></td></tr></tfoot>
+  </table></div>
+  {% else %}<div class="empty-state py-4"><i class="bi bi-inbox"></i>Nenhuma ficha desta clínica no período. Na ficha anestésica, escolha a clínica no quadro "Clínica e cobrança".</div>{% endif %}
+</form>
+
+<form method="post" class="card no-print">
+  <div class="card-header" role="button" data-bs-toggle="collapse" data-bs-target="#dadosCl"><i class="bi bi-pencil me-2 text-azul"></i>Dados da clínica</div>
+  <div class="collapse" id="dadosCl"><div class="card-body row g-2">
+    <div class="col-md-6"><label class="form-label small">Nome</label><input name="nome" class="form-control form-control-sm" value="{{ c.nome }}" required></div>
+    <div class="col-md-3"><label class="form-label small">CNPJ</label><input name="cnpj" class="form-control form-control-sm" value="{{ c.cnpj }}" data-mascara="cpf"></div>
+    <div class="col-md-3"><label class="form-label small">Telefone</label><input name="fone" class="form-control form-control-sm" value="{{ c.fone }}" data-mascara="fone"></div>
+    <div class="col-md-4"><label class="form-label small">Contato</label><input name="contato" class="form-control form-control-sm" value="{{ c.contato }}"></div>
+    <div class="col-md-5"><label class="form-label small">Endereço</label><input name="endereco" class="form-control form-control-sm" value="{{ c.endereco }}"></div>
+    <div class="col-md-3"><label class="form-label small">Cidade</label><input name="cidade" class="form-control form-control-sm" value="{{ c.cidade }}"></div>
+    <div class="col-md-3"><label class="form-label small">Valor padrão</label><input name="valor" class="form-control form-control-sm" value="{{ (c.valor|string)|replace('.', ',') if c.valor else '' }}"></div>
+    <div class="col-md-9"><label class="form-label small">Observação</label><input name="obs" class="form-control form-control-sm" value="{{ c.obs }}"></div>
+    <div class="col-12 d-flex gap-2"><button class="btn btn-sm btn-primary">Salvar</button>
+      <button class="btn btn-sm btn-light-soft" name="acao" value="alternar">{{ 'Desativar clínica' if c.ativo else 'Reativar clínica' }}</button></div>
+  </div></div>
+</form>
+{% endblock %}

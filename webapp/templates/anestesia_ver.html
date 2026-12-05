@@ -329,6 +329,32 @@
   </div>
 </div>
 
+{% if cobranca and not CONVIDADO %}
+<form method="post" action="{{ url_for('anestesia_clinica', caso_id=c.id) }}" class="card mb-3" id="cobranca">
+  <div class="card-header d-flex align-items-center gap-2"><i class="bi bi-building text-azul"></i>Clínica e cobrança
+    {% if cobranca.clinica_id %}<span class="pill {{ 'pill-green' if cobranca.pago_em else 'pill-amber' }} ms-auto">{{ 'pago' if cobranca.pago_em else 'a receber' }}{% if cobranca.valor %} · R$ {{ cobranca.valor }}{% endif %}</span>{% endif %}</div>
+  <div class="card-body row g-2 align-items-end">
+    {% if cobranca.clinicas %}
+    <div class="col-12 col-md-5"><label class="form-label small">Clínica onde foi feita</label>
+      <select name="clinica_id" class="form-select form-select-sm" id="selClin">
+        <option value="">—</option>{% for cl in cobranca.clinicas %}<option value="{{ cl.id }}" data-valor="{{ (cl.valor|string)|replace('.', ',') if cl.valor else '' }}" {{ 'selected' if cl.id == cobranca.clinica_id }}>{{ cl.nome }}</option>{% endfor %}
+      </select></div>
+    <div class="col-6 col-md-2"><label class="form-label small">Valor (R$)</label><input name="valor" id="valClin" class="form-control form-control-sm" inputmode="decimal" value="{{ cobranca.valor }}"></div>
+    <div class="col-6 col-md-2"><div class="form-check"><input class="form-check-input" type="checkbox" name="pago" value="1" id="ckPg" {{ 'checked' if cobranca.pago_em }}><label class="form-check-label small" for="ckPg">Já pago</label></div>
+      <input type="hidden" name="pago_em" value="{{ cobranca.pago_em }}"></div>
+    <div class="col-6 col-md-2"><input name="forma" class="form-control form-control-sm" value="{{ cobranca.forma }}" placeholder="Pix…"></div>
+    <div class="col-6 col-md-1"><button class="btn btn-sm btn-primary w-100">Salvar</button></div>
+    {% else %}
+    <div class="col-12 small">Cadastre as clínicas onde você atende em <a href="{{ url_for('clinicas_atendidas') }}">Clínicas atendidas</a> para ligar esta ficha a uma delas e controlar quanto cada uma deve.</div>
+    {% endif %}
+  </div>
+</form>
+<script>
+  (function () { var s = document.getElementById('selClin'), v = document.getElementById('valClin');
+    if (s) s.addEventListener('change', function () { var o = s.options[s.selectedIndex]; if (o.dataset.valor && !v.value) v.value = o.dataset.valor; }); })();
+</script>
+{% endif %}
+
 <div class="atalhos mb-2">
   <a href="#exames" class="btn btn-sm btn-light-soft">Exames</a>
   <a href="#avaliacao" class="btn btn-sm btn-light-soft">Pré-anestésica</a>
@@ -639,7 +665,10 @@
 </nav>
 {% endif %}
 
-<datalist id="farmacosL">{% for nome, conc in farmacos_lista %}<option value="{{ nome }}" data-conc="{{ conc if conc is not none else '' }}">{% endfor %}</datalist>
+<datalist id="farmacosL">
+  {% for b in (biblioteca_doses or {}).values() %}<option value="{{ b.farmaco }}" data-conc="{{ b.conc if b.conc is not none else '' }}" data-dose="{{ b.padrao_txt }}" data-un="{{ b.unidade }}" data-faixa="{{ b.faixa_txt }} · padrão {{ b.padrao_txt }}">{% endfor %}
+  {% for nome, conc in farmacos_lista if nome|lower not in (biblioteca_doses or {}) %}<option value="{{ nome }}" data-conc="{{ conc if conc is not none else '' }}">{% endfor %}
+</datalist>
 <datalist id="vets">{% for v in vets %}<option value="{{ v.nome }}" data-crmv="{{ v.crmv }}">{% endfor %}</datalist>
 <datalist id="nomesEquipe">{% for p, _ in papeis %}{% if equipe[p].nome %}<option value="{{ equipe[p].nome }}">{% endif %}{% endfor %}{% if usuario %}<option value="{{ usuario }}">{% endif %}</datalist>
 <datalist id="manutL">{% for m in manutencao %}<option value="{{ m }}">{% endfor %}</datalist>
@@ -710,8 +739,11 @@
 
   // Cálculo de dose: dose × peso ÷ concentração = volume.
   var peso = num('{{ peso_num }}');
-  var concs = {};
-  document.querySelectorAll('#farmacosL option').forEach(function (o) { if (o.dataset.conc) concs[o.value.toLowerCase()] = o.dataset.conc.replace('.', ','); });
+  var concs = {}, libs = {};
+  document.querySelectorAll('#farmacosL option').forEach(function (o) {
+    if (o.dataset.conc) concs[o.value.toLowerCase()] = o.dataset.conc.replace('.', ',');
+    if (o.dataset.dose) libs[o.value.toLowerCase()] = o.dataset;     // biblioteca de doses (Calculadora de doses)
+  });
   document.querySelectorAll('.farm-form').forEach(function (f) {
     var nome = f.querySelector('.f-nome'), dose = f.querySelector('.f-dose'), un = f.querySelector('.f-un'),
         conc = f.querySelector('.f-conc'), out = f.querySelector('.calc-out'), txt = f.querySelector('.calc-txt');
@@ -723,7 +755,13 @@
       if (u === 'mg/kg' || u === 'mg/kg/h') mg = peso ? d * peso : null;
       else if (u === 'µg/kg' || u === 'µg/kg/h') mg = peso ? d * peso / 1000 : null;
       else if (u === 'mg') mg = d;
-      if (u === 'ml') ml = d; else if (mg !== null && cc) ml = mg / cc;
+      if (u === 'ml') ml = d;
+      else if (u === 'ml/kg' || u === 'ml/kg/h') ml = peso ? d * peso : null;
+      else if (mg !== null && cc) ml = mg / cc;
+      if (/^ml\/kg/.test(u)) {
+        if (ml === null) { out.classList.add('aviso'); txt.innerHTML = 'Informe o <b>peso</b> no cabeçalho da ficha para calcular a dose por kg.'; return; }
+        txt.innerHTML = br(peso) + ' kg × ' + br(d) + ' ' + u + ' = <b>' + br(ml) + ' ml' + sfx + '</b>'; return;
+      }
       if (mg === null && u !== 'ml') { out.classList.add('aviso'); txt.innerHTML = 'Informe o <b>peso</b> no cabeçalho da ficha para calcular a dose por kg.'; return; }
       var partes = [];
       if (u !== 'mg' && u !== 'ml') partes.push(br(peso) + ' kg × ' + br(d) + ' ' + u + ' = <b>' + br(mg) + ' mg' + sfx + '</b>');
@@ -734,8 +772,16 @@
     }
     [dose, un, conc].forEach(function (el) { el.addEventListener('input', calc); el.addEventListener('change', calc); });
     nome.addEventListener('change', function () {
-      var c = concs[nome.value.toLowerCase()];
-      if (c && !conc.value) { conc.value = c; calc(); }
+      var k = nome.value.toLowerCase(), c = concs[k], lib = libs[k];
+      if (c && !conc.value) conc.value = c;
+      if (lib) {
+        if (!dose.value) dose.value = lib.dose;
+        if (lib.un && [].some.call(un.options, function (o) { return o.value === lib.un; })) un.value = lib.un;
+        var dica = f.querySelector('.f-faixa');
+        if (!dica) { dica = document.createElement('div'); dica.className = 'f-faixa text-muted'; dica.style.fontSize = '.72rem'; dose.closest('.col-7, .col-md-3, div').appendChild(dica); }
+        dica.textContent = 'Sua biblioteca: ' + lib.faixa;
+      }
+      calc();
     });
     var sel = f.querySelector('.prod-sel'), box = f.querySelector('.prod-qtd');
     if (sel) sel.addEventListener('change', function () {

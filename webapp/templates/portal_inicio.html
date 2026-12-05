@@ -18,6 +18,14 @@
 {% if banho_portal_liberado is defined and banho_portal_liberado %}
 <a class="btn" href="{{ url_for('portal_banho') }}" style="margin:0 0 .9rem"><i class="bi bi-droplet-half"></i> Agendar banho e tosa</a>
 {% endif %}
+{% if recurso_portal is defined %}
+<div class="chips">
+  {% if recurso_portal('creche') %}<a href="{{ url_for('portal_creche') }}"><i class="bi bi-sun"></i> Creche</a>{% endif %}
+  {% if recurso_portal('taxi') %}<a href="{{ url_for('portal_taxi') }}"><i class="bi bi-truck"></i> Táxi dog</a>{% endif %}
+  {% if recurso_portal('loja') %}<a href="{{ url_for('portal_loja') }}"><i class="bi bi-bag"></i> Loja</a>{% endif %}
+  {% if recurso_portal('fidelidade') %}<a href="{{ url_for('portal_fidelidade') }}"><i class="bi bi-stars"></i> Fidelidade</a>{% endif %}
+</div>
+{% endif %}
 {% endif %}
 {% for a in animais %}
 <div class="card pet-card">

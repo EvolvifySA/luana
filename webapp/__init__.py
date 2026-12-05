@@ -119,6 +119,38 @@ def create_app():
     # Calculadora de proposta (só na base da Atrator, PLANO_DEMO=1).
     from .calculadora_precos import register_calculadora_routes
     register_calculadora_routes(app)
+
+    # Pet shop / CRM: táxi dog, creche, fidelidade, mala direta, loja no portal, central de relatórios.
+    from .taxi_dog import register_taxi_routes
+    from .creche import register_creche_routes
+    from .fidelidade import register_fidelidade_routes
+    from .campanhas import register_campanhas_routes
+    from .loja_portal import register_loja_routes
+    from .relatorios_central import register_relatorios_routes
+    register_taxi_routes(app)
+    register_creche_routes(app)
+    register_fidelidade_routes(app)
+    register_campanhas_routes(app)
+    register_loja_routes(app)
+    register_relatorios_routes(app)
+
+    # Anestesia: calculadora de doses (biblioteca) e clínicas atendidas (anestesista volante).
+    from .doses import register_doses_routes
+    from .clinicas_atendidas import register_clinicas_atendidas_routes
+    register_doses_routes(app)
+    register_clinicas_atendidas_routes(app)
+
+    # App instalável (PWA) e verificação da Play Store.
+    from .pwa import register_pwa_routes
+    register_pwa_routes(app)
+
+    @app.context_processor
+    def _recursos_portal_ctx():
+        from flask import request as _rq
+        if not (_rq.endpoint or "").startswith("portal_"):
+            return {}
+        from .extras_comum import recurso_no_portal
+        return {"recurso_portal": recurso_no_portal}
     from .internacao_routes import register_internacao_routes
     register_internacao_routes(app)
     from .cirurgia_routes import register_cirurgia_routes

@@ -28,10 +28,10 @@ def _hora(texto):
     texto = (texto or "").strip()
     if not texto:
         return None
-    m = re.fullmatch(r"([01]?\d|2[0-3]):?([0-5]\d)", texto)
+    m = re.fullmatch(r"([01]?\d|2[0-3])(?:[:h]?([0-5]\d))?h?", texto.lower())   # "14" vira 14:00
     if not m:
         raise ValueError("Horário inválido. Use o formato 24h, ex.: 14:30.")
-    return f"{int(m.group(1)):02d}:{m.group(2)}"
+    return f"{int(m.group(1)):02d}:{m.group(2) or '00'}"
 
 
 def criar_agendamento(id_cliente, id_animal, dados):

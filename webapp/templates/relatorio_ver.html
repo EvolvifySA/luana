@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ rel.titulo }} · Relatórios{% endblock %}
+{% block topbar_title %}{{ rel.titulo }}{% endblock %}
+{% block topbar_sub %}{{ rel.texto }}{% if rel.periodo %} · {{ ini.strftime('%d/%m/%Y') }} a {{ fim.strftime('%d/%m/%Y') }}{% endif %}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap gap-2 align-items-end mb-3">
+  <a href="{{ url_for('relatorios') }}" class="btn btn-sm btn-light-soft"><i class="bi bi-arrow-left me-1"></i>Relatórios</a>
+  {% if rel.periodo %}
+  <form method="get" class="d-flex gap-2 align-items-end flex-wrap">
+    <div><label class="form-label small mb-0">De</label><input type="date" name="ini" class="form-control form-control-sm" value="{{ ini.isoformat() }}"></div>
+    <div><label class="form-label small mb-0">Até</label><input type="date" name="fim" class="form-control form-control-sm" value="{{ fim.isoformat() }}"></div>
+    <button class="btn btn-sm btn-primary">Ver</button>
+  </form>
+  {% for nome, a, b in atalhos %}<a class="btn btn-sm btn-light-soft" href="{{ url_for('relatorio_ver', chave=rel.chave, ini=a.isoformat(), fim=b.isoformat()) }}">{{ nome }}</a>{% endfor %}
+  {% endif %}
+  <a class="btn btn-sm btn-success ms-auto" href="{{ url_for('relatorio_ver', chave=rel.chave, ini=ini.isoformat(), fim=fim.isoformat(), csv=1) }}"><i class="bi bi-file-earmark-spreadsheet me-1"></i>Baixar planilha</a>
+  <button class="btn btn-sm btn-light-soft" onclick="window.print()"><i class="bi bi-printer me-1"></i>Imprimir</button>
+</div>
+{% if erro %}<div class="alert alert-warning">{{ erro }}</div>{% endif %}
+<div class="card">
+  {% if tabela %}
+  <div class="table-responsive"><table class="table table-sm mb-0 align-middle">
+    <thead><tr>{% for _, rot, f in rel.colunas %}<th class="{{ 'text-end' if f in ('brl', 'n') }}">{{ rot }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for linha in tabela %}<tr>{% for v in linha %}<td class="{{ 'text-end' if rel.colunas[loop.index0][2] in ('brl', 'n') }}">{{ v or '—' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    {% if totais %}<tfoot><tr class="fw-bold">{% for k, _, f in rel.colunas %}<td class="{{ 'text-end' if f in ('brl', 'n') }}">{{ totais.get(k, 'Total' if loop.first else '') }}</td>{% endfor %}</tr></tfoot>{% endif %}
+  </table></div>
+  <div class="card-footer small text-muted">{{ tabela|length }} linha{{ 's' if tabela|length != 1 }}</div>
+  {% else %}
+  <div class="empty-state py-5"><i class="bi bi-inbox"></i>Nada {{ 'neste período' if rel.periodo else 'para mostrar' }}.</div>
+  {% endif %}
+</div>
+{% endblock %}
