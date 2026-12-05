@@ -220,7 +220,8 @@ ENDPOINTS_PUBLICOS = {"login", "solicitar_redefinicao", "redefinir_senha", "stat
                       # Link do anestesista (webapp/anestesia_link.py): entra só na ficha daquele caso.
                       "anestesia_link_entrar", "anestesia_link_sair",
                       "campanha_descadastrar",
-                      "pwa_manifest", "pwa_sw", "pwa_assetlinks"}   # app instalável / Play Store (webapp/pwa.py)   # mala direta: link "sair da lista" do e-mail
+                      "pwa_manifest", "pwa_sw", "pwa_assetlinks",
+                      "entrar_sso"}   # link único: passe assinado de 60 s (webapp/multi_clinica.py)   # app instalável / Play Store (webapp/pwa.py)   # mala direta: link "sair da lista" do e-mail
 
 
 def parse_receita_itens(texto):
@@ -646,8 +647,17 @@ def register_routes(app):
                 session["usuario"] = user
                 session["login_em"] = time.time()
                 flash(f"Bem-vinda, {user['nome'] or user['username']}!", "success")
-                return redirect(request.args.get("next") or url_for("dashboard"))
-            flash("Usuário ou senha incorretos.", "danger")
+                from .multi_clinica import marcar_local
+                proximo = request.args.get("next") or ""
+                if not (proximo.startswith("/") and not proximo.startswith("//")):
+                    proximo = url_for("dashboard")
+                return marcar_local(redirect(proximo))
+            # Link único: o e-mail pode ser de outra clínica (cada uma no próprio banco).
+            from .multi_clinica import procurar, redirecionar_para
+            achou = procurar(request.form.get("username", ""), request.form.get("senha", ""))
+            if achou:
+                return redirecionar_para(*achou)
+            flash("E-mail ou senha incorretos.", "danger")
         from .planos import vitrine
         return render_template("login.html", vit=vitrine())
 
@@ -655,7 +665,9 @@ def register_routes(app):
     def logout():
         session.clear()
         flash("Sessão encerrada.", "info")
-        return redirect(url_for("login"))
+        resp = redirect(url_for("login"))
+        resp.delete_cookie("atravet_clinica")      # link único: volta para o login comum
+        return resp
 
     @app.route("/conta", methods=["GET", "POST"])
     def conta():

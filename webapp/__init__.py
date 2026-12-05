@@ -144,6 +144,10 @@ def create_app():
     from .pwa import register_pwa_routes
     register_pwa_routes(app)
 
+    # Link único para todas as clínicas: o login (e-mail) decide em qual clínica a pessoa entra.
+    from .multi_clinica import register_multi_clinica_routes
+    register_multi_clinica_routes(app)
+
     @app.context_processor
     def _recursos_portal_ctx():
         from flask import request as _rq

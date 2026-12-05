@@ -1524,6 +1524,25 @@ def _supabase_auth_request(method, path, *, json_data=None, params=None, bearer=
     return resp
 
 
+def _pg_usuario_por_email(email):
+    return _pg_fetchone(
+        """
+        select id, username, full_name, password_hash, email, auth_user_id, active
+          from public.users
+         where lower(email) = lower(%s)
+         order by active desc
+         limit 1
+        """,
+        ((email or "").strip(),),
+    )
+
+
+def _pg_usuario_por_login(login):
+    """Entra com e-mail (padrão) ou com o usuário antigo (compatibilidade)."""
+    login = (login or "").strip()
+    return _pg_usuario_por_email(login) if "@" in login else _pg_usuario_por_username(login)
+
+
 def _pg_usuario_por_username(username):
     return _pg_fetchone(
         """
@@ -1684,7 +1703,7 @@ def garantir_usuario_padrao():
 def verificar_login(username, senha):
     if not _pg_enabled():
         return _LEGACY_verificar_login(username, senha)
-    row = _pg_usuario_por_username(username)
+    row = _pg_usuario_por_login(username)      # e-mail (ou usuário antigo)
     if not row:
         return None
     if not row.get("active", True):
