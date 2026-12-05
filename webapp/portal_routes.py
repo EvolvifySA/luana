@@ -88,10 +88,15 @@ def register_portal_routes(app):
                     if portal_db.clientes_do_email(email):
                         codigo = portal_db.criar_codigo(email, _ip())
                         enviar_codigo_portal(email, codigo)
-                    # Mesma resposta exista ou não o cadastro, para não revelar
-                    # quem é cliente da clínica.
-                    session["portal_email_pendente"] = email
-                    return redirect(url_for("portal_codigo"))
+                        session["portal_email_pendente"] = email
+                        return redirect(url_for("portal_codigo"))
+                    # Link único: o e-mail pode ser cliente de outra clínica.
+                    from .multi_clinica import clinica_do_tutor, portal_redirecionar_para
+                    outra = clinica_do_tutor(email)
+                    if outra:
+                        return portal_redirecionar_para(outra, email)
+                    erro = ("Não encontramos este e-mail no cadastro. Confira se digitou certo, "
+                            "entre com o CPF ou fale com a clínica para atualizar o seu e-mail.")
                 except portal_db.LimiteCodigos:
                     erro = "Você pediu vários códigos seguidos. Aguarde alguns minutos e tente de novo."
                 except Exception:

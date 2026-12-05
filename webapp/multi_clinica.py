@@ -111,6 +111,37 @@ def procurar(login, senha):
     return None
 
 
+def clinica_do_tutor(email):
+    """Chave da outra clínica onde este e-mail é cliente (portal do tutor), ou None."""
+    if not ligado() or not email:
+        return None
+    local = chave_local()
+    for chave, banco in clinicas().items():
+        if chave == local:
+            continue
+        _, kw = db._pg_connect_args()
+        kw = dict(kw)
+        kw["dbname"] = banco
+        kw["connect_timeout"] = 8
+        try:
+            with psycopg2.connect(**kw) as conn:
+                with conn.cursor() as cur:
+                    cur.execute("select 1 from public.clients where lower(email) = lower(%s) limit 1", (email.strip(),))
+                    if cur.fetchone():
+                        return chave
+        except Exception:
+            log.exception("multi-clínica: não consegui consultar o banco %s (portal)", banco)
+    return None
+
+
+def portal_redirecionar_para(chave, email):
+    """Tutor de outra clínica: cookie da clínica + passe para o portal de lá pedir o código."""
+    passe = URLSafeTimedSerializer(_segredo(), salt="portal-clinica").dumps({"e": email.strip().lower(), "c": chave})
+    resp = redirect(url_for("portal_entrar_sso", t=passe))
+    _gravar_cookie(resp, chave)
+    return resp
+
+
 def redirecionar_para(chave, email):
     """Grava o cookie da clínica e manda para /entrar-sso com o passe (o Caddy já roteia pelo cookie)."""
     passe = _passe().dumps({"e": email.strip().lower(), "c": chave})
@@ -131,6 +162,33 @@ def marcar_local(resp):
 
 
 def register_multi_clinica_routes(app):
+
+    @app.route("/portal/entrar-sso")
+    def portal_entrar_sso():
+        """Chegou aqui pelo link único: pede o código deste portal para o e-mail do tutor."""
+        try:
+            dados = URLSafeTimedSerializer(_segredo(), salt="portal-clinica").loads(request.args.get("t") or "", max_age=60)
+        except (BadSignature, SignatureExpired):
+            return redirect(url_for("portal_entrar"))
+        if dados.get("c") != chave_local():
+            log.error("multi-clínica: passe do portal para %s chegou em %s (confira o Caddy)", dados.get("c"), chave_local())
+            resp = redirect(url_for("portal_entrar"))
+            resp.delete_cookie(COOKIE)
+            return resp
+        from . import portal_db
+        from .email_utils import enviar_codigo_portal
+        email = portal_db.normalizar_email(dados.get("e"))
+        try:
+            if portal_db.clientes_do_email(email):
+                codigo = portal_db.criar_codigo(email, request.headers.get("X-Forwarded-For", request.remote_addr or ""))
+                enviar_codigo_portal(email, codigo)
+        except portal_db.LimiteCodigos:
+            flash("Você pediu vários códigos seguidos. Aguarde alguns minutos e tente de novo.", "erro")
+        except Exception:
+            log.exception("multi-clínica: falha ao enviar o código do portal")
+            flash("Não conseguimos enviar o código agora. Tente novamente em instantes.", "erro")
+        session["portal_email_pendente"] = email
+        return redirect(url_for("portal_codigo"))
 
     @app.route("/entrar-sso")
     def entrar_sso():
