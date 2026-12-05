@@ -30,6 +30,8 @@ PADRAO = {
         {"id": "cli_hotel", "nome": "Clínica + Hotel", "preco": 459.99, "usuarios": 5, "atend": "cli", "mods": ["int", "cir", "hotel"]},
         {"id": "cli_pet", "nome": "Clínica + Pet shop", "preco": 559.99, "usuarios": 5, "atend": "cli", "mods": ["int", "cir", "pet"]},
         {"id": "completo", "nome": "Completo", "preco": 659.99, "usuarios": 7, "atend": "cli", "mods": ["int", "cir", "hotel", "pet"]},
+        # Anestesista volante: sozinho, roda várias clínicas (ficha anestésica, doses, clínicas atendidas).
+        {"id": "anestesista", "nome": "Anestesista volante", "preco": 149.99, "usuarios": 1, "atend": "anest", "mods": []},
         # Sem clínica: plano completo sozinho (financeiro com contas a pagar e a receber, fornecedores).
         {"id": "so_hotel", "nome": "Só Hotel", "preco": 249.99, "usuarios": 3, "atend": "", "mods": ["hotel"]},
         {"id": "so_pet", "nome": "Só Pet shop", "preco": 299.99, "usuarios": 3, "atend": "", "mods": ["pet"]},

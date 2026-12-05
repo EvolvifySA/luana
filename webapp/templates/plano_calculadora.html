@@ -28,8 +28,9 @@
       <div class="card-body row g-2">
         {% for v, ic, nome, sub in [('cli', 'bi-hospital', 'Clínica', 'Atende no consultório'),
                                     ('dom', 'bi-house-door', 'Domiciliar', 'Veterinário que vai até a casa'),
-                                    ('', 'bi-house-heart', 'Sem clínica', 'Só hotel e/ou pet shop')] %}
-        <div class="col-sm-4">
+                                    ('', 'bi-house-heart', 'Sem clínica', 'Só hotel e/ou pet shop'),
+                                    ('anest', 'bi-lungs', 'Anestesista volante', 'Sozinho, atende em várias clínicas')] %}
+        <div class="col-sm-6 col-xl-3">
           <input type="radio" class="btn-check" name="atend" id="at{{ loop.index }}" value="{{ v }}" {{ 'checked' if v == 'cli' }}>
           <label class="calc-op" for="at{{ loop.index }}"><i class="bi {{ ic }}"></i><span><b>{{ nome }}</b><small>{{ sub }}</small></span></label>
         </div>
@@ -89,7 +90,7 @@
                 {% for p in t.pacotes %}
                 <tr>
                   <td class="fw-semibold">{{ p.nome }}</td>
-                  <td class="small text-muted">{{ {'dom': 'Domiciliar', 'cli': 'Clínica', '': 'Sem clínica'}[p.atend] }}{% for m in p.mods %}{{ ' + ' }}{{ nomes_modulos[m].split(' e ')[0] }}{% endfor %}</td>
+                  <td class="small text-muted">{{ {'dom': 'Domiciliar', 'cli': 'Clínica', '': 'Sem clínica', 'anest': 'Ficha anestésica, doses e clínicas atendidas'}[p.atend] }}{% for m in p.mods %}{{ ' + ' }}{{ nomes_modulos[m].split(' e ')[0] }}{% endfor %}</td>
                   <td><input class="form-control form-control-sm tp" data-tipo="pacote" data-id="{{ p.id }}" data-campo="preco" type="number" step="0.01" min="0" value="{{ p.preco }}"></td>
                   <td><input class="form-control form-control-sm tp" data-tipo="pacote" data-id="{{ p.id }}" data-campo="usuarios" type="number" min="1" value="{{ p.usuarios }}"></td>
                 </tr>
@@ -193,6 +194,7 @@
     const res = [];
     t.pacotes.forEach(p => {
       if (atend === 'cli' && p.atend !== 'cli') return;
+      if ((atend === 'anest') !== (p.atend === 'anest')) return;   // volante só com o plano dele
       if (atend === 'dom' && !p.atend) return;
       if (!atend && (p.atend || !mods.length)) return;
       const faltam = mods.filter(m => !p.mods.includes(m));
@@ -216,7 +218,7 @@
     // Internamento e cirurgia só com clínica; o domiciliar não leva módulos.
     MODS.forEach(m => {
       const el = $('m_' + m);
-      el.disabled = atend === 'dom' || (atend === '' && (m === 'int' || m === 'cir'));
+      el.disabled = atend === 'dom' || atend === 'anest' || (atend === '' && (m === 'int' || m === 'cir'));
       if (el.disabled) el.checked = false;
     });
     const mods = MODS.filter(m => $('m_' + m).checked);
@@ -253,8 +255,10 @@
     if (m.pacote.atend === 'cli') inclui.push('Agenda, prontuário, vacinas com aviso de retorno, receitas e exames');
     if (m.pacote.atend === 'dom') inclui.push('Agenda de visitas, prontuário, vacinas com aviso de retorno e receitas');
     if (!m.pacote.atend) inclui.push('Cadastro de clientes e pets, agenda e reservas');
+    if (m.pacote.atend === 'anest') inclui.push('Ficha anestésica no celular ou no computador', 'Calculadora de doses com a sua biblioteca',
+                                                'Clínicas atendidas: quanto cada uma deve e extrato para cobrar', 'Estoque do seu kit');
     MODS.forEach(x => { if (mods.includes(x) || m.pacote.mods.includes(x)) inclui.push(NOMES[x]); });
-    inclui.push('Estoque com baixa automática', 'Financeiro: contas a pagar e a receber, fornecedores e lucro do mês', 'Portal do tutor no celular');
+    if (m.pacote.atend !== 'anest') inclui.push('Estoque com baixa automática', 'Financeiro: contas a pagar e a receber, fornecedores e lucro do mês', 'Portal do tutor no celular');
     const txt = [
       'Proposta AtraVet' + (cli ? ' · ' + cli : ''),
       '',

@@ -97,6 +97,8 @@
     .topnav .tb-icon:hover { background: color-mix(in srgb, var(--nav-fg) 16%, transparent); }
     .topnav .tb-icon .dot { position: absolute; top: 8px; right: 9px; width: 7px; height: 7px; background: var(--acc); border-radius: 50%; }
     .topnav .search { position: relative; }
+    .topnav .ver-como { background: color-mix(in srgb, var(--nav-fg) 9%, transparent); color: var(--nav-fg); border: 1px dashed color-mix(in srgb, var(--nav-fg) 35%, transparent); border-radius: 10px; white-space: nowrap; }
+    .topnav .ver-como.on { background: #f59e0b; color: #0b0c0e; border-color: #f59e0b; }
     .topnav .search input { background: color-mix(in srgb, var(--nav-fg) 9%, transparent); border: 1px solid transparent; color: var(--nav-fg);
       border-radius: 10px; padding: .45rem .8rem .45rem 2.1rem; width: 220px; font-size: .84rem; }
     @media (min-width: 1200px) and (max-width: 1535px) {
@@ -330,7 +332,7 @@
           <li><a class="dropdown-item {% if (ep or '').startswith('anestesia') %}active{% endif %}" href="{{ url_for('anestesia_painel') if mod.cirurgia else url_for('plano_upgrade', modulo='cirurgia') }}"><i class="bi bi-clipboard2-pulse"></i>Ficha anestésica{% if not mod.cirurgia %} <i class="bi bi-lock-fill trava"></i>{% endif %}</a></li>
           {% if mod.cirurgia %}
           <li><a class="dropdown-item {% if (ep or '').startswith('doses') %}active{% endif %}" href="{{ url_for('doses') }}"><i class="bi bi-calculator"></i>Calculadora de doses</a></li>
-          {% if PLANO.chave == 'anestesista' or PLANO.demo %}<li><a class="dropdown-item {% if (ep or '').startswith('clinicas_atendidas') %}active{% endif %}" href="{{ url_for('clinicas_atendidas') }}"><i class="bi bi-building"></i>Clínicas atendidas</a></li>{% endif %}
+          {% if PLANO.chave == 'anestesista' %}<li><a class="dropdown-item {% if (ep or '').startswith('clinicas_atendidas') %}active{% endif %}" href="{{ url_for('clinicas_atendidas') }}"><i class="bi bi-building"></i>Clínicas atendidas</a></li>{% endif %}
           {% endif %}
           {% endif %}
           {% if pode('atendimento') %}
@@ -430,6 +432,22 @@
       </li>
     </ul>
     <div class="acoes d-flex align-items-center gap-2">
+      {% if PLANO.demo and PLANO.lista and eh_admin %}
+      <div class="dropdown">
+        <button class="btn btn-sm dropdown-toggle ver-como {{ 'on' if PLANO.vendo_outro }}" data-bs-toggle="dropdown" title="Mostrar o sistema como outro plano (só na base de demonstração)">
+          <i class="bi bi-eye me-1"></i>{{ PLANO.nome if PLANO.vendo_outro else 'Ver como' }}</button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li><h6 class="dropdown-header">Mostrar o sistema como o plano…</h6></li>
+          {% for k, nome in PLANO.lista %}
+          {% if k in ('so_hotel', 'anestesista') %}<li><hr class="dropdown-divider"></li>{% endif %}
+          <li><form method="post" action="{{ url_for('plano_ver') }}" class="m-0">
+            <input type="hidden" name="plano" value="{{ '' if k == PLANO.contratado else k }}"><input type="hidden" name="voltar" value="{{ request.path }}">
+            <button class="dropdown-item {{ 'active' if k == PLANO.chave }}"><i class="bi {{ 'bi-check2' if k == PLANO.chave else 'bi-dot' }}"></i>{{ nome }}{% if k == PLANO.contratado %} <span class="text-muted small ms-1">(completo)</span>{% endif %}</button>
+          </form></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
       {% if pode('recepcao') %}
       <form class="search" action="{{ url_for('clientes') }}" method="get">
         <i class="bi bi-search"></i>

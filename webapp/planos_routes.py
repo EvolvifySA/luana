@@ -25,6 +25,9 @@ def register_planos_routes(app):
         return {
             "mod": mods,
             "PLANO": {"chave": atual, "nome": planos.PLANOS_MODULOS[atual]["nome"],
+                      # Base de demonstração: lista para o seletor "Ver como" do topo.
+                      "lista": [(k, v["nome"]) for k, v in planos.PLANOS_MODULOS.items()] if planos.modo_demo() else [],
+                      "contratado": planos.plano_contratado(),
                       "demo": planos.modo_demo(),
                       "vendo_outro": planos.modo_demo() and atual != planos.plano_contratado()},
             # nomes antigos usados nos templates

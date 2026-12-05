@@ -27,12 +27,3 @@ services:
       - .env.atrator
     ports:
       - "8001:8000"
-
-  # Teste do Anestesista volante (anestesia.evolvify.cloud) - banco "atravet_anestesia"
-  anestesia:
-    <<: *sistema
-    env_file:
-      - .env
-      - .env.anestesia
-    ports:
-      - "8002:8000"
