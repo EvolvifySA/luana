@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Técnicas cirúrgicas{% endblock %}
+{% block topbar_title %}Técnicas cirúrgicas{% endblock %}
+{% block topbar_sub %}Sua biblioteca: escolha a técnica ao agendar ou na descrição cirúrgica{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header"><i class="bi bi-journal-bookmark me-2 text-azul"></i>Técnicas salvas ({{ lista|length }})</div>
+      {% if lista %}
+      <div class="list-group list-group-flush">
+        {% for t in lista %}
+        <div class="list-group-item">
+          <div class="d-flex align-items-start gap-2">
+            <div class="flex-grow-1"><b>{{ t.nome }}</b> <span class="text-muted small">· usada {{ t.usos }}x · atualizada {{ t.atualizado }}</span>
+              <div class="small text-muted mt-1" style="white-space:pre-line">{{ t.texto|truncate(260) }}</div></div>
+            <a class="btn btn-xs btn-light-soft" href="{{ url_for('cirurgia_tecnicas', editar=t.id) }}" title="Editar"><i class="bi bi-pencil"></i></a>
+            <form method="post" onsubmit="return confirm('Apagar a técnica {{ t.nome|e }}? As cirurgias já feitas não mudam.')">
+              <input type="hidden" name="apagar" value="{{ t.id }}"><button class="btn btn-xs btn-light-soft" title="Apagar"><i class="bi bi-trash"></i></button></form>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-state py-5"><i class="bi bi-journal-bookmark"></i>Nenhuma técnica salva. Marque "Salvar esta técnica" ao agendar ou ao descrever a cirurgia, ou crie aqui.</div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <form method="post" class="card">
+      {% if editar %}<input type="hidden" name="id" value="{{ editar.id }}">{% endif %}
+      <div class="card-header"><i class="bi {{ 'bi-pencil' if editar else 'bi-plus-lg' }} me-2 text-azul"></i>{{ 'Editar técnica' if editar else 'Nova técnica' }}</div>
+      <div class="card-body">
+        <label class="form-label small">Nome</label>
+        <input name="nome" class="form-control mb-2" maxlength="160" required value="{{ editar.nome if editar else '' }}" placeholder="ex.: OSH eletiva — cadela">
+        <label class="form-label small">Técnica</label>
+        <textarea name="texto" class="form-control" rows="10" maxlength="6000" required placeholder="Acesso, passo a passo, síntese (planos e padrões de sutura)…">{{ editar.texto if editar else '' }}</textarea>
+        <div class="d-flex gap-2 mt-2"><button class="btn btn-sm btn-success"><i class="bi bi-check-lg me-1"></i>Salvar</button>
+          {% if editar %}<a class="btn btn-sm btn-light-soft" href="{{ url_for('cirurgia_tecnicas') }}">Cancelar</a>{% endif %}</div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

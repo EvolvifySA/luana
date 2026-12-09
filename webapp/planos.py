@@ -217,6 +217,7 @@ ENDPOINTS_MODULO = [
     ("consulta_pdf", "clinica"), ("nova_receita", "clinica"), ("editar_receita", "clinica"),
     ("ver_receita", "clinica"), ("receita_pdf", "clinica"), ("receitas_personalizadas", "clinica"),
     ("apagar_receita_personalizada", "clinica"), ("laudo", "clinica"),
+    ("nova_requisicao", "clinica"), ("requisicao", "clinica"),
     ("internamento", "internamento"),
     ("cirurgia", "cirurgia"),
     ("anestesia", "cirurgia"),

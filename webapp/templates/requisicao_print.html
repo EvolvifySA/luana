@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+{% set A = animal or {} %}
+{% set C = cliente or {} %}
+{% macro pata(tam=14, giro=-12) %}<svg width="{{ tam }}" height="{{ tam }}" viewBox="0 0 24 24" fill="currentColor" style="transform:rotate({{ giro }}deg)" aria-hidden="true"><ellipse cx="5.2" cy="10.2" rx="2.1" ry="2.6" transform="rotate(-20 5.2 10.2)"/><ellipse cx="9.3" cy="5.6" rx="2.2" ry="2.8" transform="rotate(-8 9.3 5.6)"/><ellipse cx="14.7" cy="5.6" rx="2.2" ry="2.8" transform="rotate(8 14.7 5.6)"/><ellipse cx="18.8" cy="10.2" rx="2.1" ry="2.6" transform="rotate(20 18.8 10.2)"/><path d="M12 11.2c-3 0-6.3 4.4-6.3 7 0 1.8 1.3 2.8 3 2.8 1.4 0 2.2-.8 3.3-.8s1.9.8 3.3.8c1.7 0 3-1 3-2.8 0-2.6-3.3-7-6.3-7z"/></svg>{% endmacro %}
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ req.tipo_txt }} · {{ A.get('nome_animal') or A.get('nome') or '' }}</title>
+  <style>
+    @page { size: A4; margin: 12mm 14mm; }
+    :root { --vinho: #5e2346; --vinho-claro: #b78a9f; --pessego: #e6bfa3; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; font-size: 11.5px; color: #1d1d1f; line-height: 1.45; background: #fff; }
+    .barra { background: #f3eef1; padding: 10px 14px; display: flex; gap: 10px; flex-wrap: wrap; }
+    .barra a, .barra button { padding: 8px 18px; border: 0; border-radius: 6px; font-size: 13px; cursor: pointer; text-decoration: none; color: #fff; font-family: inherit; }
+    .folha { max-width: 182mm; margin: 0 auto; position: relative; min-height: 255mm; }
+    .marca-dagua { position: absolute; right: -4mm; bottom: 30mm; color: var(--vinho); opacity: .05; }
+    .patinhas { display: flex; gap: 7px; align-items: center; color: var(--vinho-claro); margin-bottom: 6px; }
+    .patinhas .mini { color: var(--pessego); }
+    .topo { display: flex; gap: 14px; align-items: center; border-bottom: 1.5px solid var(--vinho); padding-bottom: 8px; }
+    .logo { flex: none; }
+    .logo img { width: 27mm; height: auto; display: block; filter: drop-shadow(1.5px 3px 3px rgba(0,0,0,.45)); }
+    .clin b { font-size: 14px; color: var(--vinho); display: block; }
+    .clin { font-size: 10.5px; color: #444; }
+    h1 { text-align: center; color: var(--vinho); font-size: 17px; letter-spacing: .04em; margin: 14px 0 10px; text-transform: uppercase; }
+    fieldset { border: 1px solid #5e234655; border-radius: 8px; padding: 5px 10px 7px; margin-bottom: 8px; }
+    legend { padding: 0 6px; color: var(--vinho); font-weight: bold; font-size: 10.5px; display: flex; gap: 5px; align-items: center; }
+    .esp { display: inline-block; margin-right: 14px; }
+    .para { margin: 8px 0 4px; font-size: 12px; }
+    .corpo { padding: 6px 4px; }
+    .corpo .tit { font-weight: bold; color: var(--vinho); margin-bottom: 6px; }
+    ol { padding-left: 22px; font-size: 12.5px; }
+    ol li { margin: 4px 0; }
+    .texto { white-space: pre-line; font-size: 12.5px; }
+    /* Assinatura e data acompanham o conteúdo: quanto mais exames, mais descem. */
+    .fim { page-break-inside: avoid; margin-top: 26mm; }
+    .assin { width: 85mm; margin: 0 auto; border-top: 1px solid #111; text-align: center; padding-top: 4px; }
+    .data { text-align: center; font-weight: bold; margin-top: 12mm; font-size: 12px; }
+    .assin b { display: block; }
+    .assin span { font-size: 10px; color: #444; }
+    @media print { .barra { display: none !important; } }
+    @media screen { body { background: #ece6e9; } .folha { background: #fff; padding: 12mm 14mm; margin: 14px auto; box-shadow: 0 2px 12px rgba(0,0,0,.12); } }
+  </style>
+</head>
+<body>
+{% if tela %}
+<div class="barra">
+  <button onclick="window.print()" style="background:#5e2346">Imprimir</button>
+  <a href="{{ url_for('requisicao_pdf', req_id=req.id) }}" style="background:#198754">Baixar PDF</a>
+  <a href="{{ url_for('requisicao_editar', req_id=req.id) }}" style="background:#6c757d">Editar</a>
+  <a href="{{ url_for('cliente', id_cliente=req.id_cliente, animal=req.id_animal, secao='requisicoes') }}#historico" style="background:#6c757d">Voltar</a>
+</div>
+{% endif %}
+<div class="folha">
+  <div class="marca-dagua">{{ pata(230, -8) }}</div>
+  <div class="patinhas">{% for i in range(9) %}{{ pata(15) }}<span class="mini">{{ pata(8, 10) }}</span>{% endfor %}</div>
+  <div class="topo">
+    <div class="logo">{% if logo_src %}<img src="{{ logo_src }}" alt="">{% endif %}</div>
+    <div class="clin"><b>{{ req.veterinario or clinica.nome }}</b>Médica Veterinária{% if req.crmv %} · {{ req.crmv }}{% endif %}<br>
+      {% if clinica.endereco %}{{ clinica.endereco }}{% if clinica.cidade %}, {{ clinica.cidade }}{% endif %}<br>{% endif %}
+      {% if clinica.tel1 %}Fone {{ clinica.tel1 }}{% endif %}{% if clinica.email %} · {{ clinica.email }}{% endif %}</div>
+  </div>
+
+  <h1>{{ req.tipo_txt }}</h1>
+
+  <fieldset><legend>{{ pata(11) }} Paciente</legend>
+    <p><span class="esp"><b>Nome:</b> {{ A.get('nome_animal') or A.get('nome') or '' }}</span><span class="esp"><b>Espécie:</b> {{ A.get('especie','') }}</span>
+      <span class="esp"><b>Raça:</b> {{ A.get('raca','') }}</span><span class="esp"><b>Sexo:</b> {{ A.get('sexo','') }}</span>{% if A.get('idade') %}<span class="esp"><b>Idade:</b> {{ A.idade }}</span>{% endif %}</p>
+    <p><span class="esp"><b>Tutor(a):</b> {{ C.nome or '' }}</span>{% if C.celular %}<span class="esp"><b>Telefone:</b> {{ C.celular }}</span>{% endif %}</p>
+  </fieldset>
+
+  {% if req.destino %}<div class="para"><b>{{ 'Ao(À)' if req.tipo == 'encaminhamento' else 'Para' }}:</b> {{ req.destino }}</div>{% endif %}
+
+  <div class="corpo">
+    {% if req.tipo == 'requisicao' %}
+    <div class="tit">Solicito a realização do(s) seguinte(s) exame(s):</div>
+    <ol>{% for l in req.texto.splitlines() if l.strip() %}<li>{{ l.strip().lstrip('-•').strip() }}</li>{% endfor %}</ol>
+    {% else %}
+    <div class="texto">{{ req.texto }}</div>
+    {% endif %}
+  </div>
+
+  {% set d, mes, ano = data_ext %}
+  <div class="fim">
+    <div class="assin"><b>{{ req.veterinario }}</b><span>Médica Veterinária{% if req.crmv %} · {{ req.crmv }}{% endif %}</span></div>
+    <div class="data">{{ clinica.cidade or 'João Pessoa' }}, {{ d }} de {{ mes }} de {{ ano }}</div>
+  </div>
+</div>
+</body>
+</html>

@@ -135,6 +135,10 @@ def create_app():
     register_relatorios_routes(app)
 
     # Anestesia: calculadora de doses (biblioteca) e clínicas atendidas (anestesista volante).
+    from .requisicoes import register_requisicoes_routes
+    register_requisicoes_routes(app)
+    from .tecnicas_cirurgicas import register_tecnicas_routes
+    register_tecnicas_routes(app)
     from .doses import register_doses_routes
     from .clinicas_atendidas import register_clinicas_atendidas_routes
     register_doses_routes(app)

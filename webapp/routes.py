@@ -62,6 +62,7 @@ SECOES = [
     ("consultas",   "Consultas"),
     ("vacinas",     "Vacinas"),
     ("receituario", "Receituário"),
+    ("requisicoes", "Requisições"),
     ("exames",      "Exames"),
     ("cirurgias",   "Cirurgias"),
     ("pesagens",    "Pesagens"),
@@ -77,6 +78,8 @@ ACAO_DESTINO = {
     "internamento": ("internamento_novo", "a internação"),
     "consulta":    ("nova_consulta", "a consulta"),
     "receita":     ("nova_receita", "a receita"),
+    "requisicao":  ("nova_requisicao", "a requisição / encaminhamento"),
+    "laudo":       ("laudo_novo", "o laudo"),
     "orcamento":   ("novo_orcamento", "o orçamento"),
     "ticket":      ("novo_ticket", "o ticket"),
 }
@@ -242,6 +245,69 @@ def parse_receita_itens(texto):
             "instr": partes[2] if len(partes) > 2 else "",
         })
     return itens
+
+VIA_PADRAO = {"uso_oral": "USO ORAL", "uso_topico": "USO TÓPICO"}
+
+
+def blocos_receita(receita):
+    """Blocos por via de uso: [{"via": "USO OFTÁLMICO", "itens": [...]}, ...].
+
+    A via é livre: linhas "## TEXTO" dentro do texto da receita abrem um bloco novo.
+    Receitas antigas (sem "##") continuam: uso_oral → USO ORAL, uso_topico → USO TÓPICO."""
+    blocos = []
+    for campo in ("uso_oral", "uso_topico"):
+        atual = {"via": VIA_PADRAO[campo], "linhas": []}
+        for linha in (receita.get(campo) or "").splitlines():
+            t = linha.strip()
+            if not t:
+                continue
+            if t.startswith("##"):
+                if atual["linhas"]:
+                    blocos.append(atual)
+                atual = {"via": t.lstrip("#").strip().upper() or VIA_PADRAO[campo], "linhas": []}
+            else:
+                atual["linhas"].append(t)
+        if atual["linhas"]:
+            blocos.append(atual)
+    return [{"via": b["via"], "itens": parse_receita_itens("\n".join(b["linhas"]))} for b in blocos]
+
+
+def _receita_para_tela(receita):
+    receita["blocos"] = blocos_receita(receita)
+    receita["oral_itens"] = [i for b in receita["blocos"] for i in b["itens"]]  # compatibilidade
+    receita["topico_itens"] = []
+    return receita
+
+
+def _lembrar_mapa(mapa):
+    """Guarda o último registro MAPA usado para já vir preenchido na próxima receita especial."""
+    if not mapa:
+        return
+    try:
+        from .extras_comum import salvar_ajustes
+        salvar_ajustes("receita_especial", {"mapa": mapa})
+    except Exception:
+        log.exception("receita: falha ao guardar o MAPA")
+
+
+def _mapa_padrao():
+    try:
+        from .extras_comum import ajustes
+        return ajustes("receita_especial", {"mapa": ""})["mapa"]
+    except Exception:
+        return ""
+
+
+def _data_extenso(data_br):
+    meses = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
+             "outubro", "novembro", "dezembro"]
+    try:
+        d, m, a = [int(x) for x in (data_br or "").split("/")]
+        return d, meses[m - 1].capitalize(), a
+    except Exception:
+        hoje = date.today()
+        return hoje.day, meses[hoje.month - 1].capitalize(), hoje.year
+
 
 CONSULTA_FIELDS = [
     "consultation_date",
@@ -812,7 +878,7 @@ def register_routes(app):
         forma_pagamento = (request.form.get("forma_pagamento") or "").strip()
         try:
             anterior = (db.get_ticket(ticket_id) or {}).get("status", "")
-            db.atualizar_status_ticket(ticket_id, novo_status, forma_pagamento)
+            db.atualizar_status_ticket(ticket_id, novo_status, forma_pagamento, request.form.get("data_baixa"))
             flash("Status do ticket atualizado.", "success")
             from . import estoque_uso
             if novo_status == "cancelled" and anterior != "cancelled":
@@ -1019,8 +1085,8 @@ def register_routes(app):
                 registros = db.get_consultas_animal(id_cliente, id_animal)
             elif secao == "anexos":
                 pass   # anexos vêm de portal_db.listar_anexos (abaixo)
-            elif secao == "receituario":
-                # O receituário é renderizado a partir de `receitas_criadas`;
+            elif secao in ("receituario", "requisicoes"):
+                # Renderizados a partir de `receitas_criadas` / `requisicoes`;
                 # `registros` não é usado, então evitamos uma query inútil.
                 pass
             else:
@@ -1035,6 +1101,13 @@ def register_routes(app):
         receitas_criadas = []
         if secao == "receituario" and id_animal:
             receitas_criadas = db.get_receitas_animal(id_cliente, id_animal)
+        requisicoes = []
+        if secao == "requisicoes" and id_animal:
+            try:
+                from .requisicoes import do_pet
+                requisicoes = do_pet(id_cliente, id_animal)
+            except Exception:
+                log.exception("requisições indisponíveis")
         tickets_imp, tickets_novos = db.get_tickets_cliente(id_cliente)
         try:
             portal_cfg = portal_db.get_config_cliente(id_cliente)
@@ -1062,7 +1135,7 @@ def register_routes(app):
                                animais=animais, fotos_pets=fotos_pets,
                                secoes=SECOES, secao_ativa=secao,
                                id_animal_ativo=id_animal, registros=registros,
-                               receitas_criadas=receitas_criadas,
+                               receitas_criadas=receitas_criadas, requisicoes=requisicoes,
                                tickets_imp=tickets_imp, tickets_novos=tickets_novos,
                                orcamentos=db.get_orcamentos_cliente(id_cliente),
                                visitas=visitas)
@@ -1571,7 +1644,9 @@ def register_routes(app):
                 "uso_oral":    request.form.get("uso_oral", "").strip(),
                 "uso_topico":  request.form.get("uso_topico", "").strip(),
                 "observacao":  request.form.get("observacao", "").strip(),
+                "mapa":        request.form.get("mapa", "").strip()[:40],
             }
+            _lembrar_mapa(dados["mapa"])
             rid = db.salvar_receita(dados)
             dados["id"] = rid
             # Salvar como receita personalizada (modelo reutilizável)?
@@ -1590,7 +1665,7 @@ def register_routes(app):
                                animal=animal, id_cliente=id_cliente, id_animal=id_animal,
                                receitas_anteriores=receitas_anteriores,
                                receitas_personalizadas=receitas_personalizadas,
-                               medicamentos=db.get_medicamentos_recentes())
+                               medicamentos=db.get_medicamentos_recentes(), mapa_padrao=_mapa_padrao())
 
     @app.route("/receita/<receita_id>/editar", methods=["GET", "POST"])
     def editar_receita(receita_id):
@@ -1613,15 +1688,25 @@ def register_routes(app):
                 "uso_oral":    request.form.get("uso_oral", "").strip(),
                 "uso_topico":  request.form.get("uso_topico", "").strip(),
                 "observacao":  request.form.get("observacao", "").strip(),
+                "mapa":        request.form.get("mapa", "").strip()[:40],
             }
+            _lembrar_mapa(dados["mapa"])
             db.atualizar_receita(receita_id, dados)
             flash("Receita atualizada!", "success")
+            # A caixinha "Salvar como receita personalizada" também vale ao editar.
+            if request.form.get("salvar_template"):
+                nome_tpl = request.form.get("template_nome", "").strip()
+                try:
+                    db.salvar_receita_template(nome_tpl, dados)
+                    flash(f"Receita personalizada '{nome_tpl}' salva!", "success")
+                except Exception as exc:
+                    flash(f"Receita atualizada, mas não consegui salvar o modelo: {exc}", "warning")
             return redirect(url_for("ver_receita", receita_id=receita_id))
         return render_template("nova_receita.html", cliente=cliente_dados,
                                animal=animal, id_cliente=id_cliente, id_animal=id_animal,
-                               receitas_anteriores=None, receitas_personalizadas=None,
+                               receitas_anteriores=None, receitas_personalizadas=db.get_receita_templates(),
                                editando=True, receita=receita,
-                               medicamentos=db.get_medicamentos_recentes())
+                               medicamentos=db.get_medicamentos_recentes(), mapa_padrao=_mapa_padrao())
 
     @app.route("/receitas-personalizadas")
     def receitas_personalizadas():
@@ -1690,9 +1775,13 @@ def register_routes(app):
         if animal:
             animal = {**animal, "idade": _idade_curta(animal.get("nascimento")),
                       "peso": db.get_peso_atual(receita["id_cliente"], receita["id_animal"])}
-        receita["oral_itens"]   = parse_receita_itens(receita.get("uso_oral"))
-        receita["topico_itens"] = parse_receita_itens(receita.get("uso_topico"))
+        _receita_para_tela(receita)
         cliente = db.get_cliente(receita["id_cliente"])
+
+        if receita.get("tipo") == "especial":
+            return render_template("receita_especial.html", tela=True, **pdf_context(
+                receita=receita, cliente=cliente, animal=animal, clinica=config.CLINICA,
+                data_ext=_data_extenso(receita.get("data"))))
 
         if receita.get("tipo") != "especial":
             try:
@@ -1729,9 +1818,13 @@ def register_routes(app):
         if animal:
             animal = {**animal, "idade": _idade_curta(animal.get("nascimento")),
                       "peso": db.get_peso_atual(receita["id_cliente"], receita["id_animal"])}
-        receita["oral_itens"]   = parse_receita_itens(receita.get("uso_oral"))
-        receita["topico_itens"] = parse_receita_itens(receita.get("uso_topico"))
+        _receita_para_tela(receita)
         cliente = db.get_cliente(receita["id_cliente"])
+
+        if receita.get("tipo") == "especial":
+            return render_pdf_response("receita_especial.html", f"receita-controle-especial-{receita_id}.pdf",
+                                       **pdf_context(receita=receita, cliente=cliente, animal=animal,
+                                                     clinica=config.CLINICA, data_ext=_data_extenso(receita.get("data"))))
 
         if receita.get("tipo") != "especial":
             # Receituário Simples: preenche direto em cima do PDF de referência

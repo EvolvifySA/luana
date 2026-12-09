@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+{% set A = animal or {} %}
+{% set C = cliente or {} %}
+{% macro pata(tam=14, cor='currentColor', giro=-12) %}<svg width="{{ tam }}" height="{{ tam }}" viewBox="0 0 24 24" fill="{{ cor }}" style="transform:rotate({{ giro }}deg)" aria-hidden="true"><ellipse cx="5.2" cy="10.2" rx="2.1" ry="2.6" transform="rotate(-20 5.2 10.2)"/><ellipse cx="9.3" cy="5.6" rx="2.2" ry="2.8" transform="rotate(-8 9.3 5.6)"/><ellipse cx="14.7" cy="5.6" rx="2.2" ry="2.8" transform="rotate(8 14.7 5.6)"/><ellipse cx="18.8" cy="10.2" rx="2.1" ry="2.6" transform="rotate(20 18.8 10.2)"/><path d="M12 11.2c-3 0-6.3 4.4-6.3 7 0 1.8 1.3 2.8 3 2.8 1.4 0 2.2-.8 3.3-.8s1.9.8 3.3.8c1.7 0 3-1 3-2.8 0-2.6-3.3-7-6.3-7z"/></svg>{% endmacro %}
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Receituário de Controle Especial · {{ A.get('nome_animal') or A.get('nome') or '' }}</title>
+  <style>
+    @page { size: A4; margin: 10mm 12mm; }
+    :root { --vinho: #5e2346; --vinho-claro: #b78a9f; --pessego: #e6bfa3; --tinta: #1d1d1f; --linha: #5e234655; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: var(--tinta); line-height: 1.4; background: #fff; }
+    .barra { background: #f3eef1; padding: 10px 14px; display: flex; gap: 10px; flex-wrap: wrap; }
+    .barra a, .barra button { padding: 8px 18px; border: 0; border-radius: 6px; font-size: 13px; cursor: pointer; text-decoration: none; color: #fff; font-family: inherit; }
+    .folha { max-width: 186mm; margin: 0 auto; position: relative; }
+    .marca-dagua { position: absolute; right: -6mm; bottom: 46mm; color: var(--vinho); opacity: .05; pointer-events: none; }
+    .patinhas { display: flex; gap: 7px; align-items: center; color: var(--vinho-claro); margin-bottom: 4px; }
+    .patinhas .mini { color: var(--pessego); }
+    .topo { display: grid; grid-template-columns: 30mm 1fr 42mm; gap: 10px; align-items: center; }
+    .logo img { width: 31mm; height: auto; display: block; filter: drop-shadow(1.5px 3px 3px rgba(0,0,0,.45)); }
+    h1 { font-size: 16px; text-align: center; color: var(--vinho); letter-spacing: .03em; }
+    .vias { text-align: right; font-size: 10px; font-weight: bold; color: var(--vinho); line-height: 1.5; }
+    .faixa2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 8px; align-items: end; }
+    .emitente { border: 1.6px solid var(--tinta); border-radius: 3px; }
+    .emitente .t { font-weight: bold; text-align: center; padding: 3px; border-bottom: 1.6px solid var(--tinta); font-size: 11px; }
+    .emitente .c { text-align: center; padding: 4px 6px; font-size: 10.5px; line-height: 1.45; }
+    .assin { text-align: center; padding-bottom: 2px; }
+    .assin .espaco { height: 16mm; }
+    .assin .mapa { font-weight: bold; font-size: 11.5px; border-bottom: 1px solid var(--tinta); padding-bottom: 2px; }
+    .assin .rot { font-size: 9px; font-weight: bold; margin-top: 2px; }
+    fieldset { border: 1px solid var(--linha); border-radius: 8px; padding: 5px 10px 7px; margin-top: 9px; }
+    legend { padding: 0 6px; color: var(--vinho); font-weight: bold; font-size: 10.5px; display: flex; gap: 5px; align-items: center; }
+    fieldset p { margin: 1.5px 0; }
+    fieldset b { color: #333; }
+    .esp { display: inline-block; margin-right: 14px; }
+    .presc-tit { font-weight: bold; color: var(--vinho); margin: 12px 0 4px; font-size: 12px; }
+    .corpo { min-height: 78mm; padding: 0 6px; }
+    .via { text-align: center; text-decoration: underline; font-size: 12.5px; margin: 10px 0 8px; letter-spacing: .02em; }
+    .med { display: flex; align-items: baseline; gap: 6px; font-size: 12px; margin: 6px 0 2px; }
+    .med .nome { white-space: nowrap; }
+    .med .traco { flex: 1; border-bottom: 1px solid #777; transform: translateY(-3px); }
+    .med .qtd { white-space: nowrap; }
+    .instr { font-size: 11.5px; margin: 0 0 8px 14px; }
+    .obs { margin-top: 8px; font-size: 10.5px; }
+    .data { text-align: center; font-weight: bold; font-size: 12px; margin: 10px 0 8px; }
+    .data u { padding: 0 8px; }
+    .compra { border: 1.4px solid var(--tinta); display: grid; grid-template-columns: 1.25fr 1fr; padding: 8px 10px; gap: 14px; page-break-inside: avoid; }
+    .compra .t { font-weight: bold; font-size: 10.5px; border-bottom: 1px solid var(--tinta); padding-bottom: 2px; margin-bottom: 6px; }
+    .compra .l { font-size: 9.5px; font-weight: bold; margin: 5px 0; display: flex; gap: 4px; }
+    .compra .l span { flex: 1; border-bottom: 1px solid #555; }
+    .forn { display: flex; flex-direction: column; }
+    .forn .ass { margin-top: 18px; border-top: 1px solid var(--tinta); text-align: center; font-weight: bold; padding-top: 3px; font-size: 11px; }
+    .forn .dt { margin-top: 8px; font-size: 11px; }
+    @media print { .barra { display: none !important; } }
+    @media screen { body { background: #ece6e9; } .folha { background: #fff; padding: 10mm 12mm; margin: 14px auto; box-shadow: 0 2px 12px rgba(0,0,0,.12); } }
+  </style>
+</head>
+<body>
+{% if tela %}
+<div class="barra">
+  <button onclick="window.print()" style="background:#5e2346">Imprimir</button>
+  <a href="{{ url_for('receita_pdf', receita_id=receita.id) }}" style="background:#198754">Baixar PDF</a>
+  <a href="{{ url_for('editar_receita', receita_id=receita.id) }}" style="background:#6c757d">Editar</a>
+  <a href="{{ url_for('cliente', id_cliente=receita.id_cliente, animal=receita.id_animal, secao='receituario') }}" style="background:#6c757d">Voltar</a>
+</div>
+{% endif %}
+<div class="folha">
+  <div class="marca-dagua">{{ pata(260, 'currentColor', -8) }}</div>
+
+  <div class="patinhas">{% for i in range(9) %}{{ pata(15) }}<span class="mini">{{ pata(8, 'currentColor', 10) }}</span>{% endfor %}</div>
+
+  <div class="topo">
+    <div class="logo">{% if logo_src %}<img src="{{ logo_src }}" alt="">{% endif %}</div>
+    <h1>RECEITUÁRIO DE CONTROLE ESPECIAL</h1>
+    <div class="vias">1ª Via – FARMÁCIA<br>2ª Via – PACIENTE</div>
+  </div>
+
+  <div class="faixa2">
+    <div class="emitente">
+      <div class="t">IDENTIFICAÇÃO DO EMITENTE</div>
+      <div class="c">
+        {{ receita.veterinario or '' }}<br>
+        Médica Veterinária - {{ receita.crmv if (receita.crmv or '')[:4]|upper == 'CRMV' else 'CRMV ' ~ (receita.crmv or '') }}<br>
+        {% if clinica.endereco %}Localização: {{ clinica.endereco }}{% if clinica.cidade %}, {{ clinica.cidade }}{% endif %}<br>{% endif %}
+        {% if clinica.tel1 %}Fone {{ clinica.tel1 }}{% endif %}
+      </div>
+    </div>
+    <div class="assin">
+      <div class="espaco"></div>
+      <div class="mapa">{% if receita.mapa %}MAPA {{ receita.mapa }}{% else %}&nbsp;{% endif %}</div>
+      <div class="rot">Assinatura e carimbo do emitente</div>
+    </div>
+  </div>
+
+  <fieldset>
+    <legend>{{ pata(11) }} Responsável</legend>
+    <p><span class="esp"><b>Nome:</b> {{ C.nome or '' }}</span><span class="esp"><b>Telefone:</b> {{ C.celular or C.telefone or '' }}</span></p>
+    <p><span class="esp"><b>CPF:</b> {{ C.cpf or '' }}</span></p>
+    <p><span class="esp"><b>Endereço:</b> {{ C.endereco or '' }}{% if C.numero %} - Nº {{ C.numero }}{% endif %}</span>
+       {% if C.cep %}<span class="esp"><b>CEP:</b> {{ C.cep }}</span>{% endif %}{% if C.bairro %}<span class="esp"><b>Bairro:</b> {{ C.bairro }}</span>{% endif %}</p>
+    <p><span class="esp"><b>Cidade:</b> {{ C.cidade or '' }}{% if C.estado %} - {{ C.estado }}{% endif %}</span></p>
+  </fieldset>
+
+  <fieldset>
+    <legend>{{ pata(11) }} Animal</legend>
+    <p><span class="esp"><b>Nome:</b> {{ A.get('nome_animal') or A.get('nome') or '' }}</span><span class="esp"><b>Espécie:</b> {{ A.get('especie','') }}</span>
+       <span class="esp"><b>Raça:</b> {{ A.get('raca','') }}</span><span class="esp"><b>Sexo:</b> {{ A.get('sexo','') }}</span>
+       {% if A.get('pelagem') %}<span class="esp"><b>Pelagem:</b> {{ A.pelagem }}</span>{% endif %}</p>
+    <p>{% if A.get('nascimento') %}<span class="esp"><b>Data de nascimento:</b> {{ A.nascimento | data_br }}</span>{% endif %}
+       {% if A.get('idade') %}<span class="esp"><b>Idade:</b> {{ A.idade }}</span>{% endif %}</p>
+  </fieldset>
+
+  <div class="presc-tit">Prescrição:</div>
+  <div class="corpo">
+    {% for b in receita.blocos or [] %}
+    <div class="via">{{ b.via }}</div>
+    {% for m in b.itens %}
+    <div class="med"><span class="nome">{{ loop.index }}- {{ m.nome }}</span><span class="traco"></span><span class="qtd">{{ m.qtd }}</span></div>
+    {% if m.instr %}<div class="instr">{{ m.instr }}</div>{% endif %}
+    {% endfor %}
+    {% else %}
+    <p style="text-align:center;color:#999;margin:30px 0">Nenhum medicamento informado.</p>
+    {% endfor %}
+    {% if receita.observacao %}<div class="obs"><b>Observações:</b> {{ receita.observacao }}</div>{% endif %}
+  </div>
+
+  {% set d, mes, ano = data_ext %}
+  <div class="data">{{ clinica.cidade or 'João Pessoa' }} <u>{{ d }}</u> de <u>{{ mes }}</u> de <u>{{ ano }}</u></div>
+
+  <div class="compra">
+    <div>
+      <div class="t">IDENTIFICAÇÃO DO COMPRADOR</div>
+      <div class="l">Nome:<span></span></div>
+      <div class="l">Ident.:<span></span>Org. Emissor:<span style="flex:.5"></span></div>
+      <div class="l">End.:<span></span></div>
+      <div class="l">Cidade:<span></span>UF:<span style="flex:.3"></span></div>
+      <div class="l">Fone:<span></span></div>
+    </div>
+    <div class="forn">
+      <div class="t">IDENTIFICAÇÃO DO FORNECEDOR</div>
+      <div class="ass">Assinatura do farmacêutico</div>
+      <div class="dt">DATA ____/____/______</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

@@ -439,7 +439,7 @@
     <div class="card-body">
       <form method="post" action="{{ url_for('cirurgia_descricao', caso_id=c.id) }}">
         <div class="row g-2">
-          <div class="col-12"><label class="form-label">Técnica cirúrgica</label><textarea name="tecnica" class="form-control" rows="4" maxlength="6000" placeholder="Acesso, passo a passo, síntese (planos e padrões de sutura)…">{{ c.tecnica }}</textarea></div>
+          <div class="col-12">{% set valor_tecnica = c.tecnica %}{% set tec_sufixo = 'V' %}{% include "_tecnica_campo.html" %}</div>
           <div class="col-md-6"><label class="form-label">Achados</label><textarea name="achados" class="form-control" rows="3" maxlength="3000">{{ c.achados }}</textarea></div>
           <div class="col-md-6"><label class="form-label">Intercorrências / complicações <span class="text-muted fw-normal">(vazio = sem intercorrências)</span></label><textarea name="intercorrencias" class="form-control" rows="3" maxlength="3000" placeholder="ex.: hemorragia controlada com ligadura; bradicardia tratada com atropina">{{ c.intercorrencias }}</textarea></div>
           <div class="col-md-4 d-flex align-items-center"><div class="form-check"><input class="form-check-input" type="checkbox" name="histopato" value="1" id="histo" {{ 'checked' if c.histopato }}>

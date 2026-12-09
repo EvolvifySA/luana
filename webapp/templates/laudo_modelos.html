@@ -4,6 +4,17 @@
 {% block topbar_sub %}Textos prontos que a clínica salvou a partir de um laudo{% endblock %}
 
 {% block content %}
+<form method="post" action="{{ url_for('laudo_cabecalho') }}" class="card mb-3">
+  <div class="card-header"><i class="bi bi-card-heading me-2 text-azul"></i>Cabeçalho dos laudos</div>
+  <div class="card-body row g-2 align-items-end">
+    <div class="col-md-5"><label class="form-label small">Nome no topo do laudo</label>
+      <input name="titulo" class="form-control form-control-sm" value="{{ cab.titulo }}" placeholder="{{ clinica.nome }}"></div>
+    <div class="col-md-5"><label class="form-label small">Linha de contato</label>
+      <input name="linha" class="form-control form-control-sm" value="{{ cab.linha }}" placeholder="e-mail / @instagram"></div>
+    <div class="col-md-2"><button class="btn btn-sm btn-primary w-100">Salvar</button></div>
+    <div class="col-12 small text-muted">Ex.: "LF- Diagnóstico Veterinário" e "info.luanafeitosa@gmail.com / @luanafeitosavet". Em branco = nome e e-mail da clínica.</div>
+  </div>
+</form>
 <div class="card mb-3">
   <div class="card-body small text-muted">
     <i class="bi bi-info-circle me-1"></i>Para criar um modelo: abra um laudo em edição, preencha os textos do jeito que você costuma escrever e use

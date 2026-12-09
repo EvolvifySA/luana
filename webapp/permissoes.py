@@ -87,7 +87,7 @@ ENDPOINTS_AREA = {
         "receitas_personalizadas", "nova_receita_personalizada",
         "editar_receita_personalizada", "apagar_receita_personalizada",
         "novo_ticket", "ver_ticket", "editar_ticket", "ticket_pdf", "ticket_status", "apagar_ticket",
-        "novo_orcamento",
+        "novo_orcamento", "nova_requisicao",
     },
     "financeiro": {"financeiro", "assistente_tela", "assistente_perguntar"},
     "ajustes": {"config_aparencia", "config_portal", "config_portal_teste_email", "meu_plano", "plano_ver",
@@ -103,6 +103,7 @@ PREFIXOS_AREA = [
     ("doses", "cirurgia"),           # calculadora de doses (webapp/doses.py)
     ("clinicas_atendidas", "cirurgia"),
     ("laudo", "atendimento"),        # laudo de exame (webapp/laudos_routes.py)
+    ("requisicao", "atendimento"),   # requisição e encaminhamento (webapp/requisicoes.py)
     ("estoque", "estoque"),
     ("hotel", "hotel"),
     ("petshop_", "petshop"),

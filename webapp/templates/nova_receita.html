@@ -61,12 +61,17 @@
       <div class="row g-3 mb-3">
         <div class="col-md-5">
           <label class="form-label fw-semibold">Tipo de Receituário</label>
-          <select name="tipo" class="form-select">
+          <select name="tipo" class="form-select" id="selTipo">
             <option value="simples">Receituário Simples</option>
             <option value="especial">Receituário de Controle Especial</option>
+            {% if receitas_personalizadas %}
+            <optgroup label="Receitas salvas">
+              {% for t in receitas_personalizadas %}<option value="tpl:{{ loop.index0 }}">★ {{ t.nome }}</option>{% endfor %}
+            </optgroup>
+            {% endif %}
           </select>
           <div class="form-text">
-            Controle especial = medicamentos controlados (3 vias).
+            Controle especial = medicamentos controlados (1ª via farmácia, 2ª via paciente). Receita salva = preenche tudo.
           </div>
         </div>
         <div class="col-md-4">
@@ -80,26 +85,18 @@
       </div>
 
       <div class="mb-3">
-        <label class="form-label fw-semibold">
-          <i class="bi bi-capsule me-1"></i>Uso Oral
-        </label>
-        <div id="oralRows"></div>
-        <button type="button" class="btn btn-sm btn-outline-primary" onclick="addMed('oralRows')">
-          <i class="bi bi-plus"></i> Adicionar medicamento
+        <div id="blocosVia"></div>
+        <button type="button" class="btn btn-sm btn-outline-success" onclick="addBloco('USO TÓPICO')">
+          <i class="bi bi-plus-circle"></i> Adicionar outra via de uso
         </button>
+        <div class="form-text">Escreva a via como quiser: uso oral, oftálmico, tópico, otológico, intranasal…</div>
         <textarea name="uso_oral" id="uso_oral" class="d-none"></textarea>
-      </div>
-
-      <div class="mb-3">
-        <label class="form-label fw-semibold">
-          <i class="bi bi-droplet me-1"></i>Uso Tópico
-        </label>
-        <div id="topicoRows"></div>
-        <button type="button" class="btn btn-sm btn-outline-primary" onclick="addMed('topicoRows')">
-          <i class="bi bi-plus"></i> Adicionar medicamento
-        </button>
         <textarea name="uso_topico" id="uso_topico" class="d-none"></textarea>
       </div>
+      <datalist id="listaVias">
+        <option value="USO ORAL"><option value="USO TÓPICO"><option value="USO OFTÁLMICO"><option value="USO OTOLÓGICO">
+        <option value="USO INTRANASAL"><option value="USO RETAL"><option value="USO INJETÁVEL"><option value="USO VAGINAL">
+      </datalist>
 
       <div class="mb-3">
         <label class="form-label">Observações / Orientações gerais</label>
@@ -110,6 +107,12 @@
         <div class="col-md-4">
           <label class="form-label">Data</label>
           <input type="text" name="data" class="form-control" id="dataReceita" placeholder="DD/MM/AAAA">
+        </div>
+        <div class="col-md-5" id="boxMapa">
+          <label class="form-label">Registro MAPA <span class="text-muted fw-normal">(receita especial)</span></label>
+          <input type="text" name="mapa" class="form-control" id="campoMapa" maxlength="40" placeholder="ex.: MV01045332026"
+                 value="{{ (receita.mapa if editando and receita and receita.mapa else mapa_padrao) or '' }}">
+          <div class="form-text">Sai embaixo da assinatura. Fica guardado para as próximas.</div>
         </div>
       </div>
 
@@ -204,9 +207,42 @@ function carregarMeds(containerId, texto) {
   if (!c.children.length) addMed(containerId);
 }
 
-// Começa com um bloco em branco em cada seção
-addMed('oralRows');
-addMed('topicoRows');
+// ── Blocos por via (a via é texto livre) ──
+let _nBloco = 0;
+function addBloco(via, texto) {
+  const id = 'medsBloco' + (++_nBloco);
+  const b = document.createElement('div');
+  b.className = 'bloco-via border rounded-3 p-2 mb-2';
+  b.innerHTML =
+    '<div class="d-flex gap-2 align-items-center mb-2">' +
+      '<i class="bi bi-capsule text-primary"></i>' +
+      '<input type="text" class="form-control form-control-sm fw-semibold via-nome" list="listaVias" style="max-width:260px" placeholder="USO ORAL">' +
+      '<button type="button" class="btn btn-sm btn-outline-danger ms-auto" title="Remover esta via" onclick="this.closest(\'.bloco-via\').remove()"><i class="bi bi-x-lg"></i></button>' +
+    '</div>' +
+    '<div class="meds" id="' + id + '"></div>' +
+    '<button type="button" class="btn btn-sm btn-outline-primary" onclick="addMed(\'' + id + '\')"><i class="bi bi-plus"></i> Adicionar medicamento</button>';
+  b.querySelector('.via-nome').value = via || 'USO ORAL';
+  document.getElementById('blocosVia').appendChild(b);
+  if (texto) carregarMeds(id, texto); else addMed(id);
+  return b;
+}
+
+// Texto salvo → blocos ("## USO OFTÁLMICO" abre bloco novo; receitas antigas: oral/tópico)
+function carregarBlocos(usoOral, usoTopico) {
+  document.getElementById('blocosVia').innerHTML = '';
+  [[usoOral, 'USO ORAL'], [usoTopico, 'USO TÓPICO']].forEach(function (par) {
+    let via = par[1], linhas = [];
+    (par[0] || '').split('\n').forEach(function (l) {
+      const t = l.trim(); if (!t) return;
+      if (t.indexOf('##') === 0) { if (linhas.length) addBloco(via, linhas.join('\n')); via = t.replace(/^#+/, '').trim() || par[1]; linhas = []; }
+      else linhas.push(t);
+    });
+    if (linhas.length) addBloco(via, linhas.join('\n'));
+  });
+  if (!document.querySelector('.bloco-via')) addBloco('USO ORAL');
+}
+
+addBloco('USO ORAL');
 
 {% if editando and receita %}
 // Modo edição: preenche o formulário com a receita já existente
@@ -216,8 +252,18 @@ preencherReceita({{ receita | tojson }});
 
 // Ao enviar, joga os blocos nos campos ocultos que o servidor lê
 document.getElementById('receitaForm').addEventListener('submit', function () {
-  document.getElementById('uso_oral').value   = compilarMeds('oralRows');
-  document.getElementById('uso_topico').value = compilarMeds('topicoRows');
+  // Tudo vai em uso_oral, cada bloco com o cabeçalho "## VIA".
+  const partes = [];
+  document.querySelectorAll('.bloco-via').forEach(function (b) {
+    const meds = compilarMeds(b.querySelector('.meds').id);
+    if (!meds) return;
+    partes.push('## ' + (b.querySelector('.via-nome').value.trim() || 'USO ORAL').toUpperCase());
+    partes.push(meds);
+  });
+  document.getElementById('uso_oral').value = partes.join('\n');
+  document.getElementById('uso_topico').value = '';
+  const sel = document.getElementById('selTipo');
+  if (sel.value.indexOf('tpl:') === 0) sel.value = 'simples';   // modelo escolhido: grava o tipo dele
 });
 
 // Preenche a receita inteira a partir de um objeto salvo
@@ -227,8 +273,7 @@ function preencherReceita(r) {
   if (r.tipo) { f.tipo.value = (r.tipo === 'especial' || r.tipo === 'special') ? 'especial' : 'simples'; }
   if (r.veterinario) f.veterinario.value = r.veterinario;
   if (r.crmv)        f.crmv.value = r.crmv;
-  carregarMeds('oralRows',   r.uso_oral || '');
-  carregarMeds('topicoRows', r.uso_topico || '');
+  carregarBlocos(r.uso_oral || '', r.uso_topico || '');
   f.observacao.value = r.observacao || '';
 }
 
@@ -242,8 +287,24 @@ if (selReusar) {
   });
 }
 
+// Registro MAPA só aparece no controle especial.
+(function () {
+  const sel = document.getElementById('selTipo'), box = document.getElementById('boxMapa');
+  function ver() { box.style.display = sel.value === 'especial' ? '' : 'none'; }
+  sel.addEventListener('change', ver); ver();
+})();
+
 // ── Usar receita personalizada (modelo salvo, qualquer cliente) ──
 const RECEITAS_TPL = {{ (receitas_personalizadas or []) | tojson }};
+// Escolher uma "Receita salva" no Tipo de receituário preenche a receita inteira.
+document.getElementById('selTipo').addEventListener('change', function () {
+  if (this.value.indexOf('tpl:') !== 0) return;
+  const t = RECEITAS_TPL[parseInt(this.value.slice(4), 10)];
+  if (!t) return;
+  if (document.querySelector('.bloco-via .med-nome') && [].some.call(document.querySelectorAll('.med-nome'), function (i) { return i.value.trim(); })
+      && !confirm('Trocar o que já está preenchido pela receita salva "' + t.nome + '"?')) { this.value = 'simples'; return; }
+  preencherReceita(t);
+});
 const selTpl = document.getElementById('usarTemplate');
 if (selTpl) {
   selTpl.addEventListener('change', function () {

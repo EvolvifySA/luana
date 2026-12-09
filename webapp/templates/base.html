@@ -329,6 +329,7 @@
           {% endif %}
           {% if pode('cirurgia') %}
           <li><a class="dropdown-item {% if (ep or '').startswith('cirurgia') %}active{% endif %}" href="{{ url_for('cirurgia_painel') if mod.cirurgia else url_for('plano_upgrade', modulo='cirurgia') }}"><i class="bi bi-scissors"></i>Bloco cirúrgico{% if not mod.cirurgia %} <i class="bi bi-lock-fill trava"></i>{% endif %}</a></li>
+          {% if mod.cirurgia %}<li><a class="dropdown-item {% if ep == 'cirurgia_tecnicas' %}active{% endif %}" href="{{ url_for('cirurgia_tecnicas') }}"><i class="bi bi-journal-bookmark"></i>Técnicas cirúrgicas</a></li>{% endif %}
           <li><a class="dropdown-item {% if (ep or '').startswith('anestesia') %}active{% endif %}" href="{{ url_for('anestesia_painel') if mod.cirurgia else url_for('plano_upgrade', modulo='cirurgia') }}"><i class="bi bi-clipboard2-pulse"></i>Ficha anestésica{% if not mod.cirurgia %} <i class="bi bi-lock-fill trava"></i>{% endif %}</a></li>
           {% if mod.cirurgia %}
           <li><a class="dropdown-item {% if (ep or '').startswith('doses') %}active{% endif %}" href="{{ url_for('doses') }}"><i class="bi bi-calculator"></i>Calculadora de doses</a></li>
@@ -340,9 +341,12 @@
           <li><a class="dropdown-item {% if ep=='atendimento' and acao in (none,'','ticket') %}active{% endif %}" href="{{ url_for('atendimento', acao='ticket') }}"><i class="bi bi-receipt"></i>Emitir ticket</a></li>
           <li><a class="dropdown-item {% if ep=='atendimento' and acao=='consulta' %}active{% endif %}" href="{{ url_for('atendimento', acao='consulta') if mod.clinica else url_for('plano_upgrade', modulo='clinica') }}"><i class="bi bi-clipboard2-pulse"></i>Emitir consulta{% if not mod.clinica %} <i class="bi bi-lock-fill trava"></i>{% endif %}</a></li>
           <li><a class="dropdown-item {% if ep=='atendimento' and acao=='receita' %}active{% endif %}" href="{{ url_for('atendimento', acao='receita') if mod.clinica else url_for('plano_upgrade', modulo='clinica') }}"><i class="bi bi-capsule"></i>Emitir receita{% if not mod.clinica %} <i class="bi bi-lock-fill trava"></i>{% endif %}</a></li>
+          <li><a class="dropdown-item {% if ep=='atendimento' and acao=='requisicao' %}active{% endif %}" href="{{ url_for('atendimento', acao='requisicao') if mod.clinica else url_for('plano_upgrade', modulo='clinica') }}"><i class="bi bi-send"></i>Requisição e encaminhamento{% if not mod.clinica %} <i class="bi bi-lock-fill trava"></i>{% endif %}</a></li>
+          <li><a class="dropdown-item {% if (ep=='atendimento' and acao=='laudo') or (ep or '').startswith('laudo_') and ep != 'laudo_modelos' %}active{% endif %}" href="{{ url_for('atendimento', acao='laudo') if mod.clinica else url_for('plano_upgrade', modulo='clinica') }}"><i class="bi bi-file-earmark-medical"></i>Emitir laudo{% if not mod.clinica %} <i class="bi bi-lock-fill trava"></i>{% endif %}</a></li>
           <li><a class="dropdown-item {% if ep=='atendimento' and acao=='orcamento' %}active{% endif %}" href="{{ url_for('atendimento', acao='orcamento') }}"><i class="bi bi-file-earmark-text"></i>Registrar orçamento</a></li>
           <li><hr class="dropdown-divider"></li>
           <li><a class="dropdown-item {% if ep=='receitas_personalizadas' %}active{% endif %}" href="{{ url_for('receitas_personalizadas') if mod.clinica else url_for('plano_upgrade', modulo='clinica') }}"><i class="bi bi-star"></i>Receitas personalizadas{% if not mod.clinica %} <i class="bi bi-lock-fill trava"></i>{% endif %}</a></li>
+          {% if mod.clinica %}<li><a class="dropdown-item {% if ep=='laudo_modelos' %}active{% endif %}" href="{{ url_for('laudo_modelos') }}"><i class="bi bi-file-earmark-ruled"></i>Modelos e cabeçalho de laudo</a></li>{% endif %}
           {% endif %}
         </ul>
       </li>

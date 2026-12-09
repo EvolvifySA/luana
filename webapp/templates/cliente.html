@@ -160,6 +160,7 @@
                         {% if mod.clinica %}
                         <li><a class="dropdown-item" href="{{ url_for('nova_consulta', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-clipboard2-pulse me-2"></i>Consulta</a></li>
                         <li><a class="dropdown-item" href="{{ url_for('nova_receita', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-capsule me-2"></i>Receita</a></li>
+                        <li><a class="dropdown-item" href="{{ url_for('nova_requisicao', id_cliente=id_cliente, id_animal=aid) }}"><i class="bi bi-send me-2"></i>Requisição / encaminhamento</a></li>
                         {% else %}
                         <li><a class="dropdown-item text-muted" href="{{ url_for('plano_upgrade', modulo='clinica') }}"><i class="bi bi-lock-fill me-2"></i>Consulta e receita</a></li>
                         {% endif %}
@@ -531,7 +532,31 @@
 </div>
 {% endif %}
 
-{% if secao_ativa and id_animal_ativo and secao_ativa not in ('receituario', 'anexos') %}
+{% if secao_ativa == 'requisicoes' and id_animal_ativo %}
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-send me-2 text-azul"></i>Requisições e encaminhamentos</span>
+    <a href="{{ url_for('nova_requisicao', id_cliente=id_cliente, id_animal=id_animal_ativo) }}" class="btn btn-sm btn-success"><i class="bi bi-plus me-1"></i>Emitir requisição / encaminhamento</a>
+  </div>
+  <div class="card-body p-0">
+    {% if requisicoes %}
+    <div class="table-responsive"><table class="table mb-0 align-middle">
+      <thead><tr><th>Data</th><th>Tipo</th><th>Para</th><th>Conteúdo</th><th></th></tr></thead>
+      <tbody>{% for r in requisicoes %}<tr>
+        <td>{{ r.data }}</td><td><span class="pill {{ 'pill-blue' if r.tipo == 'requisicao' else 'pill-soft' }}">{{ r.tipo_txt }}</span></td>
+        <td class="small">{{ r.destino or '—' }}</td><td class="small text-muted">{{ r.texto|replace('\n', ' · ')|truncate(90) }}</td>
+        <td class="text-nowrap text-end">
+          <a href="{{ url_for('requisicao_ver', req_id=r.id) }}" target="_blank" class="btn btn-xs btn-light-soft"><i class="bi bi-printer"></i></a>
+          <a href="{{ url_for('requisicao_editar', req_id=r.id) }}" class="btn btn-xs btn-light-soft"><i class="bi bi-pencil"></i></a>
+          <form method="post" action="{{ url_for('requisicao_apagar', req_id=r.id) }}" class="d-inline" onsubmit="return confirm('Apagar?')"><button class="btn btn-xs btn-outline-danger"><i class="bi bi-trash"></i></button></form>
+        </td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<div class="empty-state"><i class="bi bi-send"></i>Nenhuma requisição ou encaminhamento para este pet.</div>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% if secao_ativa and id_animal_ativo and secao_ativa not in ('receituario', 'anexos', 'requisicoes') %}
 {% set secao_label = dict(secoes).get(secao_ativa, secao_ativa) %}
 {% set cols_ignorar = ('id','id_cliente','id_animal','nome_cliente','nome_animal','caminho_pdf','url_pdf') %}
 <div class="card">

@@ -52,12 +52,12 @@ def _get(chave, padrao=""):
 # Fuso horário da clínica (padrão Brasília). Vale para o Python (date.today(), datetime.now())
 # e para a sessão do banco. Na VPS o sistema roda em UTC, então isto é necessário.
 FUSO = _get("FUSO", "America/Sao_Paulo")
-os.environ["TZ"] = FUSO
-try:
-    import time as _time
-    _time.tzset()          # Linux/VPS; no Windows não existe e o relógio já é o local
-except AttributeError:
-    pass
+import time as _time
+if hasattr(_time, "tzset"):
+    # Linux/VPS. No Windows não: lá o relógio já é o local e um TZ="America/..." faz o
+    # Windows achar que está em UTC (o "hoje" virava o dia seguinte depois das 21h).
+    os.environ["TZ"] = FUSO
+    _time.tzset()
 
 
 # ─── NuvemVet (scrapers) ──────────────────────────────────────

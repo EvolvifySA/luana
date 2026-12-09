@@ -28,3 +28,7 @@ ENV/
 .DS_Store
 Thumbs.db
 desktop.ini
+# Documentos reais de clientes usados como modelo (nunca subir)
+/Laudo *.pdf
+/Receita_de_controle_especial*.pdf
+/Receituario_veterinario*.pdf

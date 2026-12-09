@@ -22,15 +22,15 @@ log = logging.getLogger(__name__)
 # formato: "" texto · "brl" dinheiro · "n" número · "d" data
 R = [
     # ── Financeiro ──
-    ("faturamento_dia", "Financeiro", "Faturamento por dia", "Tickets pagos e vendas da loja, dia a dia.", True, None,
+    ("faturamento_dia", "Financeiro", "Recebido por dia", "Tickets pagos (pela data da baixa) e vendas da loja, dia a dia.", True, None,
      """select d::date as dia,
-               coalesce((select sum(net_total) from public.tickets t where t.status='paid' and coalesce(t.record_type,'ticket')<>'budget' and t.ticket_date=d::date),0) as tickets,
+               coalesce((select sum(net_total) from public.tickets t where t.status='paid' and coalesce(t.record_type,'ticket')<>'budget' and coalesce(t.paid_at, t.ticket_date)=d::date),0) as tickets,
                coalesce((select sum(total) from public.petshop_sales s where s.status='paga' and s.sold_at::date=d::date),0) as loja
           from generate_series(%(ini)s::date, %(fim)s::date, interval '1 day') d order by 1""",
      [("dia", "Dia", "d"), ("tickets", "Tickets", "brl"), ("loja", "Loja", "brl")]),
     ("formas_pagamento", "Financeiro", "Recebido por forma de pagamento", "Pix, dinheiro, cartão… no período.", True, None,
      """select coalesce(forma, 'Não informado') as forma, sum(v) as total, count(*) as qtd from (
-          select payment_method forma, net_total v from public.tickets where status='paid' and coalesce(record_type,'ticket')<>'budget' and ticket_date between %(ini)s and %(fim)s
+          select payment_method forma, net_total v from public.tickets where status='paid' and coalesce(record_type,'ticket')<>'budget' and coalesce(paid_at, ticket_date) between %(ini)s and %(fim)s
           union all select payment_method, total from public.petshop_sales where status='paga' and sold_at::date between %(ini)s and %(fim)s) x
         group by 1 order by 2 desc""",
      [("forma", "Forma", ""), ("qtd", "Lançamentos", "n"), ("total", "Total", "brl")]),
@@ -60,7 +60,7 @@ R = [
      [("data", "Cadastro", "d"), ("cliente", "Cliente", ""), ("telefone", "Telefone", ""), ("email", "E-mail", ""), ("pets", "Pets", "n")]),
     ("top_clientes", "Clientes", "Clientes que mais compram", "Soma de tickets pagos e compras na loja no período.", True, None,
      """select c.name as cliente, sum(x.v) as total, count(*) as compras from (
-          select client_id, net_total v from public.tickets where status='paid' and coalesce(record_type,'ticket')<>'budget' and ticket_date between %(ini)s and %(fim)s
+          select client_id, net_total v from public.tickets where status='paid' and coalesce(record_type,'ticket')<>'budget' and coalesce(paid_at, ticket_date) between %(ini)s and %(fim)s
           union all select client_id, total from public.petshop_sales where status='paga' and sold_at::date between %(ini)s and %(fim)s) x
           join public.clients c on c.id = x.client_id group by c.name order by 2 desc limit 50""",
      [("cliente", "Cliente", ""), ("compras", "Compras", "n"), ("total", "Total", "brl")]),
@@ -201,6 +201,7 @@ def periodo():
 
 def rodar(rel, ini, fim):
     try:
+        db._init_data_baixa()      # relatórios do financeiro usam a data da baixa
         with db._pg_conn() as conn:
             with conn.cursor() as cur:
                 cur.execute("set local statement_timeout = 20000")

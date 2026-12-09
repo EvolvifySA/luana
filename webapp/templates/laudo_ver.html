@@ -46,14 +46,30 @@
   <a href="{{ url_for('laudo_pdf', exam_id=exame.id, ver=1) }}" target="_blank" class="btn btn-sm btn-light-soft"><i class="bi bi-printer me-1"></i>Imprimir</a>
   <a href="{{ url_for('laudo_pdf', exam_id=exame.id, baixar=1) }}" class="btn btn-sm btn-light-soft"><i class="bi bi-file-earmark-pdf me-1 text-danger"></i>Baixar PDF</a>
   {% if laudo.liberado %}
-  <form method="post" action="{{ url_for('laudo_status', exam_id=exame.id) }}" class="m-0" onsubmit="return confirm('Voltar para rascunho? O laudo sai do portal do tutor até ser liberado de novo.')">
-    <input type="hidden" name="status" value="rascunho"><button class="btn btn-sm btn-light-soft"><i class="bi bi-arrow-counterclockwise me-1"></i>Voltar para rascunho</button></form>
+  <form method="post" action="{{ url_for('laudo_no_portal', exam_id=exame.id) }}" class="m-0">
+    <input type="hidden" name="mostrar" value="{{ '0' if laudo.no_portal else '1' }}">
+    <button class="btn btn-sm {{ 'btn-light-soft' if laudo.no_portal else 'btn-outline-success' }}"><i class="bi {{ 'bi-eye-slash' if laudo.no_portal else 'bi-phone' }} me-1"></i>{{ 'Tirar do portal do tutor' if laudo.no_portal else 'Liberar para o tutor' }}</button></form>
+  <form method="post" action="{{ url_for('laudo_status', exam_id=exame.id) }}" class="m-0" onsubmit="return confirm('Voltar para rascunho para editar? Se estiver no portal do tutor, sai de lá.')">
+    <input type="hidden" name="status" value="rascunho"><button class="btn btn-sm btn-light-soft"><i class="bi bi-pencil me-1"></i>Editar</button></form>
   {% else %}
   <a href="{{ url_for('laudo_editar', exam_id=exame.id) }}" class="btn btn-sm btn-primary"><i class="bi bi-pencil me-1"></i>Editar</a>
-  <form method="post" action="{{ url_for('laudo_status', exam_id=exame.id) }}" class="m-0" onsubmit="return confirm('Liberar o laudo? Ele passa a aparecer no portal do tutor (se a seção Exames estiver liberada).')">
-    <input type="hidden" name="status" value="liberado"><button class="btn btn-sm btn-success"><i class="bi bi-check2-circle me-1"></i>Liberar</button></form>
+  <form method="post" action="{{ url_for('laudo_status', exam_id=exame.id) }}" class="m-0">
+    <input type="hidden" name="status" value="liberado"><button class="btn btn-sm btn-success"><i class="bi bi-check2-circle me-1"></i>Finalizar</button></form>
   {% endif %}
 </div>
+
+{% if laudo.liberado and not laudo.no_portal and request.args.get('perguntar') %}
+<div class="card mb-3 border-success">
+  <div class="card-body d-flex flex-wrap align-items-center gap-2">
+    <i class="bi bi-phone fs-4 text-success"></i>
+    <div class="flex-grow-1"><b>Laudo pronto.</b> Quer liberar para o tutor ver no portal?
+      <div class="small text-muted">Se preferir, libere depois por aqui mesmo. Até lá, só a clínica vê.</div></div>
+    <form method="post" action="{{ url_for('laudo_no_portal', exam_id=exame.id) }}" class="m-0"><input type="hidden" name="mostrar" value="1">
+      <button class="btn btn-sm btn-success"><i class="bi bi-check2 me-1"></i>Sim, liberar</button></form>
+    <a href="{{ url_for('laudo_ver', exam_id=exame.id) }}" class="btn btn-sm btn-light-soft">Agora não</a>
+  </div>
+</div>
+{% endif %}
 
 <div class="row g-3">
   <div class="col-lg-8">
@@ -179,8 +195,9 @@
       <div class="card-body small text-muted">
         {% if laudo.criado_por %}<div>Criado por {{ laudo.criado_por }}</div>{% endif %}
         {% if laudo.atualizado_em %}<div>Última alteração {{ laudo.atualizado_em }}{% if laudo.atualizado_por %} por {{ laudo.atualizado_por }}{% endif %}</div>{% endif %}
-        {% if laudo.liberado %}<div>Liberado {{ laudo.liberado_em }}{% if laudo.liberado_por %} por {{ laudo.liberado_por }}{% endif %}: aparece no portal do tutor se a seção Exames estiver liberada.</div>
-        {% else %}<div>Rascunho: o tutor ainda não vê.</div>{% endif %}
+        {% if laudo.liberado %}<div>Finalizado {{ laudo.liberado_em }}{% if laudo.liberado_por %} por {{ laudo.liberado_por }}{% endif %}.</div>
+        <div>{% if laudo.no_portal %}<i class="bi bi-phone text-success"></i> Liberado para o tutor no portal (se a seção Exames estiver ligada).{% else %}<i class="bi bi-eye-slash"></i> O tutor não vê: só a clínica.{% endif %}</div>
+        {% else %}<div>Rascunho: o tutor não vê.</div>{% endif %}
         {% if not laudo.liberado %}
         <form method="post" action="{{ url_for('laudo_apagar', exam_id=exame.id) }}" class="mt-2" onsubmit="return confirm('Apagar o laudo? O exame continua no histórico do pet.')">
           <button class="btn btn-xs btn-light-soft text-danger"><i class="bi bi-trash me-1"></i>Apagar laudo</button></form>

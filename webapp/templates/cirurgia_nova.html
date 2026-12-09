@@ -72,6 +72,7 @@
           <label class="form-check-label" for="urg"><i class="bi bi-lightning-fill text-danger me-1"></i>Urgência / emergência</label></div></div>
       <div class="col-12"><label class="form-label">Detalhes <span class="text-muted fw-normal">(indicação, lado, região…)</span></label>
         <textarea name="detalhes" class="form-control" rows="2" maxlength="2000" placeholder="ex.: nódulo de 2 cm em M4 direita; piometra aberta">{{ form.detalhes or '' }}</textarea></div>
+      <div class="col-12">{% set valor_tecnica = form.tecnica %}{% set tec_sufixo = 'N' %}{% include "_tecnica_campo.html" %}</div>
     </div>
 
     <div class="sec-label">Agenda e orçamento</div>

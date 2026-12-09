@@ -120,9 +120,9 @@ def register_laudos_routes(app):
                 exam_id = L.criar_exame(id_cliente, id_animal, modelo, request.form, _usuario())
                 if request.form.get("acao") == "liberar":
                     L.mudar_status(exam_id, "liberado", _usuario())
-                    flash("Laudo salvo e liberado.", "success")
-                else:
-                    flash("Laudo salvo como rascunho.", "success")
+                    flash("Laudo salvo e finalizado.", "success")
+                    return redirect(url_for("laudo_ver", exam_id=exam_id, perguntar=1))
+                flash("Laudo salvo como rascunho.", "success")
                 return redirect(url_for("laudo_ver", exam_id=exam_id))
             except ValueError as e:
                 flash(str(e), "warning")
@@ -157,7 +157,9 @@ def register_laudos_routes(app):
                     flash("Modelo da clínica salvo. Ele aparece na hora de escolher o modelo.", "success")
                 else:
                     L.salvar(exam_id, request.form, _usuario(), liberar=(acao == "liberar"))
-                    flash("Laudo liberado." if acao == "liberar" else "Laudo salvo como rascunho.", "success")
+                    flash("Laudo salvo e finalizado." if acao == "liberar" else "Laudo salvo como rascunho.", "success")
+                    if acao == "liberar" and not (L.get_laudo(exam_id) or {}).get("no_portal"):
+                        return redirect(url_for("laudo_ver", exam_id=exam_id, perguntar=1))
                     return redirect(url_for("laudo_ver", exam_id=exam_id))
             except ValueError as e:
                 flash(str(e), "warning")
@@ -208,12 +210,25 @@ def register_laudos_routes(app):
             abort(400)
         try:
             L.mudar_status(exam_id, novo, _usuario())
-            flash("Laudo liberado. Se a seção Exames estiver liberada no portal, o tutor já vê."
-                  if novo == "liberado" else "Laudo voltou para rascunho (saiu do portal do tutor).", "success")
+            flash("Laudo finalizado." if novo == "liberado" else "Laudo voltou para rascunho (saiu do portal do tutor).",
+                  "success")
         except ValueError as e:
             flash(str(e), "warning")
+            return redirect(url_for("laudo_ver", exam_id=exam_id))
         except Exception:
             _erro("falha ao mudar status")
+            return redirect(url_for("laudo_ver", exam_id=exam_id))
+        return redirect(url_for("laudo_ver", exam_id=exam_id, perguntar=1 if novo == "liberado" else None))
+
+    @app.route("/laudos/exame/<exam_id>/portal", methods=["POST"])
+    def laudo_no_portal(exam_id):
+        mostrar = request.form.get("mostrar") == "1"
+        try:
+            L.no_portal(exam_id, mostrar)
+            flash("Laudo liberado para o tutor ver no portal (se a seção Exames estiver ligada)." if mostrar
+                  else "O laudo não aparece mais no portal do tutor.", "success")
+        except ValueError as e:
+            flash(str(e), "warning")
         return redirect(url_for("laudo_ver", exam_id=exam_id))
 
     @app.route("/laudos/exame/<exam_id>/apagar", methods=["POST"])
@@ -262,9 +277,19 @@ def register_laudos_routes(app):
         return redirect(request.referrer or url_for("clientes"))
 
     # ─── Modelos próprios ─────────────────────────────────────────────────────
+    @app.route("/laudos/cabecalho", methods=["POST"])
+    def laudo_cabecalho():
+        from .extras_comum import salvar_ajustes
+        salvar_ajustes("laudo_cabecalho", {"titulo": (request.form.get("titulo") or "").strip()[:120],
+                                           "linha": (request.form.get("linha") or "").strip()[:160]})
+        flash("Cabeçalho dos laudos salvo.", "success")
+        return redirect(url_for("laudo_modelos"))
+
     @app.route("/laudos/modelos")
     def laudo_modelos():
-        return render_template("laudo_modelos.html", lista=_seguro(L.modelos_clinica, []), modelos=L.MODELOS)
+        from .extras_comum import ajustes
+        return render_template("laudo_modelos.html", lista=_seguro(L.modelos_clinica, []), modelos=L.MODELOS,
+                               cab=ajustes("laudo_cabecalho", {"titulo": "", "linha": ""}), clinica=config.CLINICA)
 
     @app.route("/laudos/modelos/<modelo_id>/apagar", methods=["POST"])
     def laudo_modelo_apagar(modelo_id):
@@ -281,8 +306,17 @@ def register_laudos_routes(app):
         dados = L.montar(exam_id, com_imagens=True)
         if not dados or not dados["laudo"]:
             return None
-        ctx = pdf_context(clinica=config.CLINICA, emitido=datetime.now(L.BRT).strftime("%d/%m/%Y %H:%M"),
-                          portal=portal, **dados)
+        from .extras_comum import ajustes
+        cab = ajustes("laudo_cabecalho", {"titulo": "", "linha": ""})
+        hoje = datetime.now(L.BRT)
+        meses = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro",
+                 "novembro", "dezembro"]
+        ctx = pdf_context(clinica=config.CLINICA, emitido=hoje.strftime("%d/%m/%Y %H:%M"), portal=portal,
+                          cab_titulo=cab["titulo"] or config.CLINICA.get("nome") or "",
+                          cab_linha=cab["linha"] or config.CLINICA.get("email") or "",
+                          data_extenso=f"{hoje.day:02d} de {meses[hoje.month - 1].capitalize()} de {hoje.year}",
+                          curtos=(L.MODELOS.get((dados.get("laudo") or {}).get("modelo") or "", {}) or {}).get("curtos", []),
+                          **dados)
         if tela:
             return render_template("laudo_pdf.html", tela=True, **ctx)
         resp = render_pdf_response("laudo_pdf.html", _nome_arquivo(dados), tela=False, **ctx)
@@ -307,7 +341,7 @@ def register_laudos_routes(app):
     def portal_laudo_pdf(clientes, exam_id):
         from . import portal_db
         laudo = L.get_laudo(exam_id) if db._uuid_or_none(exam_id) else None
-        if (not laudo or not laudo["liberado"]
+        if (not laudo or not laudo["no_portal"]
                 or laudo["client_id"] not in {str(c["id"]) for c in clientes}
                 or "exames" not in portal_db.secoes_visiveis_cliente(laudo["client_id"])):
             return redirect(url_for("portal_inicio"))

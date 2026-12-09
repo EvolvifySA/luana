@@ -642,12 +642,12 @@ def criar_caso(dados, id_cliente, id_animal, usuario=""):
             cur.execute(
                 """insert into public.surgical_cases
                      (client_id, animal_id, pet_name, species, tutor_name, phone, procedure, procedure_details,
-                      room, scheduled_at, duration_min, price, urgent, created_by)
-                   values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id""",
+                      room, scheduled_at, duration_min, price, urgent, created_by, technique)
+                   values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id""",
                 (client["id"], animal["id"], animal.get("name") or "?", animal.get("species"),
                  client.get("name"), client.get("mobile") or client.get("phone"), proc,
                  _txt(dados, "detalhes", 2000), _txt(dados, "sala", 60), quando, duracao, preco,
-                 dados.get("urgente") == "1", usuario or None))
+                 dados.get("urgente") == "1", usuario or None, _txt(dados, "tecnica", 6000)))
             novo = str(cur.fetchone()[0])
             for papel in ("cirurgiao", "anestesista"):
                 nome = _txt(dados, f"{papel}_nome", 120)

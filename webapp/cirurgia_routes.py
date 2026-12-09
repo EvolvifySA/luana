@@ -83,6 +83,15 @@ def register_cirurgia_routes(app):
             try:
                 novo = cdb.criar_caso(request.form, id_cliente, id_animal, usuario)
                 flash("Cirurgia agendada.", "success")
+                try:
+                    from .tecnicas_cirurgicas import depois_de_salvar
+                    salva = depois_de_salvar(request.form, usuario)
+                    if salva:
+                        flash(f"Técnica “{salva}” salva na biblioteca.", "info")
+                except ValueError as e:
+                    flash(str(e), "warning")
+                except Exception:
+                    log.exception("cirurgia: falha ao salvar a técnica na biblioteca")
                 return _ver(novo)
             except ValueError as e:
                 flash(str(e), "warning")
@@ -92,8 +101,10 @@ def register_cirurgia_routes(app):
             vets = cdb.vets_usados()
         except Exception:
             vets = []
+        from .tecnicas_cirurgicas import listar as listar_tecnicas
         return render_template("cirurgia_nova.html", escolher=False, cliente=cliente, animal=animal,
                                id_cliente=id_cliente, id_animal=id_animal, form=form, vets=vets,
+                               tecnicas=listar_tecnicas(),
                                procedimentos=cdb.PROCEDIMENTOS)
 
     # ─── Ficha da cirurgia ────────────────────────────────────────────────────
@@ -138,8 +149,9 @@ def register_cirurgia_routes(app):
             except Exception:
                 internacao = None
         eq = cdb.equipe(caso_id)
+        from .tecnicas_cirurgicas import listar as listar_tecnicas
         return render_template(
-            "cirurgia_ver.html", c=c, equipe=eq, exames=cdb.exames(caso_id), sinais=lista_sinais,
+            "cirurgia_ver.html", c=c, equipe=eq, tecnicas=listar_tecnicas(), exames=cdb.exames(caso_id), sinais=lista_sinais,
             graficos=cdb.graficos(lista_sinais),
             anestesia_itens=[i for i in its if i["grupo"] == "anestesia"],
             materiais=[i for i in its if i["grupo"] == "material"],
@@ -341,8 +353,15 @@ def register_cirurgia_routes(app):
     # ─── Descrição e pós-operatório ───────────────────────────────────────────
     @app.route("/cirurgia/<caso_id>/descricao", methods=["POST"])
     def cirurgia_descricao(caso_id):
-        return _acao(caso_id, "descricao", lambda: cdb.salvar_descricao(caso_id, request.form, _usuario()),
-                     "Descrição cirúrgica salva.")
+        def _salvar():
+            cdb.salvar_descricao(caso_id, request.form, _usuario())
+            from .tecnicas_cirurgicas import depois_de_salvar
+            dados = request.form.to_dict()
+            if not dados.get("tecnica_nome"):
+                dados["procedimento"] = (cdb.get_caso(caso_id) or {}).get("procedimento") or ""
+            if depois_de_salvar(dados, _usuario()):
+                flash("Técnica salva na biblioteca para usar em outras cirurgias.", "info")
+        return _acao(caso_id, "descricao", _salvar, "Descrição cirúrgica salva.")
 
     @app.route("/cirurgia/<caso_id>/posop", methods=["POST"])
     def cirurgia_posop(caso_id):

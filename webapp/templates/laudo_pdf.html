@@ -57,6 +57,26 @@
     .rodape { margin-top: 14px; font-size: 8px; color: #6b7280; text-align: center; border-top: 1px solid #e5e7eb; padding-top: 5px; }
     .rascunho { position: fixed; top: 45%; left: 0; right: 0; text-align: center; font-size: 90px; font-weight: bold;
       color: rgba(220, 38, 38, .09); transform: rotate(-28deg); pointer-events: none; letter-spacing: .1em; }
+    /* Formato do laudo da clínica (logo redonda, título em faixa, tabela do paciente) */
+    .cab { display: grid; grid-template-columns: 30mm 1fr 30mm; align-items: center; margin-bottom: 8px; }
+    .cab .logo img { width: 32mm; height: auto; display: block; filter: drop-shadow(1.5px 3px 3px rgba(0,0,0,.45)); }
+    .cab .nome { text-align: center; font-family: Georgia, 'Times New Roman', serif; }
+    .cab .nome b { display: block; font-size: 19px; color: #4a2d4f; }
+    .cab .nome span { font-size: 10.5px; color: #555; }
+    .faixa-tit { background: #d9d9d9; text-align: center; font-family: Georgia, 'Times New Roman', serif; font-weight: bold;
+      font-size: 15px; color: #4a2d4f; padding: 5px; margin: 4px 0 0; }
+    table.pac2 { width: 100%; border-collapse: collapse; font-family: Georgia, 'Times New Roman', serif; font-size: 11.5px; margin-bottom: 12px; }
+    table.pac2 td { border: 0.5px solid #444; padding: 2px 6px; vertical-align: top; }
+    .lab { font-family: Georgia, 'Times New Roman', serif; font-size: 12px; }
+    .lab p { margin: 0 0 1px; }
+    .lab .grupo { margin: 10px 0; }
+    .lab .r2 { font-weight: bold; }
+    .lab .bl { margin: 12px 0; page-break-inside: avoid; }
+    .lab .bl .t { white-space: pre-line; }
+    .lab .bl.peq { font-size: 10.5px; }
+    .assin2 { text-align: center; margin-top: 34px; font-family: Georgia, 'Times New Roman', serif; font-size: 10.5px; page-break-inside: avoid; }
+    .assin2 .linha { width: 70mm; margin: 0 auto 3px; border-top: 1px solid #111; }
+    .datafim { text-align: center; margin-top: 18px; font-family: Georgia, 'Times New Roman', serif; font-size: 12px; }
     @media print { .barra { display: none !important; } }
     @media screen { body { background: #e9ecef; } .pagina { background: #fff; padding: 12mm; margin: 0 auto 20px; box-shadow: 0 2px 10px rgba(0,0,0,.12); } }
     @media screen and (max-width: 800px) { .pagina { padding: 5mm; } .pac { grid-template-columns: repeat(2, 1fr); }
@@ -73,26 +93,27 @@
 {% endif %}
 {% if not laudo.liberado %}<div class="rascunho">RASCUNHO</div>{% endif %}
 <div class="pagina">
-  <div class="topo">
-    {% if logo_src %}<img src="{{ logo_src }}" alt="">{% endif %}
-    <div class="clin"><b>{{ clinica.nome }}</b>{% if clinica.endereco %}{{ clinica.endereco }}{% if clinica.cidade %}, {{ clinica.cidade }}{% endif %}<br>{% endif %}{% if clinica.tel1 %}Tel.: {{ clinica.tel1|fone }}{% endif %}{% if clinica.email %} · {{ clinica.email }}{% endif %}</div>
-    <div class="num"><b>Laudo nº {{ laudo.numero }}</b>Emitido em {{ emitido }}</div>
+  <div class="cab">
+    <div class="logo">{% if logo_src %}<img src="{{ logo_src }}" alt="">{% endif %}</div>
+    <div class="nome"><b>{{ cab_titulo }}</b>{% if cab_linha %}<span>{{ cab_linha }}</span>{% endif %}</div>
+    <div></div>
   </div>
 
-  <h1>{{ exame.tipo }}</h1>
-
-  <div class="pac">
-    <div><span>Paciente</span><b style="text-transform:uppercase">{{ exame.pet }}</b></div>
-    <div><span>Espécie</span><b>{{ A.especie or laudo.especie_nome }}</b></div>
-    <div><span>Raça</span><b>{{ A.raca or '—' }}</b></div>
-    <div><span>Sexo / idade</span><b>{{ A.sexo or '—' }}{% if A.idade %} · {{ A.idade }}{% endif %}</b></div>
-    <div><span>Tutor(a)</span><b>{{ exame.tutor }}</b></div>
-    <div><span>Data da coleta</span><b>{{ laudo.coleta or exame.data or '—' }}</b></div>
-    <div><span>Solicitante</span><b>{{ exame.solicitante or laudo.vet_nome or '—' }}</b></div>
-    <div><span>Referência</span><b>{{ laudo.especie_nome }}</b></div>
-  </div>
+  {% set titulo = exame.tipo if laudo.modelo == 'livre' or (exame.tipo|lower).startswith('laudo') else 'Laudo de ' ~ exame.tipo %}
+  <div class="faixa-tit">{{ titulo }}</div>
+  {% set data_fim = (laudo.liberado_em or emitido)[:10] %}
+  <table class="pac2">
+    <tr><td><b>Pet:</b> {{ exame.pet|title }} &nbsp; <b>Protocolo:</b> {{ '%04d'|format(laudo.numero|int) if laudo.numero else '—' }}</td>
+        <td><b>Sexo:</b> {{ A.sexo or '—' }}</td><td><b>Data coleta:</b> {{ laudo.coleta or exame.data or '—' }}</td></tr>
+    <tr><td><b>Espécie:</b> {{ A.especie or laudo.especie_nome }}</td><td><b>Raça:</b> {{ A.raca or '—' }}</td>
+        <td><b>Data entrada:</b> {{ laudo.coleta or exame.data or '—' }}</td></tr>
+    <tr><td><b>Tutor:</b> {{ exame.tutor }}</td><td><b>Idade:</b> {{ A.idade or '—' }}</td><td><b>Data conclusão:</b> {{ data_fim }}</td></tr>
+    <tr><td colspan="2"><b>Veterinário (a) requisitante:</b> {{ exame.solicitante or laudo.vet_nome or '—' }}</td>
+        <td><b>CRMV:</b> {{ laudo.vet_crmv or '—' }}</td></tr>
+  </table>
+  <div class="lab">
   {% if laudo.material or laudo.metodo %}
-  <div class="meta">{% if laudo.material %}<span><i>Material:</i> {{ laudo.material }}</span>{% endif %}{% if laudo.metodo %}<span><i>Método:</i> {{ laudo.metodo }}</span>{% endif %}</div>
+  <div class="grupo">{% if laudo.material %}<p><b>Tipo de amostra:</b> {{ laudo.material }}</p>{% endif %}{% if laudo.metodo %}<p><b>Método:</b> {{ laudo.metodo }}</p>{% endif %}</div>
   {% endif %}
 
   {% if grupos and grupos|selectattr('preenchidos')|list %}
@@ -115,8 +136,11 @@
   {% if alterados %}<div class="alt">* Fora do valor de referência ({{ alterados|length }}): {% for a in alterados %}{{ a.rotulo }} {{ a.valor }}{{ (' ' ~ a.seta) if a.seta != '!' else '' }}{{ ', ' if not loop.last }}{% endfor %}.</div>{% endif %}
   {% endif %}
 
-  {% for s in secoes if s.texto %}
-  <div class="sec">{% if laudo.modelo != 'livre' %}<div class="r">{{ s.rotulo }}</div>{% endif %}<div class="t">{{ s.texto }}</div></div>
+  {% set curtas = secoes|selectattr('chave', 'in', curtos or [])|selectattr('texto')|list %}
+  {% if curtas %}<div class="grupo">{% for s in curtas %}<p><b>{{ s.rotulo }}:</b> {{ s.texto }}</p>{% endfor %}</div>{% endif %}
+  {% for s in secoes if s.texto and s.chave not in (curtos or []) %}
+  {% if s.chave == 'macroscopia' %}<div class="bl"><b>{{ s.rotulo }}:</b> {{ s.texto }}</div>
+  {% else %}<div class="bl {{ 'peq' if s.chave == 'comentarios' }}">{% if laudo.modelo != 'livre' %}<div class="r2">{% if s.chave == 'observacao_lab' %}<i>{{ s.rotulo }}:</i>{% else %}{{ s.rotulo }}:{% endif %}</div>{% endif %}<div class="t">{{ s.texto }}</div></div>{% endif %}
   {% endfor %}
 
   {% if laudo.conclusao %}
@@ -135,11 +159,14 @@
   {% set pdfs = anexos|selectattr('pdf')|list %}
   {% if pdfs and not portal %}<div class="arqs">Arquivos anexos: {% for a in pdfs %}{{ a.nome }}{{ ', ' if not loop.last }}{% endfor %}.</div>{% endif %}
 
-  <div class="assin">
-    <div class="nome">{{ laudo.vet_nome or ' ' }}</div>
-    <div class="sub">Médico(a) veterinário(a){% if laudo.vet_crmv %} · {{ crmv(laudo.vet_crmv) }}{% endif %}</div>
-    {% if laudo.liberado and laudo.liberado_em %}<div class="sub">Liberado em {{ laudo.liberado_em }}</div>{% endif %}
   </div>
+  <div class="assin2">
+    <div style="height:16mm"></div>
+    <div class="linha"></div>
+    <div>{{ laudo.vet_nome or ' ' }}</div>
+    <div>Médica Veterinária {{ crmv(laudo.vet_crmv) if laudo.vet_crmv else '' }}</div>
+  </div>
+  <div class="datafim">{{ clinica.cidade or 'João Pessoa' }}, PB, {{ data_extenso }}</div>
 
   <div class="rodape">
     {% if grupos %}Valores de referência aproximados para {{ laudo.especie_nome|lower }}; podem variar conforme método, equipamento e laboratório. {% endif %}

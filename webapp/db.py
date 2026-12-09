@@ -2092,7 +2092,37 @@ def get_peso_atual(id_cliente, id_animal):
     return peso
 
 
-def atualizar_status_ticket(ticket_id, status, payment_method=None):
+_BAIXA_OK = {"ok": False}
+
+
+def _init_data_baixa():
+    """tickets.paid_at = dia em que o ticket foi marcado como pago (o dinheiro entra nesse mês)."""
+    if _BAIXA_OK["ok"]:
+        return
+    with _pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("alter table public.tickets add column if not exists paid_at date")
+            cur.execute("update public.tickets set paid_at = ticket_date where lower(status) = 'paid' and paid_at is null")
+        conn.commit()
+    _BAIXA_OK["ok"] = True
+
+
+def _sincronizar_baixa(ticket_id, criado=False):
+    """Mantém a data da baixa coerente depois de criar/editar: pago sem data → recebe a data
+    (do ticket, se acabou de ser criado já pago; senão, hoje); não pago → sem data."""
+    try:
+        _init_data_baixa()
+        with _pg_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""update public.tickets set paid_at = case when lower(status) = 'paid'
+                                   then coalesce(paid_at, case when %s then ticket_date else current_date end) else null end
+                               where id::text = %s""", (criado, str(ticket_id)))
+            conn.commit()
+    except Exception:
+        log.exception("ticket: falha ao ajustar a data da baixa")
+
+
+def atualizar_status_ticket(ticket_id, status, payment_method=None, data_baixa=None):
     if not _pg_enabled():
         raise RuntimeError("Atualização de status do ticket disponível apenas no Postgres.")
     status = (status or "").strip().lower()
@@ -2106,11 +2136,17 @@ def atualizar_status_ticket(ticket_id, status, payment_method=None):
     metodo = (payment_method or "").strip() or None
     if status != "paid":
         metodo = None
+    _init_data_baixa()
+    baixa = _parse_date(data_baixa) or date.today()
     with _pg_conn() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            # Pago agora → data da baixa = hoje (ou a informada); voltou a pendente → sem baixa.
             cur.execute(
-                "update public.tickets set status = %s, payment_method = %s where id = %s returning id",
-                (status, metodo, ticket["id"]),
+                """update public.tickets set status = %s, payment_method = %s,
+                          paid_at = case when %s = 'paid' then coalesce(case when lower(status) = 'paid' then paid_at end, %s)
+                                         else null end
+                    where id = %s returning id""",
+                (status, metodo, status, baixa, ticket["id"]),
             )
             row = cur.fetchone()
         conn.commit()
@@ -2769,6 +2805,7 @@ def salvar_ticket(ticket):
                     ),
                 )
         conn.commit()
+    _sincronizar_baixa(ticket_id, criado=True)
     return str(ticket_id)
 
 
@@ -2868,6 +2905,7 @@ def atualizar_ticket(ticket_id, ticket):
                      _parse_valor(item.get("subtotal")), Json(item, dumps=_json_dumps)),
                 )
         conn.commit()
+    _sincronizar_baixa(row["id"])
     return str(row["id"])
 
 
@@ -3076,6 +3114,7 @@ def _build_receita(receita, items, client, animal):
         "uso_oral": "\n".join(oral),
         "uso_topico": "\n".join(topico),
         "observacao": receita.get("notes") or "",
+        "mapa": ((receita.get("source_payload") or {}).get("mapa") or "") if isinstance(receita.get("source_payload"), dict) else "",
         "oral_itens": oral,
         "topico_itens": topico,
     }
@@ -3178,11 +3217,13 @@ def atualizar_receita(receita_id, dados):
             cur.execute(
                 """
                 update public.prescriptions
-                   set prescription_type=%s, prescribed_at=%s, veterinarian=%s, crmv=%s, notes=%s
+                   set prescription_type=%s, prescribed_at=%s, veterinarian=%s, crmv=%s, notes=%s,
+                       source_payload = coalesce(source_payload, '{}'::jsonb) || %s::jsonb
                  where id=%s
                 """,
                 (tipo_db, prescribed_at, dados.get("veterinario"), dados.get("crmv"),
-                 dados.get("observacao"), receita["id"]),
+                 dados.get("observacao"), json.dumps({"mapa": dados.get("mapa") or ""}, ensure_ascii=False),
+                 receita["id"]),
             )
             cur.execute("delete from public.prescription_items where prescription_id=%s", (receita["id"],))
             oral = [l.strip() for l in (dados.get("uso_oral") or "").splitlines() if l.strip()]
@@ -3375,19 +3416,24 @@ def apagar_receita_template(template_id):
 def resumo_financeiro(inicio=None, fim=None):
     if not _pg_enabled():
         return _LEGACY_resumo_financeiro(inicio, fim)
+    _init_data_baixa()
     rows = _pg_fetchall(
         """
         select
-            coalesce(sum(net_total), 0) as total_geral,
-            coalesce(sum(net_total) filter (where lower(status) = 'paid'), 0) as total_recebido,
-            count(*) as qtd_tickets,
-            count(*) filter (where lower(status) = 'paid') as qtd_pagos
-          from public.tickets
-         where record_type = 'ticket'
-           and (%s::date is null or ticket_date >= %s::date)
-           and (%s::date is null or ticket_date <= %s::date)
+            coalesce(sum(net_total) filter (where no_periodo), 0) as total_geral,
+            coalesce(sum(net_total) filter (where lower(status) = 'paid' and baixa_no_periodo), 0) as total_recebido,
+            coalesce(sum(net_total) filter (where no_periodo and lower(status) <> 'paid'
+                                              and lower(status) <> 'cancelled'), 0) as total_pendente,
+            count(*) filter (where no_periodo) as qtd_tickets,
+            count(*) filter (where lower(status) = 'paid' and baixa_no_periodo) as qtd_pagos,
+            count(*) filter (where no_periodo and lower(status) <> 'paid' and lower(status) <> 'cancelled') as qtd_pend
+          from (select t.*,
+                       ((%s::date is null or ticket_date >= %s::date) and (%s::date is null or ticket_date <= %s::date)) as no_periodo,
+                       ((%s::date is null or coalesce(paid_at, ticket_date) >= %s::date)
+                        and (%s::date is null or coalesce(paid_at, ticket_date) <= %s::date)) as baixa_no_periodo
+                  from public.tickets t where record_type = 'ticket') x
         """,
-        (inicio, inicio, fim, fim),
+        (inicio, inicio, fim, fim, inicio, inicio, fim, fim),
     )
     row = rows[0] if rows else {}
     fluxo_rows = _pg_fetchall(
@@ -3402,7 +3448,7 @@ def resumo_financeiro(inicio=None, fim=None):
             coalesce(sum(t.net_total) filter (where lower(t.status) = 'paid'), 0) as valor
           from months m
      left join public.tickets t
-            on date_trunc('month', t.ticket_date) = m.month_start
+            on date_trunc('month', coalesce(t.paid_at, t.ticket_date)) = m.month_start
            and lower(t.status) = 'paid'
            and t.record_type = 'ticket'
          group by m.month_start
@@ -3421,10 +3467,10 @@ def resumo_financeiro(inicio=None, fim=None):
     return {
         "total_geral": round(float(row.get("total_geral") or 0), 2),
         "total_recebido": round(float(row.get("total_recebido") or 0), 2),
-        "total_pendente": round(float(row.get("total_geral") or 0) - float(row.get("total_recebido") or 0), 2),
+        "total_pendente": round(float(row.get("total_pendente") or 0), 2),
         "qtd_tickets": int(row.get("qtd_tickets") or 0),
         "qtd_pagos": int(row.get("qtd_pagos") or 0),
-        "qtd_pendentes": int(row.get("qtd_tickets") or 0) - int(row.get("qtd_pagos") or 0),
+        "qtd_pendentes": int(row.get("qtd_pend") or 0),
         "fluxo": fluxo,
         "fluxo_max": max((f["valor"] for f in fluxo), default=0) or 1,
     }
@@ -3507,6 +3553,7 @@ def dashboard_overview(inicio=None, fim=None):
             "retornos": [],
         }
 
+    _init_data_baixa()   # coluna da data da baixa (usada no recebido do painel)
     with _pg_conn() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(
@@ -3530,8 +3577,8 @@ def dashboard_overview(inicio=None, fim=None):
                     count(*) filter (where lower(status) = 'paid') as qtd_pagos
                   from public.tickets
                  where record_type = 'ticket'
-                   and (%s::date is null or ticket_date >= %s::date)
-                   and (%s::date is null or ticket_date <= %s::date)
+                   and (%s::date is null or coalesce(case when lower(status) = 'paid' then paid_at end, ticket_date) >= %s::date)
+                   and (%s::date is null or coalesce(case when lower(status) = 'paid' then paid_at end, ticket_date) <= %s::date)
                 """,
                 (inicio, inicio, fim, fim),
             )
@@ -3549,7 +3596,7 @@ def dashboard_overview(inicio=None, fim=None):
                     coalesce(sum(t.net_total) filter (where lower(t.status) = 'paid'), 0) as valor
                   from months m
              left join public.tickets t
-                    on date_trunc('month', t.ticket_date) = m.month_start
+                    on date_trunc('month', coalesce(t.paid_at, t.ticket_date)) = m.month_start
                    and lower(t.status) = 'paid'
                    and t.record_type = 'ticket'
                  group by m.month_start

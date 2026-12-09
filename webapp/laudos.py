@@ -156,24 +156,23 @@ MODELOS = {
         "conclusao": "",
     },
     "parasitologico": {
-        "nome": "Parasitológico de fezes",
+        # Formato do laudo da Luana (LF – Diagnóstico Veterinário).
+        "nome": "Parasitológico de Fezes",
         "icone": "bi-bug",
-        "material": "Fezes",
-        "metodo": "Flutuação (Willis) e sedimentação (Hoffmann)",
-        "grupos": [
-            ("Exame macroscópico", [
-                T("consistencia", "Consistência", sugestoes=["Formada", "Pastosa", "Mole", "Líquida"]),
-                T("muco_sangue", "Muco / sangue", "Ausentes", "Ausente", sugestoes=["Ausentes", "Muco", "Sangue vivo", "Melena"]),
-            ]),
-            ("Pesquisa parasitológica", [
-                T("ovos_helmintos", "Ovos de helmintos", *_NEG,
-                  sugestoes=["Não observados", "Ancylostoma sp.", "Toxocara sp.", "Trichuris sp.", "Dipylidium caninum"]),
-                T("cistos_protozoarios", "Cistos / oocistos de protozoários", *_NEG,
-                  sugestoes=["Não observados", "Giardia sp.", "Cystoisospora sp.", "Cryptosporidium sp."]),
-                T("larvas", "Larvas", *_NEG, sugestoes=["Não observadas", "Strongyloides sp."]),
-                T("resultado_parasito", "Resultado", "Negativo", sugestoes=["Negativo", "Positivo"]),
-            ]),
+        "material": "Fezes frescas",
+        "metodo": "Direto, Willis e Sedimentação natural",
+        "secoes": [
+            S("coloracao", "Coloração", "Marrom"),
+            S("odor", "Odor", "Sui generis"),
+            S("aspecto", "Aspecto", "Consistente"),
+            S("macroscopia", "Descrição macroscópica de elementos anormais", "-"),
+            S("microscopia", "Resultado microscópico", "Negativo para pesquisa de endoparasitas."),
+            S("observacao_lab", "Observação", ""),
+            S("diagnostico", "Diagnóstico descritivo", "Os achados são sugestivos de:\n1 – "),
+            S("comentarios", "Comentários", "O resultado negativo não significa ausência de endoparasitas, devido ao ciclo "
+              "parasitário.\nSe necessário, realizar nova coleta para análise."),
         ],
+        "curtos": ["coloracao", "odor", "aspecto"],
         "conclusao": "",
     },
     "ultrassom": {
@@ -230,7 +229,7 @@ MODELOS = {
 
 ESPECIES = {"cao": "Cão", "gato": "Gato"}
 STATUS = {"rascunho": ("Rascunho", "pill-amber", "bi-pencil"),
-          "liberado": ("Liberado", "pill-green", "bi-check2-circle")}
+          "liberado": ("Finalizado", "pill-green", "bi-check2-circle")}
 
 # Palavras no tipo do exame → modelo sugerido ao laudar um exame já cadastrado.
 _PISTAS = [("hemograma", "hemograma"), ("bioqu", "bioquimico"), ("urin", "urinalise"), ("eas", "urinalise"),
@@ -331,6 +330,7 @@ def _init():
             cur.execute("create index if not exists idx_exam_report_files_report on public.exam_report_files (report_id)")
             for t in ("exam_reports", "exam_report_files", "exam_report_templates"):
                 cur.execute(f"alter table public.{t} enable row level security")
+            cur.execute("alter table public.exam_reports add column if not exists portal_visible boolean not null default false")
         conn.commit()
     _PRONTO = True
 
@@ -462,6 +462,7 @@ def _map_laudo(r):
         "conclusao": r.get("conclusion") or "", "obs": r.get("notes") or "",
         "status": r["status"], "status_rotulo": st[0], "status_classe": st[1], "status_icone": st[2],
         "liberado": r["status"] == "liberado",
+        "no_portal": r["status"] == "liberado" and bool(r.get("portal_visible")),
         "liberado_em": _fmt_dh(r.get("released_at")), "liberado_por": r.get("released_by") or "",
         "criado_por": r.get("created_by") or "", "atualizado_por": r.get("updated_by") or "",
         "atualizado_em": _fmt_dh(r.get("updated_at")),
@@ -720,10 +721,25 @@ def mudar_status(exam_id, status, usuario=""):
                "updated_at = now() where exam_id = %s::uuid")
     else:
         sql = ("update public.exam_reports set status = 'rascunho', released_at = null, released_by = null, "
-               "updated_by = %s, updated_at = now() where exam_id = %s::uuid")
+               "portal_visible = false, updated_by = %s, updated_at = now() where exam_id = %s::uuid")
     with db._pg_conn() as conn:
         with conn.cursor() as cur:
             cur.execute(sql, (usuario or None, exam_id))
+        conn.commit()
+
+
+def no_portal(exam_id, mostrar):
+    """Mostra (ou esconde) o laudo finalizado no portal do tutor. Só a clínica decide."""
+    _init()
+    laudo = get_laudo(exam_id)
+    if not laudo:
+        raise ValueError("Laudo não encontrado.")
+    if mostrar and not laudo["liberado"]:
+        raise ValueError("Finalize o laudo antes de liberar para o tutor.")
+    with db._pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("update public.exam_reports set portal_visible = %s, updated_at = now() where exam_id = %s::uuid",
+                        (bool(mostrar), exam_id))
         conn.commit()
 
 
@@ -913,7 +929,7 @@ def liberados(exam_ids):
     try:
         _init()
         rows = db._pg_fetchall("select exam_id, number from public.exam_reports "
-                               "where status = 'liberado' and exam_id = any(%s::uuid[])", (ids,))
+                               "where status = 'liberado' and portal_visible and exam_id = any(%s::uuid[])", (ids,))
     except Exception:
         log.exception("laudos: falha ao listar liberados")
         return {}

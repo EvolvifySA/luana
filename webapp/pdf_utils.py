@@ -12,6 +12,15 @@ from flask import current_app, render_template, send_file, Response
 
 @lru_cache(maxsize=1)
 def logo_data_uri() -> str:
+    # Logo da clínica cadastrada em Ajustes → Aparência (cada clínica a sua).
+    try:
+        from .aparencia import get_imagem
+        for chave in ("logo_portal", "logo_sistema"):
+            img = get_imagem(chave)
+            if img and img[0] in ("image/png", "image/jpeg", "image/webp"):
+                return f"data:{img[0]};base64," + base64.b64encode(img[1]).decode("ascii")
+    except Exception:
+        pass
     static = Path(__file__).resolve().parent / "static"
     # Logo da clínica da Luana (usada nos PDFs: receita, consulta, ticket...).
     png = static / "Logooluana.png"

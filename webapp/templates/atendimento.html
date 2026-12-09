@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import avatar %}
-{% block title %}{{ 'Nova Reserva no Hotel' if acao == 'hotel' else 'Internar animal' if acao == 'internamento' else 'Banho e Tosa' if acao == 'banho' else 'Novo Agendamento' if acao == 'agendamento' else 'Emitir Receita' if acao == 'receita' else 'Emitir Consulta' if acao == 'consulta' else 'Registrar Orçamento' if acao == 'orcamento' else 'Emitir Ticket' }}{% endblock %}
-{% block topbar_title %}{{ 'Nova Reserva no Hotel' if acao == 'hotel' else 'Internar animal' if acao == 'internamento' else 'Banho e Tosa' if acao == 'banho' else 'Novo Agendamento' if acao == 'agendamento' else 'Emitir Receita' if acao == 'receita' else 'Emitir Consulta' if acao == 'consulta' else 'Registrar Orçamento' if acao == 'orcamento' else 'Emitir Ticket' }}{% endblock %}
+{% block title %}{{ 'Nova Reserva no Hotel' if acao == 'hotel' else 'Internar animal' if acao == 'internamento' else 'Banho e Tosa' if acao == 'banho' else 'Novo Agendamento' if acao == 'agendamento' else 'Emitir Receita' if acao == 'receita' else 'Requisição e encaminhamento' if acao == 'requisicao' else 'Emitir Laudo' if acao == 'laudo' else 'Emitir Consulta' if acao == 'consulta' else 'Registrar Orçamento' if acao == 'orcamento' else 'Emitir Ticket' }}{% endblock %}
+{% block topbar_title %}{{ 'Nova Reserva no Hotel' if acao == 'hotel' else 'Internar animal' if acao == 'internamento' else 'Banho e Tosa' if acao == 'banho' else 'Novo Agendamento' if acao == 'agendamento' else 'Emitir Receita' if acao == 'receita' else 'Requisição e encaminhamento' if acao == 'requisicao' else 'Emitir Laudo' if acao == 'laudo' else 'Emitir Consulta' if acao == 'consulta' else 'Registrar Orçamento' if acao == 'orcamento' else 'Emitir Ticket' }}{% endblock %}
 {% block topbar_sub %}Busque o cliente e inicie o atendimento{% endblock %}
 
 {% block content %}
@@ -21,7 +21,7 @@
       <button class="btn btn-primary px-4"><i class="bi bi-search me-1"></i>Buscar</button>
       <a href="{{ url_for('novo_cliente', acao=acao, nome=q or none) }}" class="btn btn-light-soft text-nowrap" title="Cadastrar um cliente que ainda não está no sistema"><i class="bi bi-person-plus me-1"></i>Cliente novo</a>
     </form>
-    <div class="text-muted mt-2" style="font-size:.78rem">Selecione o cliente, escolha o animal e {{ 'faça a reserva no hotel' if acao == 'hotel' else 'faça a internação' if acao == 'internamento' else 'agende o banho/tosa' if acao == 'banho' else 'marque o agendamento' if acao == 'agendamento' else 'emita ' ~ ('a receita' if is_receita else 'a consulta' if is_consulta else 'o orçamento' if is_orcamento else 'o ticket') }}.</div>
+    <div class="text-muted mt-2" style="font-size:.78rem">Selecione o cliente, escolha o animal e {{ 'faça a reserva no hotel' if acao == 'hotel' else 'faça a internação' if acao == 'internamento' else 'agende o banho/tosa' if acao == 'banho' else 'marque o agendamento' if acao == 'agendamento' else 'emita ' ~ ('o laudo' if acao == 'laudo' else 'a requisição ou o encaminhamento' if acao == 'requisicao' else 'a receita' if is_receita else 'a consulta' if is_consulta else 'o orçamento' if is_orcamento else 'o ticket') }}.</div>
   </div>
 </div>
 
@@ -47,9 +47,9 @@
             {% for a in item.animais %}
             {% set aid = a.get('id_animal') or a.get('id') or '' %}
             {% set nome_a = a.get('nome_animal') or a.get('nome') or '?' %}
-            <a href="{{ url_for('hotel_nova_reserva' if acao == 'hotel' else 'internamento_novo' if acao == 'internamento' else 'petshop_servico_novo' if acao == 'banho' else 'novo_agendamento' if acao == 'agendamento' else 'nova_consulta' if is_consulta else 'nova_receita' if is_receita else 'novo_orcamento' if is_orcamento else 'novo_ticket', id_cliente=c.id_cliente, id_animal=aid) }}"
+            <a href="{{ url_for('hotel_nova_reserva' if acao == 'hotel' else 'internamento_novo' if acao == 'internamento' else 'petshop_servico_novo' if acao == 'banho' else 'novo_agendamento' if acao == 'agendamento' else 'laudo_novo' if acao == 'laudo' else 'nova_requisicao' if acao == 'requisicao' else 'nova_consulta' if is_consulta else 'nova_receita' if is_receita else 'novo_orcamento' if is_orcamento else 'novo_ticket', id_cliente=c.id_cliente, id_animal=aid) }}"
                class="btn btn-sm {{ 'btn-outline-success' if is_consulta else 'btn-success' if is_receita else 'btn-warning' if is_orcamento else 'btn-primary' }}">
-              <i class="bi bi-{{ 'house-heart' if acao == 'hotel' else 'hospital' if acao == 'internamento' else 'droplet-half' if acao == 'banho' else 'calendar-plus' if acao == 'agendamento' else 'clipboard2-pulse' if is_consulta else 'capsule' if is_receita else 'file-earmark-text' if is_orcamento else 'receipt' }} me-1"></i>{{ nome_a }} <i class="bi bi-arrow-right-short"></i>
+              <i class="bi bi-{{ 'house-heart' if acao == 'hotel' else 'hospital' if acao == 'internamento' else 'droplet-half' if acao == 'banho' else 'calendar-plus' if acao == 'agendamento' else 'file-earmark-medical' if acao == 'laudo' else 'send' if acao == 'requisicao' else 'clipboard2-pulse' if is_consulta else 'capsule' if is_receita else 'file-earmark-text' if is_orcamento else 'receipt' }} me-1"></i>{{ nome_a }} <i class="bi bi-arrow-right-short"></i>
             </a>
             {% endfor %}
             {% else %}

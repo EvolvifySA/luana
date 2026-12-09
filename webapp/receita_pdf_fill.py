@@ -236,6 +236,10 @@ def gerar_receita_pdf_bytes(receita: dict, cliente: dict | None, animal: dict | 
 
     oral = receita.get("oral_itens") or []
     topico = receita.get("topico_itens") or []
+    # Vias livres (USO ORAL, USO OFTÁLMICO…): uma seção por bloco, na ordem escrita.
+    blocos = [b for b in (receita.get("blocos") or
+                          [{"via": "USO ORAL", "itens": oral}, {"via": "USO TÓPICO", "itens": topico}]) if b["itens"]]
+    fontes = [b["itens"] for b in blocos]
 
     # --- pré-medição: quebra os textos e mede quanto o corpo vai ocupar ---
     def _preparar(itens, esc):
@@ -265,8 +269,7 @@ def gerar_receita_pdf_bytes(receita: dict, cliente: dict | None, animal: dict | 
               "item": GAP_ITEM_MIN, "nome_instr": GAP_NOME_INSTR_MIN, "obs": GAP_OBS_MIN}
 
     def _montar(esc):
-        secoes = [(s, t) for s, t in ((_preparar(oral, esc), "USO ORAL"),
-                                      (_preparar(topico, esc), "USO TÓPICO")) if s]
+        secoes = [(_preparar(b["itens"], esc), b["via"]) for b in blocos]
         obs_linhas = []
         for linha in obs_bruto:
             obs_linhas.extend(_wrap_lines(f"• {linha}", FONT_REGULAR, FS_OBS * esc, 500))
@@ -315,7 +318,7 @@ def gerar_receita_pdf_bytes(receita: dict, cliente: dict | None, animal: dict | 
                          fontname=FONT_REGULAR, underline=True)
         y += g["tit_depois"]
 
-        origem = oral if titulo == "USO ORAL" else topico
+        origem = fontes[i]
         for idx, (linhas_nome, linhas_instr) in enumerate(itens, start=1):
             qtd = str(origem[idx - 1].get("qtd", "") or "")
             qtd_w = fitz.get_text_length(qtd, fontname=FONT_REGULAR, fontsize=fs_instr) if qtd else 0

@@ -1,0 +1,48 @@
+{# Campo "Técnica cirúrgica" com a biblioteca de técnicas (agendar cirurgia e descrição cirúrgica).
+   Precisa de: tecnicas (lista), valor_tecnica (texto atual). #}
+<div class="tec-campo">
+  <div class="d-flex flex-wrap align-items-end gap-2 mb-1">
+    <label class="form-label mb-0 me-auto">Técnica cirúrgica</label>
+    {% if tecnicas %}
+    <select class="form-select form-select-sm tec-sel" style="width:auto;max-width:320px">
+      <option value="">Usar técnica salva…</option>
+      {% for t in tecnicas %}<option value="{{ t.nome }}" data-texto="{{ t.texto }}">{{ t.nome }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <a href="{{ url_for('cirurgia_tecnicas') }}" target="_blank" class="btn btn-sm btn-light-soft" title="Ver e editar as técnicas salvas"><i class="bi bi-journal-bookmark"></i></a>
+  </div>
+  <textarea name="tecnica" class="form-control tec-txt" rows="4" maxlength="6000" placeholder="Acesso, passo a passo, síntese (planos e padrões de sutura)…">{{ valor_tecnica or '' }}</textarea>
+  <input type="hidden" name="tecnica_modelo_usado" class="tec-usado">
+  <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+    <div class="form-check mb-0"><input class="form-check-input tec-salvar" type="checkbox" name="salvar_tecnica" value="1" id="tecSalvar{{ tec_sufixo or '' }}">
+      <label class="form-check-label small" for="tecSalvar{{ tec_sufixo or '' }}">Salvar esta técnica para usar em outras cirurgias</label></div>
+    <input name="tecnica_nome" class="form-control form-control-sm tec-nome d-none" style="max-width:320px" maxlength="160" placeholder="Nome da técnica (ex.: OSH eletiva — cadela)">
+  </div>
+</div>
+<script>
+(function () {
+  document.querySelectorAll('.tec-campo').forEach(function (box) {
+    if (box.dataset.pronto) return; box.dataset.pronto = '1';
+    var sel = box.querySelector('.tec-sel'), txt = box.querySelector('.tec-txt'), usado = box.querySelector('.tec-usado'),
+        ck = box.querySelector('.tec-salvar'), nome = box.querySelector('.tec-nome'), form = box.closest('form'),
+        proc = form ? form.querySelector('input[name=procedimento]') : null;
+    function aplicar(op) {
+      if (!op || !op.dataset.texto) return;
+      if (txt.value.trim() && txt.value.trim() !== op.dataset.texto.trim() &&
+          !confirm('Trocar o texto atual pela técnica "' + op.value + '"?')) { if (sel) sel.value = ''; return; }
+      txt.value = op.dataset.texto; usado.value = op.value;
+    }
+    if (sel) sel.addEventListener('change', function () { aplicar(sel.options[sel.selectedIndex]); });
+    ck.addEventListener('change', function () {
+      nome.classList.toggle('d-none', !ck.checked);
+      if (ck.checked && !nome.value) nome.value = usado.value || (proc ? proc.value : '');
+    });
+    // Procedimento com técnica salva de mesmo nome: sugere quando a técnica ainda está vazia.
+    if (proc && sel) proc.addEventListener('change', function () {
+      if (txt.value.trim()) return;
+      var p = proc.value.trim().toLowerCase();
+      [].forEach.call(sel.options, function (o) { if (o.value && o.value.toLowerCase() === p) { sel.value = o.value; aplicar(o); } });
+    });
+  });
+})();
+</script>
