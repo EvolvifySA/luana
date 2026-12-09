@@ -244,9 +244,12 @@
   <div class="ce-titulo">Receituário de Controle Especial</div>
 
   <div class="ce-corpo">
+    {% if receita.blocos %}{% for b in receita.blocos %}<div class="uso-titulo">{{ b.via }}</div>{{ render_meds(b.itens) }}{% endfor %}
+    {% else %}
     {% if receita.oral_itens %}<div class="uso-titulo">USO ORAL</div>{{ render_meds(receita.oral_itens) }}{% endif %}
     {% if receita.topico_itens %}<div class="uso-titulo">USO TÓPICO</div>{{ render_meds(receita.topico_itens) }}{% endif %}
-    {% if not receita.oral_itens and not receita.topico_itens %}
+    {% endif %}
+    {% if not receita.oral_itens and not receita.topico_itens and not receita.blocos %}
     <p style="text-align:center;color:#999;margin:30px 0;">Nenhum medicamento informado.</p>
     {% endif %}
 
@@ -336,9 +339,12 @@
   <div class="rx-corpo">
     <div class="data-receita">Data da receita: {{ receita.data }}</div>
 
+    {% if receita.blocos %}{% for b in receita.blocos %}<div class="uso-titulo">{{ b.via }}</div>{{ render_meds(b.itens) }}{% endfor %}
+    {% else %}
     {% if receita.oral_itens %}<div class="uso-titulo">USO ORAL</div>{{ render_meds(receita.oral_itens) }}{% endif %}
     {% if receita.topico_itens %}<div class="uso-titulo">USO TÓPICO</div>{{ render_meds(receita.topico_itens) }}{% endif %}
-    {% if not receita.oral_itens and not receita.topico_itens %}
+    {% endif %}
+    {% if not receita.oral_itens and not receita.topico_itens and not receita.blocos %}
     <p style="text-align:center;color:#999;margin:30px 0;">Nenhum medicamento informado.</p>
     {% endif %}
   </div>
